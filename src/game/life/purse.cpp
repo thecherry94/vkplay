@@ -32,6 +32,8 @@ const OwnShip kOwn[kOwnShips] = {
      "Dive", "For 3 seconds you are much faster and your guns hit half again as hard. You hardly turn, and your shield is off.", 30000, 14, 6, 6},
     {ShipKind::Shrike, "Shrike", "HEAVY FIGHTER", "Line up, press once, and hold the nose still.", "Two armoured prongs with the cockpit between them, and a heavy gun below it. A hit throws a fighter off its course, and a second one often ends it. Slow, and it turns half as fast as a Sparrow.",
      "Armoured bow", "For 4 seconds plates close before the bow. Hits from ahead do a third. No burst and no boost meanwhile.", 36000, 20, 10, 6},
+    {ShipKind::Buzzard, "Buzzard", "FLYING TANK", "Let them come, and shoot in all directions.", "The thickest shield and hull you can fly alone. A large laser on each engine, and on the roof a large gun that turns with your pointer. They empty the store faster than it fills, so choose what you fire. It cannot run from anybody.",
+     "Splinters", "A wave of splinters to all sides stops every missile within 220 metres and tears small ships apart. It takes a third of your weapons' energy.", 42000, 24, 12, 7},
 };
 ShipKind flown_kind(const Purse& p) { return p.flies ? ShipKind::Petrel : kOwn[p.fighter].kind; }
 double hold_of(const Purse& p, size_t which) { return kOwn[which].hold + kOwn[which].hold_more * (which == p.fighter ? p.holds : p.parked[which].holds); }

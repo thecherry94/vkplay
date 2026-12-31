@@ -12,7 +12,7 @@ namespace {
 
 Tuning g_tuning;
 System g_system;
-constexpr int kHarrier = 1, kGyrfalcon = 2, kShrike = 3;
+constexpr int kHarrier = 1, kGyrfalcon = 2, kShrike = 3, kBuzzard = 4;
 
 struct Visit {
     Journey j;
@@ -146,6 +146,14 @@ void shrike()
     w.hand({.backs = true}), w.hand({.bay = static_cast<int>(Bay::Gun)}), w.hand({.enters = true}), w.hand({.offer = 1}), w.hand({.takes = true});
     const Arms& has = w.me()->arms;
     CHECK(w.me()->kind == ShipKind::Gyrfalcon && has.guns[1].gun == Gun::Scatter && has.guns[3] == has.guns[1] && has.guns[2] == has.guns[0] && has.guns[1].size == 1 && w.me()->missiles == 4, "two scatter guns for one price: %.0f left", w.j.purse.credits);
+    // The slow one: two large lasers, a large gun on its roof that follows the pointer, and six missiles.
+    Visit b;
+    b.j.purse.credits = 100000;
+    b.hall(Bay::Ships), b.hand({.offer = kBuzzard}), b.hand({.takes = true}), b.hand({.takes = true});
+    const Arms& built = b.me()->arms;
+    CHECK(b.me()->kind == ShipKind::Buzzard && built.guns[0].size == 2 && built.guns[2] == built.guns[0] && built.guns[1].size == 2 && !built.guns[1].fixed && b.me()->missiles == 6 && std::abs(b.j.purse.credits - 58000) < 1e-6, "his: %.0f left", b.j.purse.credits);
+    b.hand({.backs = true}), b.hand({.bay = static_cast<int>(Bay::Gun)}), b.hand({.enters = true}), b.hand({.offer = 2}), b.hand({.takes = true});
+    CHECK(b.me()->arms.guns[1].gun == Gun::Rail && b.me()->arms.guns[1].size == 2, "another gun on its roof");
 }
 
 void lost()
@@ -183,6 +191,6 @@ void tried()
 int main()
 {
     if (const std::string no = tuning_load(VKPLAY_SOURCE_ASSETS "/game/tuning.txt", g_tuning) + hulls_load(VKPLAY_SOURCE_ASSETS "/game/hulls", g_tuning.hulls) + system_load(VKPLAY_SOURCE_ASSETS "/game/system.txt", g_system); !no.empty()) return std::printf("%s\n", no.c_str()), 1;
-    bought(), lost(), shrike(), tried(), every_station(kHarrier), every_station(kGyrfalcon), every_station(kShrike);
+    bought(), lost(), shrike(), tried(), every_station(kHarrier), every_station(kGyrfalcon), every_station(kShrike), every_station(kBuzzard);
     return all_checked("the climb");
 }

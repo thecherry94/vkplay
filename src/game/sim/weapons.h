@@ -14,6 +14,9 @@ void weapons_step(World& world, std::span<const Before> before, std::span<const 
 // Its weapons come out or go in, by a step. weapons_step does so for everybody; whoever moves a ship by other means does it himself.
 void mounts_step(Ship& ship, bool out, const Tuning& tuning, std::vector<Event>& events);
 
+// A wave of splinters around this ship goes on, from so many metres to so many: enemies' missiles within it end, and whoever it passes is hurt, but for those who have nothing to do with the fight.
+void splinters_fly(World& world, const Ship& ship, double from, double to, const Tuning& tuning, std::vector<Event>& events);
+
 // Takes away the ships that have no hull left, and with them every mention of them. Pieces of them fly on.
 void lost_step(World& world, const Tuning& tuning, std::vector<Event>& events);
 

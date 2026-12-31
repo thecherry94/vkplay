@@ -27,7 +27,7 @@ struct OwnShip {
     const char *does, *ability;                     // what the key B does: its name, and in words
     double price, hold, hold_more, tank;            // credits; tonnes, and more with each larger hold
 };
-constexpr size_t kOwnShips = 4;
+constexpr size_t kOwnShips = 5;
 extern const OwnShip kOwn[kOwnShips];
 struct Parked {
     bool his = false;

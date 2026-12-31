@@ -61,6 +61,7 @@ constexpr size_t kMostMounts = 32;
 // Lines of `ship x y z  x y z`: the place, and which way is out. Says what is wrong, or nothing; then `out` is whole.
 std::string mounts_read(std::string_view text, std::array<std::vector<HullMount>, kPartShips>& out);
 
+constexpr size_t kWreckHulls = 6;       // hulls that break into pieces, by wreck_hull
 // One for each kind of ship. The same ones as long as nobody loads others.
 struct Hulls {
     std::array<std::shared_ptr<const HullShape>, kPartShips> of;
@@ -68,11 +69,11 @@ struct Hulls {
     std::array<std::vector<HullMount>, kPartShips> mounts;       // where turrets sit on them: mounts.txt
     std::array<std::vector<GunMount>, kPartShips> guns;          // and the guns that the pilot fires: guns.txt
     std::array<std::vector<HullLamp>, kPartShips> lamps;         // lamps.txt
-    std::array<std::array<glm::vec3, 8>, 5> pieces = {};         // where the eight pieces of each hull that breaks were in it: wrecks.txt
+    std::array<std::array<glm::vec3, 8>, kWreckHulls> pieces = {};         // where the eight pieces of each hull that breaks were in it: wrecks.txt
     bool operator==(const Hulls&) const = default;
 };
 // Lines of `fighter|skua|marabou x y z`, eight of each.
-std::string pieces_read(std::string_view text, std::array<std::array<glm::vec3, 8>, 5>& out);
+std::string pieces_read(std::string_view text, std::array<std::array<glm::vec3, 8>, kWreckHulls>& out);
 
 // From the bytes of such a file, which comes from outside: nothing in it is believed. Returns what is wrong, or nothing; then `out` is whole.
 std::string hull_read(std::span<const uint8_t> bytes, HullShape& out);

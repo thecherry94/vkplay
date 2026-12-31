@@ -133,11 +133,11 @@ void radar(const HudFacts& f, Pen& pen)
         if (chosen) pen.corners(top, half * 2.0f, kPlain, 1.4f);
     };
     for (const HudFacts::Neighbour& n : f.neighbours) blip(n.place - own, static_cast<float>(n.metres), faded(n.patrol ? kOurs : kPlain, 0.65f), 0.0032f, !n.patrol, false);
-    for (const vec3& p : f.passers) if (const float metres = glm::distance(p, own); metres < 12000) blip(p - own, metres, faded(kNobodys, 0.6f), 0.0020f, false, false);
+    for (const vec3& p : f.passers) if (const float metres = glm::distance(p, own); metres < 12000) blip(p - own, metres, faded(kNobodysInk, 0.6f), 0.0020f, false, false);
     if (f.station.on) blip(f.station.place - own, static_cast<float>(f.station.metres), kLane, 0.0045f, true, f.station.chosen);
     for (const HudFacts::Task& t : f.tasks) blip(t.place - own, static_cast<float>(t.metres), kTask, 0.0036f, false, false);
     for (const HudFacts::Goal& g : f.goals) if (g.chosen) blip(g.towards, 1e9f, kGoal, 0.0036f, false, false);
-    for (const HudFacts::Other& o : f.others) blip(o.place - own, o.metres, o.ours ? kOurs : !o.name.empty() ? kNobodys : kTheirs, o.heavy ? 0.0046f : 0.0034f, false, o.target);
+    for (const HudFacts::Other& o : f.others) blip(o.place - own, o.metres, o.ours ? kOurs : !o.name.empty() ? kNobodysInk : kTheirs, o.heavy ? 0.0046f : 0.0034f, false, o.target);
 }
 // book-end: radar
 

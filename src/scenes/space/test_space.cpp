@@ -168,12 +168,12 @@ void lasers_of_a_harrier()
 // and shut, all of it lies below the skin. Philipp, 2026-12-31: "Where would it retract to? Hardpoints have to make sense."
 void holes_clear(ShipKind kind)
 {
-    const std::string name = kind == ShipKind::Shrike ? "shrike" : "gyrfalcon", folder = VKPLAY_SOURCE_ASSETS "/models/space/";
+    const std::string name = kind == ShipKind::Shrike ? "shrike" : kind == ShipKind::Buzzard ? "buzzard" : "gyrfalcon", folder = VKPLAY_SOURCE_ASSETS "/models/space/";
     std::map<std::string, std::vector<glm::vec3>> points;
     std::map<std::string, std::pair<glm::vec3, glm::vec3>> boxes;
     std::vector<std::array<glm::vec3, 3>> hull;
     std::vector<std::string> files = {name + ".gltf", "arms.gltf", "fighter/fighter.gltf"};
-    if (kind == ShipKind::Shrike) files.push_back("gyrfalcon.gltf");           // whose file has the laser of both
+    if (kind != ShipKind::Gyrfalcon) files.push_back("gyrfalcon.gltf");           // whose file has the laser of all three
     for (const std::string& file : files) {
         ModelData model;
         expect(model_load(folder + file, model), "the file opens");
@@ -237,7 +237,7 @@ void holes_clear(ShipKind kind)
     const float t = std::tan(glm::radians(kAimCone));
     float worst_door = 0, worst_wall = 0, highest = -9, worst_floor = 0, worst_joint = 0, least_rod = 9;
     int jacks = 0;
-    std::string which;
+    std::string which, wall;
     for (uint8_t made = 0; made < kArmsOfEach; ++made)
         for (const bool fixed : {false, true})
             for (const glm::vec2 turns : {glm::vec2(0), glm::vec2(1, 0), glm::vec2(-1, 0), glm::vec2(0, 1), glm::vec2(0, -1), glm::vec2(0.7f, 0.7f), glm::vec2(-0.7f, 0.7f), glm::vec2(0.7f, -0.7f), glm::vec2(-0.7f, -0.7f)})
@@ -294,11 +294,11 @@ void holes_clear(ShipKind kind)
                             const glm::vec3 p = glm::vec3(hole->in * w.at * glm::vec4(q, 1));
                             if (step == 0) highest = std::max(highest, p.y);
                             if (const float under = hole->floor - p.y; under > worst_floor) worst_floor = under, which = std::format("{} in the floor at {:.2f}", w.mesh, static_cast<float>(step) / 44);
-                            if (p.y < -0.03f) if (const float out = std::max(std::abs(p.x) - hole->wide / 2, std::abs(p.z) - hole->long_ / 2 - 0.02f); out > worst_wall) worst_wall = out, which = std::format("{} in the wall at {:.2f}, aim {:.1f} {:.1f}", w.mesh, static_cast<float>(step) / 44, turns.x, turns.y);
+                            if (p.y < -0.03f) if (const float out = std::max(std::abs(p.x) - hole->wide / 2, std::abs(p.z) - hole->long_ / 2 - 0.02f); out > worst_wall) worst_wall = out, wall = std::format("{} in the wall at {:.2f}, aim {:.1f} {:.1f}", w.mesh, static_cast<float>(step) / 44, turns.x, turns.y);
                         }
                     }
                 }
-    std::printf("%s: %.1f cm into a door, %.1f cm into a wall; shut, all of it lies %.0f cm below the skin; %s\n", name.c_str(), static_cast<double>(100 * worst_door), static_cast<double>(100 * worst_wall), static_cast<double>(-100 * highest), which.c_str());
+    std::printf("%s: %.1f cm into a door, %.1f cm into a wall; shut, all of it lies %.0f cm below the skin; %s; %s\n", name.c_str(), static_cast<double>(100 * worst_door), static_cast<double>(100 * worst_wall), static_cast<double>(-100 * highest), which.c_str(), wall.c_str());
     std::printf("%s: %d jacks, joints %.1f mm apart at most, %.0f cm of each rod in reserve, %.1f cm into a floor\n", name.c_str(), jacks, static_cast<double>(1000 * worst_joint), static_cast<double>(100 * least_rod), static_cast<double>(100 * worst_floor));
     expect(worst_joint < 0.002f && jacks == (kind == ShipKind::Shrike ? 4 : 5), "every joint holds");
     expect(least_rod > 0.03f, "the ram is long enough, and not too long");
@@ -314,7 +314,7 @@ void holes_clear(ShipKind kind)
         if (glm::distance(mounts[i].place, mouth) >= 0.1f) std::printf("%s: mount %zu is said to be at %.2f %.2f %.2f and is at %.2f %.2f %.2f\n", name.c_str(), i, static_cast<double>(mounts[i].place.x), static_cast<double>(mounts[i].place.y), static_cast<double>(mounts[i].place.z), static_cast<double>(mouth.x), static_cast<double>(mouth.y), static_cast<double>(mouth.z));
         return glm::distance(mounts[i].place, mouth) < 0.1f;
     };
-    expect(close(0, out.lasers[1]) && close(2, out.lasers[0]) && close(1, out.guns[1]) && (kind == ShipKind::Shrike || close(3, out.guns[0])), "mounts and mouths agree");
+    expect(close(0, out.lasers[1]) && close(2, out.lasers[0]) && close(1, out.guns[1]) && (kind != ShipKind::Gyrfalcon || close(3, out.guns[0])), "mounts and mouths agree");
     if (kind != ShipKind::Shrike) return;
     // Its plates shut before the gun and never through it: beside the barrel each has a round notch.
     float through = 0;
@@ -661,7 +661,7 @@ void what_hands_hold()
     const std::vector<FreeLamp> red = cockpit_lamps(seat, state);
     expect(red.size() == 1 && red[0].light.r > 5 * red[0].light.g && red[0].light.r > 0.5f, "and red when things stand badly");
     for (const FreeLamp& l : red) expect(free_lamp_problem(l).empty(), free_lamp_problem(l).c_str());
-    for (const ShipKind kind : {ShipKind::Shrike, ShipKind::Gyrfalcon}) for (const FreeLamp& l : cockpit_lamps(seat_of(kind), {.alarm = 1})) expect(free_lamp_problem(l).empty(), free_lamp_problem(l).c_str());
+    for (const ShipKind kind : {ShipKind::Shrike, ShipKind::Gyrfalcon, ShipKind::Buzzard}) for (const FreeLamp& l : cockpit_lamps(seat_of(kind), {.alarm = 1})) expect(free_lamp_problem(l).empty(), free_lamp_problem(l).c_str());
 }
 
 // One's own lasers from the pilot's seat, wherever he aims and however near it is: what he sees of a beam begins at the edge of the picture, or at its barrel, and never in the middle of nothing.
@@ -676,7 +676,7 @@ void lasers_from_the_seat(ShipKind kind)
         const Mounts mounts = mounts_of(kind, 0, 1, aim);
         for (const glm::vec3& barrel : mounts.lasers) {
             const glm::vec3 turns = beam_turns_at(seat, barrel, end);
-            bent += std::abs(turns.x) == 1.6f, ++aims;
+            bent += std::abs(std::abs(turns.x - eyes.x) - 1.6f) < 1e-5f, ++aims;
             for (const float look : {0.0f, 0.5f, -0.5f, 1.2f, -1.2f}) {
                 const glm::mat3 back = glm::transpose(glm::mat3_cast(glm::angleAxis(look, glm::vec3(0, 1, 0))));
                 const auto in_picture = [&](glm::vec3 p) { const glm::vec3 q = back * p; return q.z < -0.15f && std::abs(q.x / q.z) < 1.24f && std::abs(q.y / q.z) < 0.70f; };        // 70 degrees high, 16 to 9
@@ -1070,13 +1070,13 @@ int main(int argc, char** argv)
     outlines();
     arrivals();
     lasers_of_a_harrier();
-    holes_clear(ShipKind::Shrike), holes_clear(ShipKind::Gyrfalcon);
+    holes_clear(ShipKind::Shrike), holes_clear(ShipKind::Gyrfalcon), holes_clear(ShipKind::Buzzard);
     nothing_clips(VKPLAY_SOURCE_ASSETS "/models/space/fighter/fighter.gltf");
     nothing_clips(VKPLAY_SOURCE_ASSETS "/models/space/harrier.gltf", ShipKind::Harrier);
     helping();
     following(), looking(), what_hands_hold();
-    for (const ShipKind kind : {ShipKind::Fighter, ShipKind::Shrike, ShipKind::Gyrfalcon}) lasers_from_the_seat(kind);
-    for (const ShipKind kind : {ShipKind::Sparrow, ShipKind::Shrike, ShipKind::Gyrfalcon}) cockpit(kind);
+    for (const ShipKind kind : {ShipKind::Fighter, ShipKind::Shrike, ShipKind::Gyrfalcon, ShipKind::Buzzard}) lasers_from_the_seat(kind);
+    for (const ShipKind kind : {ShipKind::Sparrow, ShipKind::Shrike, ShipKind::Gyrfalcon, ShipKind::Buzzard}) cockpit(kind);
     station();
     mine();
     yard();

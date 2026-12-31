@@ -11,9 +11,10 @@ enum class Ability : uint8_t {
     Dark,               // it goes out: missiles and enemies lose it. No engines meanwhile: it drifts on
     SnapTurn,           // the nose comes round at once, while the ship drifts on as it flew
     Dive,               // as a falcon does: much faster ahead, and what it shoots hits harder. It hardly turns, and its shield is open
-    ThickBow            // plates close before its bow: what comes from ahead counts a third. No burst and no boost meanwhile
+    ThickBow,           // plates close before its bow: what comes from ahead counts a third. No burst and no boost meanwhile
+    Splinters           // a wave of splinters to all sides that ends missiles and small ships. Its price is a third of what its guns shoot with
 };
-constexpr Ability ability_of(ShipKind kind) { return kind == ShipKind::Sparrow ? Ability::Dark : kind == ShipKind::Harrier ? Ability::SnapTurn : kind == ShipKind::Shrike ? Ability::ThickBow : kind == ShipKind::Gyrfalcon ? Ability::Dive : Ability::None; }
+constexpr Ability ability_of(ShipKind kind) { return kind == ShipKind::Sparrow ? Ability::Dark : kind == ShipKind::Harrier ? Ability::SnapTurn : kind == ShipKind::Shrike ? Ability::ThickBow : kind == ShipKind::Gyrfalcon ? Ability::Dive : kind == ShipKind::Buzzard ? Ability::Splinters : Ability::None; }
 struct AbilityNumbers {
     float lasts = 0;                    // seconds
     float open = 0;                     // that the shield is open, from the beginning
@@ -27,6 +28,10 @@ constexpr bool hidden(const Ship& ship) { return ship.comes > 0 || uses(ship, Ab
 constexpr float shield_up(const Ship& ship) { return ship.open > 0 ? 0 : ship.shield; }      // what of its shield stops anything just now
 // How far the plates of a thick bow are shut: 0 open, 1 shut. They move at its beginning and at its end.
 float bow_shut(const Ship& ship, const Tuning& tuning);
+// How far from the ship the wave of splinters is now; 0: there is none.
+double splinters_at(const Ship& ship, const Tuning& tuning);
+// Whether what it costs is there, and nothing but the clock stands against it.
+bool ability_paid(const Ship& ship, const Tuning& tuning);
 // How much of the wait is over: 1, it can be used.
 float ability_ready(const Ship& ship, const Tuning& tuning);
 

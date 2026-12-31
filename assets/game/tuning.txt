@@ -510,6 +510,15 @@ dive.faster 1.55
 dive.turns 0.45
 dive.hits 1.5
 
+# A Buzzard throws splinters to all sides. No shield is open for it, but its guns have a third less to shoot with.
+splinters.lasts 0.5          # seconds until the wave is as far out as it goes
+splinters.open 0
+splinters.again 9
+splinters.takes 0.33         # of the store
+splinters.reach 220          # metres in which a missile ends
+splinters.ships 130          # and in which ships are hurt
+splinters.points 26          # a Gnat has 20, a Skua 165
+
 dazzle.reach 1200            # metres
 dazzle.lasts 4               # seconds
 dazzle.wide 5                # degrees: nobody hits like that from farther away than a ship is long
@@ -850,6 +859,28 @@ shrike.store_back 21
 shrike.heat_room 1.7
 shrike.missiles 4
 shrike.flares 6
+
+# The flying tank: nobody turns away from it, and it runs from nobody, since it cannot. It has more guns than it can feed.
+buzzard.length 28
+buzzard.speed 135
+buzzard.boost 255
+buzzard.burst 1100
+buzzard.full_after 3.2
+buzzard.sideways 52
+buzzard.grip 135
+buzzard.turning 42
+buzzard.rolling 72
+buzzard.mass 5.5
+buzzard.shield 245
+buzzard.hull 300
+buzzard.shield_back 0.095
+buzzard.laser 13
+buzzard.gun 2
+buzzard.store 215
+buzzard.store_back 22
+buzzard.heat_room 1.9
+buzzard.missiles 6
+buzzard.flares 8
 
 # Giants. What is shot at them out of a fighter hardly counts; a story says how they fare (story/night.h).
 meridian.length 700

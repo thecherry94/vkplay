@@ -441,8 +441,8 @@ void triggers(World& world, const std::span<const ShipInput> inputs, const RockG
                 const double turn = 6.283185307179586 * (k + 0.5) / many;
                 const glm::dvec3 way = many == 1 ? aim : glm::normalize(aim + 0.32 * (ship.facing * glm::dvec3(std::cos(turn), std::sin(turn), 0)));
                 // Ours come out of the pods below the wings (kPod in src/scenes/space/mounts.cpp), once left, once right.
-                const glm::dvec3 from = ship.kind == ShipKind::Harrier ? ship.place + ship.facing * glm::dvec3((ship.missiles + k) % 2 ? 7.6 : -7.6, -0.95, -3.0) : ship.kind == ShipKind::Shrike ? ship.place + ship.facing * glm::dvec3((ship.missiles + k) % 2 ? 4.15 : -4.15, -2.1, -5.4) : ship.kind == ShipKind::Gyrfalcon ? ship.place + ship.facing * glm::dvec3((ship.missiles + k) % 2 ? 0.3 : -0.3, -2.4, 1.0) : is_fighter(ship.kind) ? ship.place + ship.facing * glm::dvec3((ship.missiles + k) % 2 ? 3.9 : -3.9, -1.5, 0.5) : muzzle;
-                world.missiles.push_back({world.next_id++, ship.id, ship.side, ship.lock_on, from, way * least, rack.left, (is_fighter(ship.kind) || ship.kind == ShipKind::Harrier || ship.kind == ShipKind::Shrike || ship.kind == ShipKind::Gyrfalcon || ship.kind == ShipKind::Petrel) && ship.side == 0, ship.arms.missile});
+                const glm::dvec3 from = ship.kind == ShipKind::Harrier ? ship.place + ship.facing * glm::dvec3((ship.missiles + k) % 2 ? 7.6 : -7.6, -0.95, -3.0) : ship.kind == ShipKind::Shrike ? ship.place + ship.facing * glm::dvec3((ship.missiles + k) % 2 ? 4.15 : -4.15, -2.1, -5.4) : ship.kind == ShipKind::Gyrfalcon ? ship.place + ship.facing * glm::dvec3((ship.missiles + k) % 2 ? 0.3 : -0.3, -2.4, 1.0) : ship.kind == ShipKind::Buzzard ? ship.place + ship.facing * glm::dvec3((ship.missiles + k) % 2 ? 9.96 : -9.96, -1.6, 4.9) : is_fighter(ship.kind) ? ship.place + ship.facing * glm::dvec3((ship.missiles + k) % 2 ? 3.9 : -3.9, -1.5, 0.5) : muzzle;
+                world.missiles.push_back({world.next_id++, ship.id, ship.side, ship.lock_on, from, way * least, rack.left, (is_fighter(ship.kind) || ship.kind == ShipKind::Harrier || ship.kind == ShipKind::Shrike || ship.kind == ShipKind::Gyrfalcon || ship.kind == ShipKind::Buzzard || ship.kind == ShipKind::Petrel) && ship.side == 0, ship.arms.missile});
             }
             tell(events, Event::What::MissileAway, ship.id, ship.lock_on, muzzle, muzzle, aim, ship.arms.missile);
         }
@@ -559,6 +559,28 @@ void mounts_step(Ship& ship, bool out, const Tuning& tuning, std::vector<Event>&
     if (ship.armed == goal) tell(events, Event::What::WeaponsLock, ship.id, 0, ship.place, ship.place, {}, goal);
 }
 // book-end: mounts
+
+// book-begin: splinters
+void splinters_fly(World& world, const Ship& ship, double from, double to, const Tuning& tuning, std::vector<Event>& events)
+{
+    for (Missile& m : world.missiles) {
+        if (m.side == ship.side || glm::distance(m.place, ship.place) > to) continue;
+        m.left = 0;
+        tell(events, Event::What::Explosion, m.ship, 0, m.place, m.place, {}, 6);
+    }
+    std::erase_if(world.missiles, [](const Missile& m) { return m.left <= 0; });
+    for (Ship& other : world.ships) {
+        if (other.side == ship.side || other.side == kNobodys || !flies(other.kind) || capital(other.kind) || other.hull <= 0 || other.comes > 0) continue;
+        const glm::dvec3 off = other.place - ship.place;
+        const double away = glm::length(off);
+        if (away <= from || away > to || away > static_cast<double>(tuning.splinters_ships)) continue;
+        const glm::dvec3 way = off / away, at = other.place - way * (0.4 * static_cast<double>(numbers_of(tuning, other).length));
+        const glm::dquat back = glm::inverse(stands(other));
+        const glm::dvec3 own = back * (at - other.place);
+        hurt({&other, 1, at, -way, own, own, back * way}, ship.id, tuning.splinters_points, {1, 1, 0.5f, 3}, at, tuning, events);
+    }
+}
+// book-end: splinters
 
 void weapons_step(World& world, std::span<const Before> before, std::span<const ShipInput> inputs, const RockGrid& rocks, const Tuning& tuning, std::vector<Event>& events)
 {

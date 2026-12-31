@@ -191,4 +191,5 @@
 34. [The next ship](10-a-game/34-the-next-ship.md)
 35. [Ships out of flat planes](10-a-game/35-ships-out-of-flat-planes.md)
 36. [A ship that looks built](10-a-game/36-a-ship-that-looks-built.md)
-36. [A room for each ship](10-a-game/37-a-room-for-each-ship.md)
+37. [A room for each ship](10-a-game/37-a-room-for-each-ship.md)
+38. [The flying tank](10-a-game/38-the-flying-tank.md)

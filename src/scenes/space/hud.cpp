@@ -65,7 +65,7 @@ namespace {
 void others(const HudFacts& f, Pen& pen)
 {
     for (const HudFacts::Other& o : f.others) {
-        const ImU32 colour = o.ours ? kOurs : !o.name.empty() ? kNobodys : kTheirs;
+        const ImU32 colour = o.ours ? kOurs : !o.name.empty() ? kNobodysInk : kTheirs;
         const EdgeMark mark = edge_mark(pen.view_proj, o.place, pen.size);
         if (!mark.inside) {                                     // an arrow at the edge
             if (o.ours || (o.stands && !o.target)) continue;

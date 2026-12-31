@@ -9,14 +9,14 @@ using glm::vec3;
 namespace {
 
 constexpr Seat kSparrow = {
-    .room = "cockpit", .stick = "cockpit_stick", .throttle = "cockpit_throttle", .own = false, .eyes = kEyes,
+    .room = "cockpit", .stick = "cockpit_stick", .throttle = "cockpit_throttle", .glass = nullptr, .cabin = nullptr, .own = false, .eyes = kEyes,
     .screens = {{{0, -0.365f, -0.780f}, 0.330f, 0.190f}, {{-0.345f, -0.350f, -0.720f}, 0.245f, 0.190f}, {{0.345f, -0.350f, -0.720f}, 0.245f, 0.190f}, {{-0.545f, -0.430f, -0.260f}, 0.150f, 0.115f}, {{0.545f, -0.430f, -0.260f}, 0.150f, 0.115f}},
     .stick_at = {0.500f, -0.462f, -0.550f}, .warnings = {0.330f, -0.203f, -0.735f}, .warnings_wide = 1, .hologram = {0, -0.181f, -0.985f}, .alarm = {0, 0.40f, -0.60f}, .screen_light = 0.34f * vec3(0.30f, 0.66f, 1.0f),
     .lamps = {{{0, 0.41f, 0.32f}, {0, -1, -0.45f}, 75, 0.80f * vec3(1.0f, 0.80f, 0.58f)}}};              // behind the head, for whoever looks for a switch
 
 // Astride the gun: white light from above, and from below what the breech glows with.
 constexpr Seat kShrike = {
-    .room = "cockpit_shrike", .stick = "stick_shrike", .throttle = "throttle_shrike", .own = true, .eyes = {0, 1.72, -4.50},
+    .room = "cockpit_shrike", .stick = "stick_shrike", .throttle = "throttle_shrike", .glass = "shrike_glass", .cabin = "shrike_cabin", .own = true, .eyes = {0, 1.72, -4.50},
     .screens = {{{0, -0.392f, -0.770f}, 0.350f, 0.205f}, {{-0.475f, -0.352f, -0.665f}, 0.268f, 0.203f}, {{0.475f, -0.352f, -0.665f}, 0.268f, 0.203f}, {{-0.835f, -0.415f, -0.255f}, 0.176f, 0.135f}, {{0.835f, -0.415f, -0.255f}, 0.176f, 0.135f}},
     .stick_at = {0.590f, -0.512f, -0.400f}, .warnings = {0.400f, -0.196f, -0.850f}, .warnings_wide = 1.1f, .hologram = {0, -0.160f, -0.985f}, .alarm = {0, 0.42f, 0.08f}, .screen_light = 0.24f * vec3(0.52f, 0.78f, 1.0f),
     .lamps = {{{0, 0.42f, 0.06f}, {0, -1, 0.10f}, 50, 0.85f * vec3(1.0f, 0.88f, 0.70f)}, {{-0.95f, -0.02f, 0.75f}, {0.1f, -1, -0.15f}, 62, 0.36f * vec3(1.0f, 0.85f, 0.66f)}, {{0.95f, -0.02f, 0.75f}, {-0.1f, -1, -0.15f}, 62, 0.36f * vec3(1.0f, 0.85f, 0.66f)},
@@ -24,17 +24,25 @@ constexpr Seat kShrike = {
 
 // A bubble of glass: light as ice, and little of it.
 constexpr Seat kGyrfalcon = {
-    .room = "cockpit_gyrfalcon", .stick = "stick_gyrfalcon", .throttle = "throttle_gyrfalcon", .own = true, .eyes = {0, 1.92, -8.30},
+    .room = "cockpit_gyrfalcon", .stick = "stick_gyrfalcon", .throttle = "throttle_gyrfalcon", .glass = "gyrfalcon_glass", .cabin = "gyrfalcon_cabin", .own = true, .eyes = {0, 1.92, -8.30},
     .screens = {{{0, -0.440f, -0.725f}, 0.330f, 0.190f}, {{-0.330f, -0.427f, -0.645f}, 0.262f, 0.190f}, {{0.330f, -0.427f, -0.645f}, 0.262f, 0.190f}, {{-0.655f, -0.420f, -0.330f}, 0.150f, 0.115f}, {{0.655f, -0.420f, -0.330f}, 0.150f, 0.115f}},
     .stick_at = {0.500f, -0.470f, -0.360f}, .warnings = {0.300f, -0.272f, -0.850f}, .warnings_wide = 1.1f, .hologram = {0, -0.258f, -0.985f}, .alarm = {0, 0.36f, 0.24f}, .screen_light = 0.26f * vec3(0.40f, 0.80f, 1.0f),
     .lamps = {{{0, 0.35f, 0.28f}, {0, -1, 0.05f}, 50, 0.75f * vec3(0.86f, 0.94f, 1.0f)}, {{-0.70f, -0.06f, 0.70f}, {0.05f, -1, -0.15f}, 62, 0.20f * vec3(0.80f, 0.92f, 1.0f)}, {{0.70f, -0.06f, 0.70f}, {-0.05f, -1, -0.15f}, 62, 0.20f * vec3(0.80f, 0.92f, 1.0f)},
               {{0, -0.56f, -0.52f}, {0, -0.9f, -0.4f}, 78, 0.16f * vec3(0.55f, 0.90f, 1.0f)}}};
 
+// The inside of an armoured car, at the left of the ship: amber light, and little of it.
+constexpr Seat kBuzzard = {
+    .room = "cockpit_buzzard", .stick = "stick_buzzard", .throttle = "throttle_buzzard", .glass = "buzzard_glass", .cabin = "buzzard_cabin", .own = true, .eyes = {-3.30, 2.97, -6.07},
+    .screens = {{{0, -0.374f, -0.790f}, 0.372f, 0.214f}, {{-0.500f, -0.346f, -0.700f}, 0.262f, 0.203f}, {{0.500f, -0.346f, -0.700f}, 0.262f, 0.203f}, {{-0.840f, -0.380f, -0.270f}, 0.176f, 0.135f}, {{0.840f, -0.380f, -0.270f}, 0.176f, 0.135f}},
+    .stick_at = {0.610f, -0.470f, -0.400f}, .warnings = {0.400f, -0.186f, -0.850f}, .warnings_wide = 1.1f, .hologram = {0, -0.140f, -1.010f}, .alarm = {0, 0.40f, 0.02f}, .screen_light = 0.24f * vec3(0.62f, 0.74f, 0.90f),
+    .lamps = {{{0, 0.40f, 0.04f}, {0, -1, 0.10f}, 50, 0.75f * vec3(1.0f, 0.78f, 0.50f)}, {{-0.95f, -0.05f, 0.85f}, {0.1f, -1, -0.15f}, 62, 0.34f * vec3(1.0f, 0.74f, 0.45f)}, {{0.95f, -0.05f, 0.85f}, {-0.1f, -1, -0.15f}, 62, 0.34f * vec3(1.0f, 0.74f, 0.45f)},
+              {{0, -0.58f, -0.60f}, {0, -1, -0.30f}, 75, 0.16f * vec3(1.0f, 0.62f, 0.28f)}}};
+
 }   // namespace
 
 const Seat& seat_of(ShipKind kind)
 {
-    return kind == ShipKind::Shrike ? kShrike : kind == ShipKind::Gyrfalcon ? kGyrfalcon : kSparrow;
+    return kind == ShipKind::Shrike ? kShrike : kind == ShipKind::Gyrfalcon ? kGyrfalcon : kind == ShipKind::Buzzard ? kBuzzard : kSparrow;
 }
 
 // book-begin: screens
@@ -62,8 +70,8 @@ vec3 beam_turns_at(const Seat& seat, vec3 barrel, vec3 end)
     const vec3 eyes = vec3(seat.eyes);
     const float z = eyes.z - kAhead, share = end.z < z && barrel.z > z ? (barrel.z - z) / (barrel.z - end.z) : 0.5f;
     vec3 at = glm::mix(barrel, end, share);
-    const float side = barrel.x < 0 ? -1.0f : 1.0f;
-    at.x = side * std::max(side * at.x, kBeside);
+    const float side = barrel.x < eyes.x ? -1.0f : 1.0f;           // beside him, and he need not sit in the middle of his ship
+    at.x = eyes.x + side * std::max(side * (at.x - eyes.x), kBeside);
     return at;
 }
 // book-end: beam-turns

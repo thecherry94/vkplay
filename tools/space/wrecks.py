@@ -206,7 +206,7 @@ def build(folder):
             "samplers": [{"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497}], "textures": textures, "images": images,
             "buffers": [{"uri": "wrecks.bin", "byteLength": len(data)}], "bufferViews": views, "accessors": accessors, "extensionsUsed": ["KHR_mesh_quantization"], "extensionsRequired": ["KHR_mesh_quantization"]}
     # Ships out of flat planes tear themselves (hull_kit.py); where their pieces were stands beside each of them.
-    for name in ("shrike", "gyrfalcon"):
+    for name in ("shrike", "gyrfalcon", "buzzard"):
         with open(os.path.join(folder, f"{name}.gltf")) as f:
             for m in json.load(f)["meshes"]:
                 if m["name"].startswith("wreck_"):

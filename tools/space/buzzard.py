@@ -1,7 +1,7 @@
 """The flying tank, 28 m and nearly as wide: the slowest of all fighters, and the one that stays. A high hull with a sloped face, the seat at its left, and at its right a gun that folds out of the roof; engines in two pods as
 large as cars, on thick arms, each with a laser on its back and missiles in its belly. Around it launchers for splinters, as tanks have them for smoke.
   blender --background --factory-startup --python tools/space/buzzard.py -- assets/models/space
-writes buzzard.gltf and .bin: `buzzard`, `buzzard_dead`, `buzzard_glass`, and its doors. Behind the glass: cockpit_buzzard.py. Its laser and the jacks below its weapons are in gyrfalcon.gltf; its lamps: assets/game/hulls/lamps.txt. Philipp, 2026-12-31, about the
+writes buzzard.gltf and .bin: `buzzard`, `buzzard_dead`, `buzzard_glass`, and its doors. `buzzard_cabin` is who sits there. Its laser and the jacks below its weapons are in gyrfalcon.gltf; its lamps: assets/game/hulls/lamps.txt. Philipp, 2026-12-31, about the
 first draft of this shape: "Yes yes much better. We can keep both of these ships". Made as the other two are (flowing.py, fittings.py, plated.py).
 Its middle is not alike on both sides, everything farther out than SAME is. Metres, nose along -z. Engines at (+-9.96, 0.45 +- 0.56, 12.95) and (0, -0.42, 14.6)."""
 import os
@@ -90,7 +90,13 @@ def pane_ring(z):
     p = SKY(z)
     return [Vector((-p[2][0], p[2][1], z)), Vector((-p[1][0], p[1][1], z)), Vector((p[1][0], p[1][1], z)), Vector((p[2][0], p[2][1], z))]
 seat = [bar(pane_line(k, -9.72, -3.55, s), r, stuff) for s in (1, -1) for k, r, stuff in ((1, 0.034, STEEL), (2, 0.050, SHADE))] + [bar(pane_ring(z), 0.032) for z in (-8.05, -5.91)] + [bar(pane_ring(-9.72), 0.042, SHADE), bar(pane_ring(-4.02), 0.058, SHADE)]
-# what is behind the glass: cockpit_buzzard.py
+# who sits behind the glass, seen from outside; from his own seat one sees the room of cockpit_buzzard.py in its place
+EYES = Vector((0, 2.97, -6.07))
+seated = cabin.cabin(EYES - Vector((0, 0.735, -0.115)), 0.66, 0.86, 0.8) + bulkhead([(x * 0.97, y - 0.03) for x, y, _ in SKY(-4.0)], 1.74, -4.08, 1.05)
+deck = lambda z: float(np.interp(z, [-9.4, -7.9, -7.0], [0.62, 1.04, 1.14]))
+seated.append(loft([[(x * deck(z), y + h, z) for x, y in ((1, 0.0), (0.55, 0.09), (-0.55, 0.09), (-1, 0.0), (-1, -0.10), (1, -0.10))] for z, h in ((-9.38, 0.52), (-8.3, 1.36), (-7.22, 2.24))], DARK))
+seated += [box((x, 1.455 + 0.80 * (z + 8.3), z), (0.08, 0.012, 0.26), LOWER, 0.004, Matrix.Rotation(-0.67, 4, "X")) for x in (-0.42, -0.28, -0.14, 0, 0.14, 0.28, 0.42) for z in (-8.7, -8.3, -7.9)]
+seated = at_seat(seated)
 middle += at_seat(seat)
 lamps = [((SEAT, 3.42, -4.75), (0, 0, 0), 0, (2.6, 2.2, 1.6)), ((SEAT, 2.71, -6.86), (0, -0.88, 0.47), 78, (0.40, 0.25, 0.11))]
 c = cage(rows_through([(-4.0, [(0, 3.90), (0.92, 3.87), (1.46, 3.10), (1.62, 2.0)]), (-1.3, [(0, 3.96), (0.98, 3.93), (1.60, 3.12), (1.82, 2.2)]), (4.4, [(0, 3.46), (0.84, 3.44), (1.36, 3.12), (1.60, 2.4)])], 0.5)[0])
@@ -304,5 +310,5 @@ for s, name in ((1, "right"), (-1, "left")):
     hangs[f"laser_door_{name}"], hangs[f"missile_door_{name}"], hangs[f"gun_door_{name}"] = hinge(LASERS, s, LW), hinge(MISSILES, s, MW), hinge(GUN, s, GW)
 size = int(os.environ.get("VKPLAY_SHEET", "4096"))
 whole = [*right, *(mirrored(t) for t in right), *middle]
-finish("buzzard", WHAT, whole, parts, [(LASERS, LW, LL), (MISSILES, MW, ML)], ((SHELL, SHADE, LINE, LOWER, SEAM), COLOURS, its_paint, hangs), size, twins=(right, middle, written.alone), glass=[glass], lamps=lamps,
+finish("buzzard", WHAT, whole, parts, [(LASERS, LW, LL), (MISSILES, MW, ML)], ((SHELL, SHADE, LINE, LOWER, SEAM), COLOURS, its_paint, hangs), size, twins=(right, middle, written.alone), glass=[glass], lamps=lamps, inside=seated,
        solid=[whole_hull, *two([pod, arm, fin]), hump, spine], single=[(GUN, GW, GL)])

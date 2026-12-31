@@ -1,13 +1,14 @@
 #include "game/sim/ability.h"
 
 #include "game/sim/tuning.h"
+#include "game/sim/weapons.h"
 
 #include <algorithm>
 
 const AbilityNumbers& ability_numbers(const Tuning& tuning, Ability ability)
 {
     static const AbilityNumbers none;
-    return ability == Ability::Dark ? tuning.dark : ability == Ability::SnapTurn ? tuning.snap : ability == Ability::ThickBow ? tuning.plates : ability == Ability::Dive ? tuning.dive : none;
+    return ability == Ability::Dark ? tuning.dark : ability == Ability::SnapTurn ? tuning.snap : ability == Ability::ThickBow ? tuning.plates : ability == Ability::Dive ? tuning.dive : ability == Ability::Splinters ? tuning.splinters : none;
 }
 
 float ability_ready(const Ship& ship, const Tuning& tuning)
@@ -23,6 +24,12 @@ float bow_shut(const Ship& ship, const Tuning& tuning)
     return glm::smoothstep(0.0f, 1.0f, std::min(tuning.plates.lasts - ship.ability, ship.ability) / kMoves);
 }
 
+double splinters_at(const Ship& ship, const Tuning& tuning)
+{
+    return uses(ship, Ability::Splinters) ? static_cast<double>(tuning.splinters_reach * std::clamp(1 - ship.ability / tuning.splinters.lasts, 0.0f, 1.0f)) : 0;
+}
+bool ability_paid(const Ship& ship, const Tuning& tuning) { return ability_of(ship.kind) != Ability::Splinters || ship.store >= tuning.splinters_take; }
+
 // book-begin: ability
 void ability_step(World& world, Ship& ship, ShipInput& input, ShipNumbers& numbers, const Tuning& tuning, std::vector<Event>& events)
 {
@@ -34,8 +41,9 @@ void ability_step(World& world, Ship& ship, ShipInput& input, ShipNumbers& numbe
     if (can == Ability::None) return;
     const AbilityNumbers& n = ability_numbers(tuning, can);
     if (asks) {
-        const bool goes = ship.ability_wait <= 0 && ship.hull > 0;
+        const bool goes = ship.ability_wait <= 0 && ship.hull > 0 && ability_paid(ship, tuning);
         if (goes) ship.ability = n.lasts, ship.open = n.open, ship.ability_wait = n.again;
+        if (goes && can == Ability::Splinters) ship.store -= tuning.splinters_take;
         events.push_back({.what = Event::What::AbilityUsed, .ship = ship.id, .from = ship.place, .at = ship.place, .strength = goes ? 1.0f : 0.0f});
     }
     if (ship.ability <= 0) return;
@@ -56,6 +64,11 @@ void ability_step(World& world, Ship& ship, ShipInput& input, ShipNumbers& numbe
     case Ability::ThickBow:
         input.boost = false, ship.steady = std::max(ship.steady, 2 * kDt);
         break;
+    case Ability::Splinters: {
+        const double at = splinters_at(ship, tuning), step = static_cast<double>(tuning.splinters_reach / tuning.splinters.lasts) * kStep;
+        splinters_fly(world, ship, at, at + step, tuning, events);
+        break;
+    }
     case Ability::None: break;
     }
 }

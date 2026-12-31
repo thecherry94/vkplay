@@ -18,7 +18,7 @@ constexpr ImU32 kPlain = IM_COL32(217, 239, 255, 245), kDim = IM_COL32(140, 180,
 constexpr ImU32 kLabel = IM_COL32(127, 169, 196, 255);          // on glass, for what stands over a number
 constexpr ImU32 kCyan = IM_COL32(94, 196, 255, 255), kAmber = IM_COL32(255, 181, 71, 255), kPale = IM_COL32(255, 207, 134, 255);
 constexpr ImU32 kOurs = IM_COL32(94, 196, 255, 230), kTheirs = IM_COL32(255, 120, 60, 240), kWarn = IM_COL32(255, 82, 60, 255), kGood = IM_COL32(111, 224, 168, 245);
-constexpr ImU32 kNobodys = IM_COL32(225, 232, 215, 240);       // somebody who only has his own business
+constexpr ImU32 kNobodysInk = IM_COL32(225, 232, 215, 240);       // somebody who only has his own business
 constexpr ImU32 kLane = kCyan;
 constexpr ImU32 kGoal = kAmber;                                 // nothing else has this colour: neither friend nor enemy, and it is found before a planet and before rocks
 constexpr ImU32 kTask = IM_COL32(255, 135, 235, 215);          // nor has this one: what is to be broken in a raiders' nest

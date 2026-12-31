@@ -1,5 +1,5 @@
 # The fight in space: the rules are src/game, the renderer is the scene "model" through its stage.h.
-target_sources(vkplay_scenes PRIVATE space_scene.cpp ambush_shown.cpp arrivals.cpp arrivals_shown.cpp bow_shown.cpp cockpit.cpp fight_shown.cpp hud.cpp hud_cockpit.cpp hud_screens.cpp hud_workshop.cpp pen.cpp lane_shown.cpp mine_shown.cpp mounts.cpp nest_shown.cpp night_shown.cpp place_loader.cpp ship_outline.cpp signs_shown.cpp shield_spot.cpp steering.cpp traffic_shown.cpp workshop_shown.cpp wrecks_shown.cpp yard_shown.cpp)
+target_sources(vkplay_scenes PRIVATE space_scene.cpp ambush_shown.cpp arrivals.cpp arrivals_shown.cpp bow_shown.cpp cockpit.cpp fight_shown.cpp hud.cpp hud_cockpit.cpp hud_screens.cpp hud_workshop.cpp pen.cpp lane_shown.cpp mine_shown.cpp mounts.cpp nest_shown.cpp night_shown.cpp place_loader.cpp ship_outline.cpp signs_shown.cpp shield_spot.cpp splinters_shown.cpp steering.cpp traffic_shown.cpp workshop_shown.cpp wrecks_shown.cpp yard_shown.cpp)
 target_link_libraries(vkplay_scenes PUBLIC vkplay_game)
 
 add_executable(test_space test_space.cpp)
@@ -43,7 +43,7 @@ vkplay_run_test(space_gpu_arms CODE 0 WITHOUT "could not come|does not arrive" A
 # In the cockpit: weapons come out, something breaks, and he looks at every side of it. Then from outside again.
 vkplay_run_test(space_gpu_cockpit CODE 0 WITHOUT "could not come|does not arrive" ARGS --scene space --validate --set visit=4 --set first_person=1 --set weapons=1@10 --set trigger=1@20 --set hurts=1@30 --set look=60@40 --set look=-150@55 --set look_up=-50@60 --set look=0@70 --set look_up=0@70 --set burst=2@75 --set burst=0@80 --set burst=1@92 --set power=1@95 --set power=0@97 --set power=3@98 --set first_person=0@100 --size 640x360 --set upscaler=1 --frames 120 --screenshot ${TEST_OUT}/space_cockpit.png)
 # From the seats that ships have of their own: shots, a look all around, from outside and in again; then another ship. No shader may be made while somebody waits for the first picture.
-foreach(ship shrike gyrfalcon)
+foreach(ship shrike gyrfalcon buzzard)
     vkplay_run_test(space_gpu_seat_${ship} CODE 0 WITHOUT "is refused|could not come|no mesh|made while a picture waits" ARGS --scene space --validate --set ambush=0 --set save=0 --set seed=2 --set visit=4 --set ${ship}=1 --set first_person=1 --set weapons=1@10 --set trigger=1@120 --set look=70@130 --set look=-140@140 --set look_up=-50@145 --set trigger=0@150 --set first_person=0@160 --set first_person=1@170 --size 640x360 --set upscaler=1 --frames 200 --screenshot ${TEST_OUT}/space_seat_${ship}.png)
 endforeach()
 # Parts of both ships are hurt or out: smoke, sparks, a dead engine, the two displays, a clock for the air.
@@ -65,15 +65,19 @@ vkplay_run_test(space_gpu_ends_in_parts CODE 0 WITHOUT "is refused|could not com
 # The two ships out of flat planes: weapons out, a shot, what key B does; and how they come apart.
 vkplay_run_test(space_gpu_shrike CODE 0 WITHOUT "is refused|could not come|does not arrive|no mesh" ARGS --scene space --validate --set ambush=0 --set save=0 --set seed=2 --set visit=4 --set shrike=1 --set weapons=1 --set trigger=2@120 --set trigger=3@200 --size 640x360 --set upscaler=1 --frames 300 --screenshot ${TEST_OUT}/space_shrike.png)
 vkplay_run_test(space_gpu_gyrfalcon CODE 0 WITHOUT "is refused|could not come|does not arrive|no mesh" ARGS --scene space --validate --set ambush=0 --set save=0 --set seed=2 --set visit=4 --set gyrfalcon=1 --set weapons=1 --set trigger=2@120 --set trigger=3@200 --size 640x360 --set upscaler=1 --frames 300 --screenshot ${TEST_OUT}/space_gyrfalcon.png)
+vkplay_run_test(space_gpu_buzzard CODE 0 WITHOUT "is refused|could not come|does not arrive|no mesh" ARGS --scene space --validate --set ambush=0 --set save=0 --set seed=2 --set visit=4 --set buzzard=1 --set weapons=1 --set trigger=2@120 --set trigger=3@200 --size 640x360 --set upscaler=1 --frames 300 --screenshot ${TEST_OUT}/space_buzzard.png)
 vkplay_run_test(space_gpu_ends_of_planes CODE 0 WITHOUT "is refused|could not come|does not arrive|no mesh" ARGS --scene space --validate --set ambush=0 --set save=0 --set seed=2 --set visit=4 --set raiders=5 --set ends=3@60 --size 640x360 --set upscaler=1 --frames 300 --screenshot ${TEST_OUT}/space_ends_of_planes.png)
 # Behind the glass of both sits somebody: seen from close by.
 find_package(Python3 3.9 COMPONENTS Interpreter REQUIRED)
-foreach(ship gyrfalcon shrike)
+foreach(ship gyrfalcon shrike buzzard)
     set(view --set photo=8 --set photo_around=28 --set photo_up=26 --set photo_along=-8.5 --set photo_fov=36)
     set(seen 0.44 0.15 0.60 0.42)
     if(ship STREQUAL shrike)
         set(view --set photo=10 --set photo_around=28 --set photo_up=30 --set photo_along=-5 --set photo_fov=34)
         set(seen 0.44 0.22 0.60 0.44)
+    elseif(ship STREQUAL buzzard)
+        set(view --set photo=11 --set photo_around=-24 --set photo_up=30 --set photo_along=-6.5 --set photo_fov=34)
+        set(seen 0.76 0.08 0.90 0.30 0.002)          # amber lamps in there, and few blue ones
     endif()
     vkplay_run_test(space_gpu_cabin_${ship} CODE 0 WITHOUT "is refused|could not come|no mesh" ARGS --scene space --validate --set ambush=0 --set save=0 --set seed=2 --set visit=4 --set apart=8 --set hud=0 --set ${ship}=1 ${view} --size 640x360 --set upscaler=1 --set scale=1 --frames 90 --screenshot ${TEST_OUT}/space_cabin_${ship}.png)
     add_test(NAME space_gpu_cabin_${ship}_seen COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/looks_in.py ${TEST_OUT}/space_cabin_${ship}.png ${seen})
@@ -98,4 +102,4 @@ endforeach()
 add_test(NAME space_gpu_same COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/space_one.png ${TEST_OUT}/space_two.png)
 set_tests_properties(space_gpu_one space_gpu_two PROPERTIES FIXTURES_SETUP space_twice)
 set_tests_properties(space_gpu_same PROPERTIES FIXTURES_REQUIRED space_twice)
-set_tests_properties(space_gpu_seat_shrike space_gpu_seat_gyrfalcon space_gpu_shrike space_gpu_gyrfalcon space_gpu_ends_of_planes space_gpu_rounds space_gpu_mine space_gpu_yard space_gpu_nest space_gpu_nest_dark space_gpu_caves space_gpu_ambush space_gpu_signal space_gpu_lane space_gpu_traffic space_gpu_highway space_gpu_raid space_gpu_contact space_gpu_weapons space_gpu_parts space_gpu_dock space_gpu_desk space_gpu_workshop space_gpu_petrel space_gpu_quay space_gpu_ships space_gpu_night_tear space_gpu_night_beam space_gpu_ends space_gpu_ends_in_parts space_gpu_one space_gpu_two PROPERTIES TIMEOUT 300)
+set_tests_properties(space_gpu_seat_shrike space_gpu_seat_gyrfalcon space_gpu_seat_buzzard space_gpu_buzzard space_gpu_shrike space_gpu_gyrfalcon space_gpu_ends_of_planes space_gpu_rounds space_gpu_mine space_gpu_yard space_gpu_nest space_gpu_nest_dark space_gpu_caves space_gpu_ambush space_gpu_signal space_gpu_lane space_gpu_traffic space_gpu_highway space_gpu_raid space_gpu_contact space_gpu_weapons space_gpu_parts space_gpu_dock space_gpu_desk space_gpu_workshop space_gpu_petrel space_gpu_quay space_gpu_ships space_gpu_night_tear space_gpu_night_beam space_gpu_ends space_gpu_ends_in_parts space_gpu_one space_gpu_two PROPERTIES TIMEOUT 300)

@@ -17,3 +17,6 @@ gyrfalcon  2.99  2.33 -0.60 S any
 gyrfalcon  3.05 -2.54 -5.14 M any
 gyrfalcon -2.99  2.33 -0.60 S any
 gyrfalcon -3.05 -2.54 -5.14 M any
+buzzard    9.96  2.71  2.35 L any
+buzzard    3.06  4.63 -6.41 L any
+buzzard   -9.96  2.71  2.35 L any

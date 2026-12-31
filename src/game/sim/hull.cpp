@@ -55,7 +55,7 @@ std::string hull_load(const std::filesystem::path& file, HullShape& out)
 std::string hulls_load(const std::filesystem::path& folder, Hulls& out)
 {
     Hulls all;
-    constexpr const char* kFiles[] = {"fighter.hull", "heavy.hull", "light.hull", "turret.hull", "reactor.hull", "dish.hull", "shuttle.hull", "courier.hull", "hauler.hull", "freighter.hull", "tanker.hull", "digger.hull", "liner.hull", "cutter.hull", "ferry.hull", "yacht.hull", "frigate.hull", "caracara.hull", "mounted.hull", "goshawk.hull", "goshawk.hull", "fighter.hull", "lancer.hull", "gnat.hull", "bulwark.hull", "harrier.hull", "shrike.hull", "gyrfalcon.hull", "meridian.hull", "stranger.hull", "great_mouth.hull", "shielder.hull"};
+    constexpr const char* kFiles[] = {"fighter.hull", "heavy.hull", "light.hull", "turret.hull", "reactor.hull", "dish.hull", "shuttle.hull", "courier.hull", "hauler.hull", "freighter.hull", "tanker.hull", "digger.hull", "liner.hull", "cutter.hull", "ferry.hull", "yacht.hull", "frigate.hull", "caracara.hull", "mounted.hull", "goshawk.hull", "goshawk.hull", "fighter.hull", "lancer.hull", "gnat.hull", "bulwark.hull", "harrier.hull", "shrike.hull", "gyrfalcon.hull", "buzzard.hull", "meridian.hull", "stranger.hull", "great_mouth.hull", "shielder.hull"};
     static_assert(std::size(kFiles) == kPartShips);      // by ShipKind; the last is the same hull in other paint
     for (size_t i = 0; i < all.of.size(); ++i) {
         auto shape = std::make_shared<HullShape>();
@@ -78,11 +78,11 @@ std::string hulls_load(const std::filesystem::path& folder, Hulls& out)
     return {};
 }
 
-std::string pieces_read(std::string_view text, std::array<std::array<glm::vec3, 8>, 5>& out)
+std::string pieces_read(std::string_view text, std::array<std::array<glm::vec3, 8>, kWreckHulls>& out)
 {
-    constexpr std::array<std::string_view, 5> kNames = {"fighter", "skua", "marabou", "shrike", "gyrfalcon"};       // by wreck_hull
-    std::array<std::array<glm::vec3, 8>, 5> all = {};
-    std::array<size_t, 5> many = {};
+    constexpr std::array<std::string_view, kWreckHulls> kNames = {"fighter", "skua", "marabou", "shrike", "gyrfalcon", "buzzard"};       // by wreck_hull
+    std::array<std::array<glm::vec3, 8>, kWreckHulls> all = {};
+    std::array<size_t, kWreckHulls> many = {};
     std::istringstream lines{std::string(text)};
     std::string line;
     for (int number = 1; std::getline(lines, line); ++number) {

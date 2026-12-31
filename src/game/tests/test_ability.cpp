@@ -94,7 +94,7 @@ void nobody_else()
 {
     for (int k = 0; k < static_cast<int>(kShipKinds); ++k) {
         const auto kind = static_cast<ShipKind>(k);
-        if (!flies(kind) || kind == ShipKind::Sparrow || kind == ShipKind::Harrier || kind == ShipKind::Shrike || kind == ShipKind::Gyrfalcon || giant(kind)) continue;
+        if (!flies(kind) || kind == ShipKind::Sparrow || kind == ShipKind::Harrier || kind == ShipKind::Shrike || kind == ShipKind::Gyrfalcon || kind == ShipKind::Buzzard || giant(kind)) continue;
         Alone a(kind);
         a.run(0.2, kPressed);
         CHECK(a.us().ability == 0 && a.us().open == 0 && a.count(Event::What::AbilityUsed, 1) == 0, "kind %d", k);
@@ -162,6 +162,31 @@ void dive()
     CHECK(lost[0] > 0 && std::abs(lost[1] / lost[0] - g_tuning.dive_hits) < 0.05f, "%.3f and %.3f", static_cast<double>(lost[0]), static_cast<double>(lost[1]));
 }
 
+// A Buzzard throws splinters to all sides: missiles that come close end there, whoever is as small as a Gnat too, others are scratched. It takes a third of what its guns shoot with, and without that there is none.
+void splinters()
+{
+    Alone a(ShipKind::Buzzard);
+    a.them().place = {0, 0, -100};
+    const uint32_t gnat = world_add(a.world, g_tuning, ShipKind::Gnat, kTheirs, {-70, 0, 60}).id, far = world_add(a.world, g_tuning, ShipKind::Gnat, kTheirs, {-900, 0, 0}).id;
+    const uint32_t nobodys = world_add(a.world, g_tuning, ShipKind::Shuttle, kNobodys, {60, 0, 60}).id;
+    const auto missile = [&](uint8_t side, glm::dvec3 at) { a.world.missiles.push_back({a.world.next_id++, side == kOurs ? 1u : 2u, side, 0, at, -200.0 * glm::normalize(at), 9, false, Arms::Seekers}); };       // all of them come closer
+    missile(kTheirs, {150, 40, 0}), missile(kTheirs, {0, -60, 120}), missile(kTheirs, {0, 1200, 0}), missile(kOurs, {-40, 40, 0});
+    a.run(0.7, kPressed);
+    CHECK(a.world.missiles.size() == 2 && std::ranges::count_if(a.world.missiles, [](const Missile& m) { return m.side == kTheirs; }) == 1, "%zu missiles are left: one of ours, and one that was far away", a.world.missiles.size());
+    const Ship* they = world_find(a.world, 2);
+    CHECK(!world_find(a.world, gnat) && world_find(a.world, far) && they && they->shield < 0.9f && they->shield > 0.4f, "a Gnat beside it is gone, a Skua is scratched: %.2f", they ? static_cast<double>(they->shield) : -1.0);
+    CHECK(world_find(a.world, nobodys) && world_find(a.world, nobodys)->shield == 1 && world_find(a.world, nobodys)->hull == 1, "nobody else is hurt");
+    CHECK(a.us().shield == 1 && shield_up(a.us()) == 1 && a.us().store < 0.80f && a.count(Event::What::AbilityUsed, 1) == 1, "its own shield stands, and the store is emptier: %.2f", static_cast<double>(a.us().store));
+    // The wave passes everybody once.
+    const float after = they->shield;
+    a.run(0.2, {});
+    CHECK(world_find(a.world, 2)->shield >= after, "once");
+    Alone dry(ShipKind::Buzzard);
+    dry.us().store = 0.2f;
+    dry.run(kStep, kPressed);
+    CHECK(dry.count(Event::What::AbilityUsed, 0) == 1 && dry.us().ability == 0 && dry.us().ability_wait == 0 && std::abs(dry.us().store - 0.2f) < 0.01f, "with an empty store nothing happens, and nothing is lost");
+}
+
 // In a fight: whoever has attacked him looks for him, and nobody attacks him while he is dark.
 void raiders_lose_him()
 {
@@ -188,6 +213,6 @@ void raiders_lose_him()
 
 int main()
 {
-    dark(), open_shield(), snap_turn(), nobody_else(), on_the_way(), thick_bow(), dive(), raiders_lose_him();
+    dark(), open_shield(), snap_turn(), nobody_else(), on_the_way(), thick_bow(), dive(), splinters(), raiders_lose_him();
     return all_checked("what each ship can do");
 }

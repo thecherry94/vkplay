@@ -157,4 +157,4 @@ if __name__ == "__main__":
     begin()
     room(EYES, ROWS, STUFF)
     cage(), overhead(), board(), desks(SCREENS), levers(), walls(), feed(), floor_and_nose(), seat(), behind()
-    finish(sys.argv[sys.argv.index("--") + 1], "buzzard", pilot=True)
+    finish(sys.argv[sys.argv.index("--") + 1], "buzzard")

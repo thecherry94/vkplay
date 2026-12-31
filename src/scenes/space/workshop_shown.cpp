@@ -39,6 +39,19 @@ WorkshopLook workshop_look(int bay, ShipKind kind)
         default: return {{13.4f, 4.8f, -17.4f}, {0, 0.0f, -0.6f}, 60};
         }
     }
+    if (kind == ShipKind::Buzzard) {
+        switch (static_cast<Bay>(bay)) {
+        case Bay::Laser: return {{-15.4f, 6.6f, -5.4f}, {-9.9f, 2.4f, 2.8f}, 38};
+        case Bay::Gun: return {{9.6f, 8.0f, -10.8f}, {3.0f, 4.2f, -3.0f}, 40};
+        case Bay::Missiles: return {{-14.6f, -3.4f, -0.4f}, {-9.9f, -1.0f, 6.2f}, 42};
+        case Bay::Engines: return {{-14.6f, 3.6f, 19.8f}, {-6.6f, 0.2f, 11.6f}, 50};
+        case Bay::Shields: return {{5.2f, 7.6f, 12.6f}, {0, 2.4f, 5.0f}, 42};
+        case Bay::Racks: return {{14.8f, -3.2f, 0.4f}, {9.9f, -1.0f, 6.8f}, 42};
+        case Bay::Tank: return {{4.6f, 8.4f, -6.4f}, {-2.6f, 3.2f, 0.8f}, 42};
+        case Bay::Hold: return {{-5.6f, -3.9f, 16.0f}, {0, -2.2f, 5.0f}, 46};
+        default: return {{13.4f, 5.4f, -17.6f}, {0, 0.4f, -0.4f}, 60};
+        }
+    }
     if (kind == ShipKind::Harrier) {                        // 26 metres long and 23 wide: from farther away, but still between the walls
         switch (static_cast<Bay>(bay)) {
         case Bay::Laser: return {{-10.5f, 6.9f, -8.5f}, {-4.0f, 3.1f, 0.4f}, 36};
@@ -79,11 +92,14 @@ const ShopSlot kShrikeSlots[kShopSlotsMany] = {{static_cast<int>(Bay::Laser), {{
 const ShopSlot kGyrfalconSlots[kShopSlotsMany] = {{static_cast<int>(Bay::Laser), {{2.76f, 1.7f, 0.5f}, {-2.76f, 1.7f, 0.5f}}, 2}, {static_cast<int>(Bay::Gun), {{3.05f, -1.9f, -2.0f}, {-3.05f, -1.9f, -2.0f}}, 2}, {static_cast<int>(Bay::Missiles), {{0, -1.9f, 1.6f}, {}}, 1},
     {static_cast<int>(Bay::Engines), {{2.0f, 0.2f, 15.2f}, {-2.0f, 0.2f, 15.2f}}, 2}, {static_cast<int>(Bay::Shields), {{0, 2.6f, 3.0f}, {}}, 1}, {static_cast<int>(Bay::Racks), {{0, -1.9f, 3.4f}, {}}, 1},
     {static_cast<int>(Bay::Tank), {{0, 2.7f, -3.0f}, {}}, 1}, {static_cast<int>(Bay::Hold), {{0, -1.6f, 7.0f}, {}}, 1}};
+const ShopSlot kBuzzardSlots[kShopSlotsMany] = {{static_cast<int>(Bay::Laser), {{9.96f, 2.05f, 3.6f}, {-9.96f, 2.05f, 3.6f}}, 2}, {static_cast<int>(Bay::Gun), {{3.06f, 4.0f, -2.6f}, {}}, 1}, {static_cast<int>(Bay::Missiles), {{9.96f, -1.15f, 5.4f}, {-9.96f, -1.15f, 5.4f}}, 2},
+    {static_cast<int>(Bay::Engines), {{9.96f, 0.5f, 12.6f}, {-9.96f, 0.5f, 12.6f}}, 2}, {static_cast<int>(Bay::Shields), {{0, 3.3f, 6.4f}, {}}, 1}, {static_cast<int>(Bay::Racks), {{9.96f, -1.15f, 7.6f}, {-9.96f, -1.15f, 7.6f}}, 2},
+    {static_cast<int>(Bay::Tank), {{-3.3f, 4.0f, 1.0f}, {}}, 1}, {static_cast<int>(Bay::Hold), {{0, -2.7f, 4.6f}, {}}, 1}};
 }
-const ShopSlot* shop_slots(ShipKind kind) { return kind == ShipKind::Harrier ? kHarrierSlots : kind == ShipKind::Shrike ? kShrikeSlots : kind == ShipKind::Gyrfalcon ? kGyrfalconSlots : kSlots; }
+const ShopSlot* shop_slots(ShipKind kind) { return kind == ShipKind::Harrier ? kHarrierSlots : kind == ShipKind::Shrike ? kShrikeSlots : kind == ShipKind::Gyrfalcon ? kGyrfalconSlots : kind == ShipKind::Buzzard ? kBuzzardSlots : kSlots; }
 WorkshopLook workshop_wants(const Workshop& w)
 {
-    if (room_of(w.bay) == ShopRoom::Fit && !w.inside) return w.ship == ShipKind::Harrier || w.ship == ShipKind::Shrike || w.ship == ShipKind::Gyrfalcon ? WorkshopLook{{7.8f, 3.0f, -20.0f}, {2.6f, 0.2f, -1.0f}, 64} : WorkshopLook{{8.6f, 1.3f, -16.0f}, {0.6f, -0.1f, -1.0f}, 58};
+    if (room_of(w.bay) == ShopRoom::Fit && !w.inside) return w.ship == ShipKind::Harrier || w.ship == ShipKind::Shrike || w.ship == ShipKind::Gyrfalcon || w.ship == ShipKind::Buzzard ? WorkshopLook{{7.8f, 3.0f, -20.0f}, {2.6f, 0.2f, -1.0f}, 64} : WorkshopLook{{8.6f, 1.3f, -16.0f}, {0.6f, -0.1f, -1.0f}, 58};
     return workshop_look(w.bay, w.ship);
 }
 constexpr float kAside = 0.17f;      // of the height of the picture
@@ -124,7 +140,7 @@ void FightShown::workshop_shows(Stage& stage, const FightView& v, const glm::mat
     const glm::mat4 hall = glm::translate(ship, vec3(0, -shop_stands(v.workshop->ship) - still, 0));
     if (hall_) stage.move(kWorkshopRun, hall_, hall);
     else hall_ = stage.spawn(kWorkshopRun, stage.mesh("workshop"), hall, true);
-    const bool wide = v.workshop->ship == ShipKind::Harrier || v.workshop->ship == ShipKind::Shrike || v.workshop->ship == ShipKind::Gyrfalcon;
+    const bool wide = v.workshop->ship == ShipKind::Harrier || v.workshop->ship == ShipKind::Shrike || v.workshop->ship == ShipKind::Gyrfalcon || v.workshop->ship == ShipKind::Buzzard;
     if (arms_ && std::exchange(arms_wide_, wide) != wide) stage.remove(kMounts6Run, arms_, true), arms_ = {};
     if (arms_) stage.move(kMounts6Run, arms_, hall);
     else arms_ = stage.spawn(kMounts6Run, stage.mesh(wide ? "workshop_arms_wide" : "workshop_arms"), hall, true), arms_wide_ = wide;

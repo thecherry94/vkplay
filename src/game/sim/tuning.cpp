@@ -145,6 +145,13 @@ constexpr Other kOthers[] = {
     {"dive.faster", [](Tuning& t) -> float& { return t.dive_faster; }, 1, 10},
     {"dive.turns", [](Tuning& t) -> float& { return t.dive_turns; }, 0.05f, 1},
     {"dive.hits", [](Tuning& t) -> float& { return t.dive_hits; }, 1, 10},
+    {"splinters.lasts", [](Tuning& t) -> float& { return t.splinters.lasts; }, 0.05f, 60},
+    {"splinters.open", [](Tuning& t) -> float& { return t.splinters.open; }, 0, 60},
+    {"splinters.again", [](Tuning& t) -> float& { return t.splinters.again; }, 0, 600},
+    {"splinters.takes", [](Tuning& t) -> float& { return t.splinters_take; }, 0, 1},
+    {"splinters.reach", [](Tuning& t) -> float& { return t.splinters_reach; }, 1, 5000},
+    {"splinters.ships", [](Tuning& t) -> float& { return t.splinters_ships; }, 0, 5000},
+    {"splinters.points", [](Tuning& t) -> float& { return t.splinters_points; }, 0, 1000},
     {"dazzle.reach", [](Tuning& t) -> float& { return t.dazzle.reach; }, 0, 20000},
     {"dazzle.lasts", [](Tuning& t) -> float& { return t.dazzle.lasts; }, 0, 60},
     {"dazzle.wide", [](Tuning& t) -> float& { return t.dazzle.wide; }, 0, 24},
@@ -182,7 +189,7 @@ constexpr Other kOthers[] = {
     {"hand.helps_all", [](Tuning& t) -> float& { return t.hand.helps_all; }, 0, 30},
     {"hand.helps_none", [](Tuning& t) -> float& { return t.hand.helps_none; }, 0, 30},
 };
-constexpr const char* kKinds[kShipKinds] = {"fighter", "heavy", "light", "turret", "reactor", "dish", "shuttle", "courier", "hauler", "freighter", "tanker", "digger", "liner", "cutter", "ferry", "yacht", "frigate", "caracara", "mounted", "goshawk", "petrel", "sparrow", "lancer", "gnat", "bulwark", "harrier", "shrike", "gyrfalcon", "meridian", "stranger", "great_mouth", "shielder"};      // by ShipKind
+constexpr const char* kKinds[kShipKinds] = {"fighter", "heavy", "light", "turret", "reactor", "dish", "shuttle", "courier", "hauler", "freighter", "tanker", "digger", "liner", "cutter", "ferry", "yacht", "frigate", "caracara", "mounted", "goshawk", "petrel", "sparrow", "lancer", "gnat", "bulwark", "harrier", "shrike", "gyrfalcon", "buzzard", "meridian", "stranger", "great_mouth", "shielder"};      // by ShipKind
 
 // All names with the place where their number belongs.
 struct Entry {

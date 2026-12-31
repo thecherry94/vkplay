@@ -34,6 +34,7 @@ struct SeatLamp {
 };
 struct Seat {
     const char *room, *stick, *throttle;                // meshes
+    const char *glass, *cabin;      // what one sees from outside: the panes, and who sits behind them; nullptr: its glass is painted
     bool own;                       // it is this ship's: then the ship itself is seen around it. If not, it is the Sparrow's, with the Sparrow's hull
     glm::dvec3 eyes;
     struct { glm::vec3 at; float wide, high; } screens[static_cast<size_t>(Screen::kCount)];         // each looks at the eyes

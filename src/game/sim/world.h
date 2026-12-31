@@ -41,18 +41,19 @@ constexpr float kAimCone = 24;          // degrees
 // Light: a little slower than a fighter, and weaker. Most enemies are of this kind.
 // The last three stand where they are: a turret, a reactor and a dish are ships that cannot fly, so that everything that finds, aims at and hits ships does so with them.
 // Behind them come those who only have their own business (life/life.h, in the order of Trade): somebody else says where they are in each step, and they can be hit, touched and lost.
-enum class ShipKind : uint8_t { Fighter, Heavy, Light, Turret, Reactor, Dish, Shuttle, Courier, Hauler, Freighter, Tanker, Digger, Liner, Cutter, Ferry, Yacht, Frigate, Caracara, Mounted, Goshawk, Petrel, Sparrow, Lancer, Gnat, Bulwark, Harrier, Shrike, Gyrfalcon, Meridian, Stranger, GreatMouth, Shielder };
+enum class ShipKind : uint8_t { Fighter, Heavy, Light, Turret, Reactor, Dish, Shuttle, Courier, Hauler, Freighter, Tanker, Digger, Liner, Cutter, Ferry, Yacht, Frigate, Caracara, Mounted, Goshawk, Petrel, Sparrow, Lancer, Gnat, Bulwark, Harrier, Shrike, Gyrfalcon, Buzzard, Meridian, Stranger, GreatMouth, Shielder };
 // Sparrow: the ship that everybody begins with, a worn fighter with poorer guns. The last three are raiders: one flies straight through, one is tiny and comes with others, one has a thick bow (pilots/pilot.h).
 // Large ships that fight: corvettes, one day more. What shoots on them are turrets, ships of their own that ride on them (Ship::rides): each aims for itself, can be chosen, hit and lost.
 // Giants, 700 metres: nobody steers them, a story does (story/night.h). GreatMouth and Shielder ride on the black one: what its great beam comes from, and what guards it.
 constexpr bool giant(ShipKind kind) { return kind == ShipKind::Meridian || kind == ShipKind::Stranger; }
 constexpr bool capital(ShipKind kind) { return kind == ShipKind::Caracara || kind == ShipKind::Goshawk || kind == ShipKind::Petrel || giant(kind); }
-constexpr bool flies(ShipKind kind) { return kind < ShipKind::Turret || capital(kind) || (kind >= ShipKind::Sparrow && kind <= ShipKind::Gyrfalcon); }
+constexpr bool flies(ShipKind kind) { return kind < ShipKind::Turret || capital(kind) || (kind >= ShipKind::Sparrow && kind <= ShipKind::Buzzard); }
 constexpr bool is_heavy(ShipKind kind) { return kind == ShipKind::Heavy || kind == ShipKind::Bulwark; }       // too wide for caves
 constexpr bool is_fighter(ShipKind kind) { return kind == ShipKind::Fighter || kind == ShipKind::Sparrow; }      // the same hull, hatches and seat
 // Whose weapons lie in the hull until somebody wants them (Ship::armed). A captain has his out always; the player's own corvette, the Petrel, is like a fighter in that.
 constexpr bool puts_away(ShipKind kind) { return flies(kind) && (!capital(kind) || kind == ShipKind::Petrel); }
 constexpr bool on_rails(ShipKind kind) { return kind >= ShipKind::Shuttle && kind <= ShipKind::Frigate; }
+constexpr uint8_t kNobodys = 2;         // the side of whoever only has his own business
 constexpr double kLowest = -0.10;       // a turret looks no deeper than that: the sine of the angle over the deck it stands on
 constexpr int kBigPieces = 8;            // a large ship breaks into as many, and each begins where it was in it: two beside each other, four rows from bow to stern. The same in tools/space/corvettes.py
 constexpr glm::dvec3 big_piece(int which, ShipKind kind = ShipKind::Caracara)
@@ -106,6 +107,11 @@ constexpr Arms arms_built(ShipKind kind)
     if (kind == ShipKind::Gyrfalcon) {          // two guns in its breast that look ahead, two small lasers on its back
         arms.guns[0] = arms.guns[2] = {Gun::Beam, 0, false, kOnFirst};
         arms.guns[1] = arms.guns[3] = {Gun::Autocannon, 1, true, kOnSecond};
+        return arms;
+    }
+    if (kind == ShipKind::Buzzard) {            // a large laser on each pod, and on the roof a large gun that turns
+        arms.guns[0] = arms.guns[2] = {Gun::Beam, 2, false, kOnFirst};
+        arms.guns[1] = {Gun::Autocannon, 2, false, kOnSecond};
         return arms;
     }
     if (kind != ShipKind::Harrier && kind != ShipKind::Shrike) return arms;
