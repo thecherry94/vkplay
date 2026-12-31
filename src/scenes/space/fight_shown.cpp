@@ -208,7 +208,7 @@ std::vector<ThingsScript::Run> fight_runs()
             {.kind = Kind::Moves, .count = 180, .meshes = {"shrike_shutter_right", "shrike_shutter_left", "shrike_plate_right", "shrike_plate_left", "harrier_lid_right_outer", "harrier_lid_right_inner", "harrier_lid_left_outer", "harrier_lid_left_inner", "harrier_door_right", "harrier_door_left", "harrier_arms", "sparrow_lid_right_outer", "sparrow_lid_right_inner", "sparrow_lid_left_outer", "sparrow_lid_left_inner", "sparrow_hatch_right", "sparrow_hatch_left", "fighter_hatch_right", "fighter_hatch_left", "fighter_lid_right_outer", "fighter_lid_right_inner", "fighter_lid_left_outer", "fighter_lid_left_inner", "fighter_laser"}},
             {.kind = Kind::Moves, .count = 200, .meshes = {"arm_jack_base", "arm_jack_lower", "arm_jack_upper", "arm_jack_cylinder", "arm_jack_rod", "arm_jack_table", "arm_jack_swivel", "arm_jack_rack", "shrike_gun", "shrike_laser_door_right", "shrike_laser_door_left", "shrike_missile_door_right", "shrike_missile_door_left", "gyrfalcon_laser_door_right", "gyrfalcon_laser_door_left", "gyrfalcon_missile_door_right", "gyrfalcon_missile_door_left", "gyrfalcon_gun_door_right", "gyrfalcon_gun_door_left"}},
             {.kind = Kind::Moves, .count = 105, .meshes = {"workshop_arms", "workshop_arms_wide", "arm_pod", "arm_pod_door", "arm_seekers", "arm_swarm", "arm_torpedo", "arm_pulse", "arm_lance", "arm_scatter", "arm_scatter_barrel", "arm_rail", "arm_rail_barrel", "arm_beam", "lancer_more", "bulwark_more"}},
-            {.kind = Kind::Moves, .count = 3, .meshes = {"cockpit"}},
+            {.kind = Kind::Moves, .count = 3, .meshes = {"cockpit", "cockpit_shrike", "cockpit_gyrfalcon"}},
             {.kind = Kind::Moves, .count = 9, .meshes = {"cockpit_stick", "cockpit_throttle", "fighter_open", "stick_shrike", "throttle_shrike", "stick_gyrfalcon", "throttle_gyrfalcon"}},
             {.kind = Kind::Moves, .count = 8, .meshes = {"caracara", "osprey", "goshawk", "petrel"}},
             {.kind = Kind::Moves, .count = 64, .meshes = {"corvette_turret", "osprey_turret", "goshawk_turret", "petrel_turret"}},
@@ -219,9 +219,8 @@ std::vector<ThingsScript::Run> fight_runs()
             {.kind = Kind::Moves, .count = 4, .meshes = {"gyrfalcon", "gyrfalcon_dead"}},
             {.kind = Kind::Moves, .count = 2, .meshes = {"great_mouth"}},
             {.kind = Kind::Moves, .count = 4, .meshes = {"shielder"}},
-            {.kind = Kind::Moves, .count = 10, .meshes = {"gyrfalcon_glass", "shrike_glass"}},
-            {.kind = Kind::Moves, .count = 8, .meshes = {"gyrfalcon_cabin", "shrike_cabin"}},
-            {.kind = Kind::Moves, .count = 3, .meshes = {"cockpit_shrike", "cockpit_gyrfalcon"}}};
+            {.kind = Kind::Moves, .count = 8, .meshes = {"gyrfalcon_glass", "shrike_glass"}},
+            {.kind = Kind::Moves, .count = 8, .meshes = {"gyrfalcon_cabin", "shrike_cabin"}}};
 }
 
 // Three berths. The nest is the largest place, with 366,000 triangles and twice 14,000 for its lights; the stations around Kestrel have 833,000 with 1,206,000 vertices (more than a third of all this, and none of them arrives); how much a structure takes differs from card to card (31 bytes for a triangle on an RTX 3080, 100 on the processor), so there is room for the most.
@@ -665,7 +664,7 @@ void FightShown::cockpit_show(Stage& stage, const FightView& v, const glm::mat4&
     if (seat_ && seat_ != &seat) cockpit_go(stage);
     seat_ = &seat;
     const StickAndThrottle held = hands(seat, *v.cockpit);
-    const std::tuple<uint32_t, const char*, glm::mat4> parts[] = {{seat.own ? kSeatRun : kCockpitRun, seat.room, ship}, {kCockpitPartsRun, seat.stick, ship * held.stick}, {kCockpitPartsRun, seat.throttle, ship * held.throttle}, {kCockpitPartsRun, "fighter_open", ship}};
+    const std::tuple<uint32_t, const char*, glm::mat4> parts[] = {{kCockpitRun, seat.room, ship}, {kCockpitPartsRun, seat.stick, ship * held.stick}, {kCockpitPartsRun, seat.throttle, ship * held.throttle}, {kCockpitPartsRun, "fighter_open", ship}};
     for (size_t i = 0; i < cockpit_.size() - (seat.own ? 1 : 0); ++i) {
         const auto& [run, mesh, at] = parts[i];
         if (cockpit_[i]) stage.move(run, cockpit_[i], at);
@@ -678,7 +677,7 @@ void FightShown::cockpit_show(Stage& stage, const FightView& v, const glm::mat4&
 }
 void FightShown::cockpit_go(Stage& stage)
 {
-    for (size_t i = 0; i < cockpit_.size(); ++i) if (cockpit_[i]) stage.remove(i > 0 ? kCockpitPartsRun : seat_ && seat_->own ? kSeatRun : kCockpitRun, cockpit_[i], true), cockpit_[i] = {};
+    for (size_t i = 0; i < cockpit_.size(); ++i) if (cockpit_[i]) stage.remove(i > 0 ? kCockpitPartsRun : kCockpitRun, cockpit_[i], true), cockpit_[i] = {};
     seat_ = nullptr;
 }
 void FightShown::mounts_go(Stage& stage, uint32_t id)

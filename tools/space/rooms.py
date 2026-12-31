@@ -271,7 +271,7 @@ def finish(folder, name, lights=(1.0, 0.74, 0.42), pilot=False):
                            "emissiveTexture": kinds.picture("cockpit/plates_glow.png", "cockpit plates glow"), "emissiveFactor": list(lights), "extensions": {"KHR_materials_emissive_strength": {"emissiveStrength": 1.5}}})
     for k, what in cabin.STUFFS.items() if pilot else ():
         kinds.stuff(("pilot", k), (f"pilot {what[0]}", *what[1:]), "hull", "hull")
-    for k in (SHELL, PANEL, FRAME, PAD, CLOTH, STEEL, ORANGE, SCREEN, GLOW, AMBER):              # all rooms have equally many stuffs: they take each other's place
+    for k in (SHELL, PANEL, FRAME, PAD, CLOTH, STEEL, ORANGE, SCREEN, MIRROR, GLOW, AMBER):      # all rooms have as many stuffs as the first cockpit: they take each other's place
         add(box((0, R.floor - 0.03, 0), (0.002, 0.002, 0.002), k))
     into = Matrix.Translation(R.eyes)
     for t in kit.THINGS:
