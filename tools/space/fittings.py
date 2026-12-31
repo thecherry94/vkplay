@@ -6,7 +6,7 @@ import bmesh
 
 from detail import Skin, clipped, plane_of, radiator, round_
 from flowing import *
-from shapes import NUMBER, box, cut, loft, mirrored, moved, pipe
+from shapes import NUMBER, box, cut, lathe, loft, mirrored, moved, pipe
 
 STEEL, DARK, MACHINE, LOWER, SHELL, LINE, LAMP = "steel", "dark", "duct", "metal", "paint", "orange", "light"
 
@@ -76,7 +76,7 @@ def workings(m, w, l, deep, seed):
 
 
 class Written:
-    """Places with letters: (from above or below, x0, x1, z0, z1). There the two sides of a ship have pictures of their own, or one would read them in a mirror."""
+    """Places with letters: (from above or below, x0, x1, z0, z1), or ("side", y0, y1, z0, z1) on whatever looks to the right. There the two sides of a ship have pictures of their own, or one would read them in a mirror."""
 
     def __init__(self, places):
         self.places = places
@@ -84,7 +84,8 @@ class Written:
     def alone(self, m, n):
         out = np.zeros(len(m), bool)
         for view, x0, x1, z0, z1 in self.places:
-            out |= (m[:, 0] > x0) & (m[:, 0] < x1) & (m[:, 2] > z0) & (m[:, 2] < z1) & (n[:, 1] > 0.3 if view == "top" else n[:, 1] < -0.3)
+            a = m[:, 1 if view == "side" else 0]
+            out |= (a > x0) & (a < x1) & (m[:, 2] > z0) & (m[:, 2] < z1) & (n[:, 0] > 0.7 if view == "side" else n[:, 1] > 0.3 if view == "top" else n[:, 1] < -0.3)
         return out
 
     def fenced(self, t):
@@ -92,9 +93,11 @@ class Written:
         b = bmesh.new()
         b.from_mesh(t.data)
         for view, x0, x1, z0, z1 in self.places:
-            for at, across in (((x0, 0, 0), (1, 0, 0)), ((x1, 0, 0), (1, 0, 0)), ((0, 0, z0), (0, 0, 1)), ((0, 0, z1), (0, 0, 1))):
+            axis = 1 if view == "side" else 0
+            place, across_ = (lambda c: (0, c, 0) if axis else (c, 0, 0)), ((0, 1, 0) if axis else (1, 0, 0))
+            for at, across in ((place(x0), across_), (place(x1), across_), ((0, 0, z0), (0, 0, 1)), ((0, 0, z1), (0, 0, 1))):
                 b.normal_update()
-                f = [f for f in b.faces if (f.normal.y > 0.3 if view == "top" else f.normal.y < -0.3) and min(v.co.x for v in f.verts) < x1 and max(v.co.x for v in f.verts) > x0 and min(v.co.z for v in f.verts) < z1 and max(v.co.z for v in f.verts) > z0]
+                f = [f for f in b.faces if (f.normal.x > 0.7 if axis else f.normal.y > 0.3 if view == "top" else f.normal.y < -0.3) and min(v.co[axis] for v in f.verts) < x1 and max(v.co[axis] for v in f.verts) > x0 and min(v.co.z for v in f.verts) < z1 and max(v.co.z for v in f.verts) > z0]
                 bmesh.ops.bisect_plane(b, geom=list({v for q in f for v in q.verts}) + list({e for q in f for e in q.edges}) + f, dist=1e-5, plane_co=at, plane_no=across)
         b.normal_update()
         f = [f for f in b.faces if f.material_index == NUMBER[SHELL]]
@@ -134,3 +137,18 @@ def bulkhead(section, floor, z, door=0.0):
             out += [box((s * (0.42 + w / 2), at + 0.10, z - 0.22), (w * 0.55, 0.012, 0.012), "edge") for s in (1, -1)]
         at += h / 2 + 0.24
     return out + [box((0, top - 0.42, z - 0.08), (0.40, 0.025, 0.03), LAMP)]
+
+
+def launchers(m, rows=2, many=3, r=0.088, lean=0.62, stuff=LOWER):
+    """Short tubes in a block that is half sunk into the skin, as tanks have them for smoke: each looks out and a little ahead. m: y out of the skin, z back."""
+    w, l = many * 0.25 + 0.10, rows * 0.27 + 0.14
+    p = outline(w, l, 0.06)
+    inside = [lip(m, p, 0.030, 0.012)]
+    up = Matrix.Rotation(-np.pi / 2 - lean, 4, "X")                 # a tube's axis: out of the skin and ahead
+    inside.append(moved(box((0, -0.16, 0), (w - 0.02, 0.05, l - 0.02), DARK), m))
+    for i in range(many):
+        for k in range(rows):
+            q = m @ Matrix.Translation(((i - (many - 1) / 2) * 0.25, -0.10, (k - (rows - 1) / 2) * 0.27 + 0.06)) @ up
+            inside.append(moved(lathe([(r, 0.0), (r, 0.30), (r + 0.012, 0.305), (r + 0.012, 0.335), (r - 0.012, 0.335), (r - 0.012, 0.05), (0, 0.05), (0, 0)][::-1], 24, (0, 0, 0), stuff), q))
+            inside.append(moved(lathe([(0, 0.24), (r - 0.014, 0.24), (r - 0.014, 0.262), (0.02, 0.280), (0, 0.280)][::-1], 24, (0, 0, 0), STEEL if (i + k) % 3 else DARK), q))
+    return [well(m, p, 0.20)], inside

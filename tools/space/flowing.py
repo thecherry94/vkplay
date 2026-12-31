@@ -53,6 +53,16 @@ def rows_through(rows, step=0.5):
     return [(float(a), [tuple(map(float, q)) for q in c(a)]) for a in at], c
 
 
+def bent(rows, soft=0.45):
+    """Rows whose faces stay flat: a curve only close to each row, where one face turns into the next."""
+    mixed = lambda a, e, z: [tuple(p + (q - p) * (z - a[0]) / (e[0] - a[0]) for p, q in zip((*u, 0)[:len(v)], (*v, 0)[:len(u)])) for u, v in zip(a[1], e[1])]
+    out = [rows[0]]
+    for before, here, behind in zip(rows, rows[1:], rows[2:]):
+        s = min(soft, (here[0] - before[0]) / 5, (behind[0] - here[0]) / 5)
+        out += [(z, mixed(before, here, z)) for z in (here[0] - 2 * s, here[0] - s)] + [(z, mixed(here, behind, z)) for z in (here[0] + s, here[0] + 2 * s)]
+    return [*out, rows[-1]]
+
+
 def rounded_creases(b, width, least=10.0, segments=3, only=None):
     """Edges where two faces meet at an angle become round. only(edge) -> bool."""
     edges = [e for e in b.edges if len(e.link_faces) == 2 and e.calc_face_angle(0) > math.radians(least) and (only is None or only(e))]
@@ -128,6 +138,20 @@ def right_half(t, keep=1e-5):
     b.to_mesh(t.data)
     b.free()
     return t
+
+
+def beyond(t, x):
+    """(what lies between -x and x, what lies right of x): for a ship whose two sides differ in the middle only."""
+    out = []
+    for planes in (((x, 1), (-x, -1)), ((x, -1),)):
+        b = bmesh.new()
+        b.from_mesh(t.data)
+        for at, keeps in planes:
+            bmesh.ops.bisect_plane(b, geom=[*b.verts, *b.edges, *b.faces], dist=1e-5, plane_co=(at, 0, 0), plane_no=(keeps, 0, 0), clear_outer=True)
+        out.append(thing(b))
+        if "tag" in t:
+            out[-1]["tag"] = t["tag"]
+    return out
 
 
 # ---------------------------------------------------------------- what is sunk into a skin: (what is cut out of it, what stands in the hole). Frame m: y out of the skin, z back

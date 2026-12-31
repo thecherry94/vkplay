@@ -1,0 +1,22 @@
+# Ships, one by one
+
+Follows item 6 of `2026-12-30-the-climb.md`. Philipp, 2026-12-31, on the Gyrfalcon as one skin: "Much better", on its weapons with arms and all of this: "omg I am loving the direction your art style is taking us right now". So every ship gets that look, one at a time, **each shown to him before it goes into the game**.
+
+## What each ship has from now on
+
+- A hull of its own, made as the book says ("A ship that looks built"), with a silhouette of its own and nothing that needs air to fly.
+- **A cockpit of its own**: "make sure the cockpit internals and POV view are unique and just as high quality and detailed like the new ship upgrades". A room, colours and instruments that suit what the ship is for. The same room is seen through the glass from outside, with a pilot in it.
+- **The ship around him**: "Make sure the updated cockpit visuals capture the ship chassis around you. It shouldn't obstruct the view annoyingly but still be present especially when you look around with middle mouse button. [...] This is meant for all ships now to update and going forward." So the eyes are at the real place in the hull and the real hull is drawn in first person. Ahead only slim frames at the edges. Checked from the seat in all directions one can look (146 degrees to each side, 60 down, 72 up).
+
+## Order
+
+1. **Buzzard**: the flying tank. Hull `buzzard.py`, cockpit `cockpit_buzzard.py`: drafts are done. After he has seen them:
+   - the rules: `ShipKind::Buzzard`, `tuning.txt`, parts, guns (a gun of size L on the roof, two lasers of size L, racks), hull, pieces, price, docking, a trial fight; key B throws splinters around it, which stop missiles and Gnats, for a third of its weapons' store;
+   - in the scene: its mounts and jacks, engines (five mouths), glass, pilot, workshop places, ends;
+   - **cockpits as a table**: `cockpit.h` has one set of numbers (eyes, five screens, radar, warnings, the box on the hood, stick, throttle, lamps); each ship gets a row, and `hud_cockpit.cpp` asks for that of the ship one sits in. `fighter_open` stays for the Sparrow only.
+2. **Shrike and Gyrfalcon**: rows of that table, and rooms of their own. Until then they borrow the Sparrow's.
+3. New bodies and rooms for Harrier, Lancer, Marabou, Bulwark, Petrel, Goshawk; the Sparrow keeps its body, which he likes, and gets its own hull around the seat checked.
+
+## Later: the large ones that are still flown by hand
+
+Philipp, 2026-12-31: "Remember like in Elite where you still had 'smaller' ships that were the size of the Anaconda or Imperial Clipper and stuff? We need that too at some point. Bigger beefier 'fighters' that are not corvette or capital ship class. But for now we focus on the smaller fighters". There is a gap between 30 m and the corvettes, which are over 100. Ships of 60 to 90 m with bays for the largest weapons a single pilot may have, and slow enough that where one stands matters more than where one points. Not begun.
