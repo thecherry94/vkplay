@@ -43,3 +43,8 @@ What one sees comes from the same event and has a life of its own: bursts that w
 **A long gun on a flat roof.** The rail gun is so long that its rear end dipped 29 centimetres into the roof when it looked up. It looks up by six degrees at most now, and its jack is a little larger. Shots do not mind: they fly where the pilot aims.
 
 **A test that ran away.** The first test of the splinters failed, with all missiles still there. It had let them fly away from the ship, and they were faster than the wave.
+
+## Further reading
+
+- Photographs of the launchers on the turret of a tank, and of what they throw: a half circle of small clouds within a second or two. The dischargers on this hull are modelled after their arrangement, in rows and tilted outwards.
+- [A purse for raiders](32-a-purse-for-raiders.md) says how ships end, and [Effects without memory](05-effects-without-memory.md) what flashes, fire and smoke are made of here.
