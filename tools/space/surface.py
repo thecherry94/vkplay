@@ -291,7 +291,7 @@ class Texels:
         b = np.clip((rx * e2[tri, 1] - ry * e2[tri, 0]) / det[tri], -4, 4)
         c = np.clip((ry * e1[tri, 0] - rx * e1[tri, 1]) / det[tri], -4, 4)
         w = np.stack((1 - b - c, b, c), 1)
-        t = which[tri]
+        t = self.triangle = which[tri]
         self.at = np.einsum("ij,ijk->ik", w, a["at"][t]).astype(np.float32)
         w = np.clip(w, 0, 1)
         normal = np.einsum("ij,ijk->ik", w, a["normal"][t])

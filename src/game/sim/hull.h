@@ -47,6 +47,16 @@ struct GunMount {
 };
 // Lines of `ship x y z size what`: S, M, L or H; and light, shells or any. At most kMostGuns for a ship.
 std::string guns_read(std::string_view text, std::array<std::vector<GunMount>, kPartShips>& out);
+// A lamp on a hull that lights the plates around it: tools/space writes them.
+struct HullLamp {
+    glm::vec3 place = {}, ahead = {};   // ahead 0: to all sides
+    float cone = 0;                     // degrees from there to where its light ends
+    glm::vec3 light = {};               // a metre away
+    bool operator==(const HullLamp&) const = default;
+};
+constexpr size_t kMostHullLamps = 40;
+// Lines of `ship x y z  x y z  cone  r g b`.
+std::string lamps_read(std::string_view text, std::array<std::vector<HullLamp>, kPartShips>& out);
 constexpr size_t kMostMounts = 32;
 // Lines of `ship x y z  x y z`: the place, and which way is out. Says what is wrong, or nothing; then `out` is whole.
 std::string mounts_read(std::string_view text, std::array<std::vector<HullMount>, kPartShips>& out);
@@ -57,6 +67,7 @@ struct Hulls {
     std::array<ShipParts, kPartShips> parts;             // what lies in them: parts.txt in the same folder
     std::array<std::vector<HullMount>, kPartShips> mounts;       // where turrets sit on them: mounts.txt
     std::array<std::vector<GunMount>, kPartShips> guns;          // and the guns that the pilot fires: guns.txt
+    std::array<std::vector<HullLamp>, kPartShips> lamps;         // lamps.txt
     std::array<std::array<glm::vec3, 8>, 5> pieces = {};         // where the eight pieces of each hull that breaks were in it: wrecks.txt
     bool operator==(const Hulls&) const = default;
 };

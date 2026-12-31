@@ -277,6 +277,15 @@ void words()
     std::string many;
     for (size_t i = 0; i <= kMostGuns; ++i) many += "fighter 0 0 0 S any\n";
     CHECK(!guns_read(many, out).empty(), "too many");
+    // The lamps on a hull, likewise.
+    std::array<std::vector<HullLamp>, kPartShips> lamps;
+    CHECK(!lamps_read("fighter 1 2 3  0 0 -2 60 5 5 4\n", lamps).empty(), "a direction twice as long as it may be");
+    CHECK(lamps_read("# two\nfighter 1 2 3  0 0 -1.1 60 5 5 4\nfighter 0 1 0 0 0 0 0 1 1 1\n", lamps).empty() && lamps[0].size() == 2 && lamps[0][0].ahead == glm::vec3(0, 0, -1) && lamps[0][1].cone == 0, "two lamps");
+    for (const char* bad : {"fighter 1 2 3 0 0 -1 60 5 5", "fighter 1 2 3 0 0 -1 60 5 5 4 1", "nobody 1 2 3 0 0 -1 60 5 5 4", "fighter 1 2 3 0 0 -1 0 5 5 4", "fighter 1 2 3 0 0 0 60 5 5 4", "fighter 1 2 3 0 0 -1 95 5 5 4", "fighter 1 2 3 0 0 -1 60 -5 5 4", "fighter 1 2 nan 0 0 -1 60 5 5 4"})
+        CHECK(!lamps_read(bad, lamps).empty() && lamps[0].size() == 2, "%s", bad);
+    std::string row;
+    for (size_t i = 0; i <= kMostHullLamps; ++i) row += "fighter 1 2 3 0 0 -1 60 5 5 4\n";
+    CHECK(!lamps_read(row, lamps).empty(), "too many lamps");
     for (const ShipKind kind : {ShipKind::Fighter, ShipKind::Sparrow}) CHECK(g_tuning.hulls.guns[static_cast<size_t>(kind)].size() == 2, "each has two mounts");
 }
 

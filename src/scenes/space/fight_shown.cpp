@@ -207,7 +207,7 @@ std::vector<ThingsScript::Run> fight_runs()
             {.kind = Kind::Moves, .count = 104, .meshes = {"fighter_gun", "fighter_barrel", "fighter_cradle", "fighter_sled", "fighter_arms", "skua_gun", "marabou_gun", "harrier_gun_posts"}},
             {.kind = Kind::Moves, .count = 180, .meshes = {"shrike_lift", "gyrfalcon_lift", "shrike_shutter_right", "shrike_shutter_left", "shrike_plate_right", "shrike_plate_left", "harrier_lid_right_outer", "harrier_lid_right_inner", "harrier_lid_left_outer", "harrier_lid_left_inner", "harrier_door_right", "harrier_door_left", "harrier_arms", "sparrow_lid_right_outer", "sparrow_lid_right_inner", "sparrow_lid_left_outer", "sparrow_lid_left_inner", "sparrow_hatch_right", "sparrow_hatch_left", "fighter_hatch_right", "fighter_hatch_left", "fighter_lid_right_outer", "fighter_lid_right_inner", "fighter_lid_left_outer", "fighter_lid_left_inner", "fighter_laser"}},
             {.kind = Kind::Moves, .count = 64, .meshes = {"shrike_gun", "shrike_laser_door_right", "shrike_laser_door_left", "shrike_missile_door_right", "shrike_missile_door_left", "gyrfalcon_laser_door_right", "gyrfalcon_laser_door_left", "gyrfalcon_missile_door_right", "gyrfalcon_missile_door_left", "gyrfalcon_gun_door_right", "gyrfalcon_gun_door_left"}},
-            {.kind = Kind::Moves, .count = 105, .meshes = {"workshop_arms", "workshop_arms_wide", "arm_pod", "arm_pod_door", "arm_seekers", "arm_swarm", "arm_torpedo", "arm_pulse", "arm_lance", "arm_scatter", "arm_scatter_barrel", "arm_rail", "arm_rail_barrel", "lancer_more", "bulwark_more"}},
+            {.kind = Kind::Moves, .count = 105, .meshes = {"workshop_arms", "workshop_arms_wide", "arm_pod", "arm_pod_door", "arm_seekers", "arm_swarm", "arm_torpedo", "arm_pulse", "arm_lance", "arm_scatter", "arm_scatter_barrel", "arm_rail", "arm_rail_barrel", "arm_beam", "lancer_more", "bulwark_more"}},
             {.kind = Kind::Moves, .count = 3, .meshes = {"cockpit"}},
             {.kind = Kind::Moves, .count = 9, .meshes = {"cockpit_stick", "cockpit_throttle", "fighter_open"}},
             {.kind = Kind::Moves, .count = 8, .meshes = {"caracara", "osprey", "goshawk", "petrel"}},
@@ -218,7 +218,8 @@ std::vector<ThingsScript::Run> fight_runs()
             {.kind = Kind::Moves, .count = 4, .meshes = {"shrike", "shrike_dead"}},
             {.kind = Kind::Moves, .count = 4, .meshes = {"gyrfalcon", "gyrfalcon_dead"}},
             {.kind = Kind::Moves, .count = 2, .meshes = {"great_mouth"}},
-            {.kind = Kind::Moves, .count = 4, .meshes = {"shielder"}}};
+            {.kind = Kind::Moves, .count = 4, .meshes = {"shielder"}},
+            {.kind = Kind::Moves, .count = 6, .meshes = {"gyrfalcon_glass"}}};
 }
 
 // Three berths. The nest is the largest place, with 366,000 triangles and twice 14,000 for its lights; the stations around Kestrel have 833,000 with 1,206,000 vertices (more than a third of all this, and none of them arrives); how much a structure takes differs from card to card (31 bytes for a triangle on an RTX 3080, 100 on the processor), so there is room for the most.
@@ -640,7 +641,7 @@ void FightShown::mounts_show(Stage& stage, Sounds& sounds, const FightView& v, u
     if (mounts.count > 1 && !shop && ship.armed > 0.05f) {
         const auto pulse = static_cast<float>(0.5 + 0.5 * std::sin(19 * (static_cast<double>(v.now.step) + v.part) * kStep));
         const float bright = std::min(1.0f, 5 * ship.armed) * (ship.armed < 1 ? 0.7f + 1.6f * pulse : 0.7f);
-        for (const vec3& bay : mounts.bays) wanted.push_back({.place = vec3(at * glm::vec4(bay, 1)), .radius = 0.12f, .light = bright * vec3(1, 0.52f, 0.16f) * (bay.y > 0 ? 14.0f : 5.0f)});
+        for (const vec3& bay : mounts.bays) wanted.push_back({.place = vec3(at * glm::vec4(bay, 1)), .radius = 0.12f, .light = bright * (ship.kind == ShipKind::Shrike || ship.kind == ShipKind::Gyrfalcon ? 0.55f * vec3(1, 0.74f, 0.45f) : vec3(1, 0.52f, 0.16f)) * (bay.y > 0 ? 14.0f : 5.0f)});
     }
     m.kick = std::max(0.0f, m.kick - v.dt / (ship.kind == ShipKind::Shrike ? 0.55f : 0.11f)), m.flash = std::max(0.0f, m.flash - v.dt / 0.045f);
 }
@@ -730,6 +731,20 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
             p.facing = p.facing * lean(v, s);
             return matrix(p);
         });
+    // What of a ship is made of glass, and the lamps on its hull: they light the plates around them, and that is what tells its shape where no sun gets to.
+    follow(stage, kGlassRun, glass_, v.now.ships, [](const Ship&) { return "gyrfalcon_glass"; }, [&](const Ship& s) -> std::optional<glm::mat4> {
+        if (s.kind != ShipKind::Gyrfalcon || !poses[s.id].there || (s.id == v.player && v.first_person)) return std::nullopt;
+        Pose p = poses[s.id];
+        p.facing = p.facing * lean(v, s);
+        return matrix(p);
+    });
+    for (const Ship& s : v.now.ships) {
+        const std::vector<HullLamp>& own = v.hulls.lamps[static_cast<size_t>(s.kind)];
+        const float close = 1 - glm::smoothstep(90.0f, 160.0f, glm::distance(poses[s.id].place, eye));
+        if (own.empty() || !poses[s.id].there || close <= 0 || hidden(s) || (s.id == v.player && v.first_person)) continue;
+        const glm::quat stands = poses[s.id].facing * lean(v, s);
+        for (const HullLamp& l : own) wanted.push_back({.place = poses[s.id].place + stands * l.place, .radius = 0.05f, .light = close * l.light, .ahead = l.cone > 0 ? stands * l.ahead : vec3(0, 0, -1), .cone = l.cone, .edge = 0.35f * l.cone});
+    }
     for (const Ship& s : v.now.ships) {
         if (!flies(s.kind) || capital(s.kind) || is_watch(s) || !poses[s.id].there || glm::distance(poses[s.id].place, eye) > static_cast<float>(kMountsWithin)) continue;
         Pose p = poses[s.id];
@@ -1032,8 +1047,10 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
     // With the sun ahead one would see one's own ship as a black hole. A weak light goes along with the eye, as in every film.
     if (const auto own = poses.find(v.player); own != poses.end() && !v.first_person) {
         const vec3 above = glm::normalize(eye - own->second.place) * 26.0f + own->second.facing * vec3(-14, 16, 0);
-        if (glm::distance(eye, own->second.place) > 15) wanted.push_back({.place = own->second.place + above, .radius = 4, .light = vec3(420, 440, 480)});
-        else wanted.push_back({.place = eye + own->second.facing * vec3(2.5f, -1.5f, -1.5f), .radius = 1.2f, .light = vec3(105, 110, 120)});       // somebody looks at it from close by (--set close)
+        const Ship* const me = world_find(v.now, v.player);
+        const float weak = v.photo ? 0.12f : me && !v.hulls.lamps[static_cast<size_t>(me->kind)].empty() ? 0.45f : 1.0f;         // light from where one looks makes everything flat, and who has lamps needs less of it
+        if (glm::distance(eye, own->second.place) > 15) wanted.push_back({.place = own->second.place + above, .radius = 4, .light = weak * vec3(420, 440, 480)});
+        else wanted.push_back({.place = eye + own->second.facing * vec3(2.5f, -1.5f, -1.5f), .radius = 1.2f, .light = weak * vec3(105, 110, 120)});       // somebody looks at it from close by (--set close)
     }
     // The others get one, too, as long as they are close: who that is has to be seen on their dark side as well.
     for (const Ship& s : v.now.ships) {

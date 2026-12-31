@@ -16,26 +16,48 @@ SWATCH = 0.012                      # of the sheet: one colour for each stuff, f
 class Sheet:
     def __init__(self, stuffs, size=4096, least=0.018):
         self.stuffs, self.size, self.least = [s for s in stuffs], size, least
-        self.rows = dict(own=[], normal=[], at=[], turned=[], stuff=[], vertex=[], owner=[])
-        self.names, self.many = [], 0
+        self.rows = dict(own=[], normal=[], at=[], turned=[], stuff=[], vertex=[], owner=[], twin=[], thing=[])
+        self.names, self.many, self.things, self.tags = [], 0, 0, []
 
-    def take(self, name, things, m=None, limit=40, leave=()):
-        """The painted triangles of these; m: from their frame into the ship's. Returns what is left for others: things as they are, whose painted parts must be left out."""
-        m = np.eye(4) if m is None else np.array(m)
+    def take(self, name, things, m=None, limit=40, leave=(), twins=False, alone=None):
+        """The painted triangles of these; m: from their frame into the ship's. twins: the left side is the mirror image of all this and shares its places on the sheet, but for those triangles that alone(middles, normals) names, such
+        as those with letters."""
         self.names.append(name)
+        self.more(things, m, limit, leave, twins, alone)
+
+    def take_more(self, things, m=None, limit=40, leave=()):
+        """Of the same mesh as the last ones, but there once only."""
+        self.more(things, m, limit, leave, False, None)
+
+    def more(self, things, m, limit, leave, twins, alone):
+        m = np.eye(4) if m is None else np.array(m)
         for thing in things:
             v, t, s = triangles_of(thing)
+            self.tags.append(thing.get("tag", ""))
             if len(t) == 0:
+                self.things += 1
                 continue
             n = corner_normals(v, t, limit)
             w = np.isin(s, [NUMBER[x] for x in self.stuffs if x not in leave])
+            def put(own, normal, stuff, vertex, twin):
+                k = len(own)
+                self.rows["own"].append(own), self.rows["normal"].append(normal)
+                self.rows["at"].append(own @ m[:3, :3].T + m[:3, 3]), self.rows["turned"].append(normal @ m[:3, :3].T)
+                self.rows["stuff"].append(stuff), self.rows["vertex"].append(vertex), self.rows["owner"].append(np.full(k, len(self.names) - 1)), self.rows["twin"].append(np.full(k, twin)), self.rows["thing"].append(np.full(k, self.things))
             if w.any():
-                k = int(w.sum())
-                own = v[t[w]]
-                self.rows["own"].append(own), self.rows["normal"].append(n[w])
-                self.rows["at"].append(own @ m[:3, :3].T + m[:3, 3]), self.rows["turned"].append(n[w] @ m[:3, :3].T)
-                self.rows["stuff"].append(s[w]), self.rows["vertex"].append(t[w] + self.many), self.rows["owner"].append(np.full(k, len(self.names) - 1))
+                own, normal, stuff, vertex = v[t[w]], n[w], s[w], t[w] + self.many
+                single = np.full(len(own), not twins)
+                if twins and alone is not None:
+                    face = np.cross(own[:, 1] - own[:, 0], own[:, 2] - own[:, 0])
+                    single = alone(own.mean(axis=1), face / np.maximum(np.linalg.norm(face, axis=1), 1e-12)[:, None])
+                put(own[~single], normal[~single], stuff[~single], vertex[~single], True)
+                put(own[single], normal[single], stuff[single], vertex[single] + len(v), False)
+                self.many += 2 * len(v)
+                if twins and single.any():
+                    flip = np.array((-1.0, 1, 1))
+                    put(own[single][:, ::-1] * flip, normal[single][:, ::-1] * flip, stuff[single], vertex[single][:, ::-1] + self.many, False)
             self.many += len(v)
+            self.things += 1
 
     def charts(self, log):
         a = self.a = {k: np.concatenate(v) for k, v in self.rows.items()}
@@ -51,9 +73,10 @@ class Sheet:
                 edges.setdefault((min(p, q), max(p, q)), []).append(i)
         near = [[] for _ in range(k)]
         for ones in edges.values():
-            if len(ones) == 2 and a["stuff"][ones[0]] == a["stuff"][ones[1]]:
+            if len(ones) == 2 and a["stuff"][ones[0]] == a["stuff"][ones[1]] and a["twin"][ones[0]] == a["twin"][ones[1]]:
                 near[ones[0]].append(ones[1]), near[ones[1]].append(ones[0])
         chart, seeds = np.full(k, -1), []
+        room = np.floor((at[:, :, 2].mean(axis=1) + 15) / 5.0).astype(int) if a["twin"].any() else np.zeros(k, int)       # a piece as long as the ship decides how small all others get
         for i in np.argsort(-size):                                   # the large ones first: what bends away from them by less than 72 degrees belongs to them, such as a rounded edge
             if chart[i] >= 0:
                 continue
@@ -62,7 +85,7 @@ class Sheet:
             while heap:
                 j = heap.pop()
                 for o in near[j]:
-                    if chart[o] < 0 and unit[o] @ n > 0.31 and (size[o] < 0.02 or unit[o] @ n > 0.985):
+                    if chart[o] < 0 and room[o] == room[j] and unit[o] @ n > 0.31 and (size[o] < 0.02 or unit[o] @ n > (0.96 if a["twin"].any() else 0.985)):
                         chart[o] = number
                         heap.append(o)
         whole = np.bincount(chart, size)
@@ -124,7 +147,9 @@ class Sheet:
     def texels(self):
         ship = type("Painted", (), {})()
         ship.a, ship.names = self.a, self.names
-        return Texels(ship, 0, self.size)
+        t = Texels(ship, 0, self.size)
+        t.tag = np.array(self.tags)[self.a["thing"][t.triangle]]
+        return t
 
     def primitive(self, file, name, material):
         """What of the sheet belongs to this mesh."""
@@ -132,6 +157,10 @@ class Sheet:
         if not w.any():
             return None
         v, n, uv = a["own"][w], a["normal_own"][w], a["uv"][w]
+        twin = a["twin"][w].astype(bool)
+        if twin.any():                                                  # the left side: the same picture, seen in a mirror
+            flip = np.array((-1.0, 1, 1))
+            v, n, uv = (np.concatenate((x, y)) for x, y in ((v, v[twin][:, ::-1] * flip), (n, n[twin][:, ::-1] * flip), (uv, uv[twin][:, ::-1])))
         e1, e2, d1, d2 = v[:, 1] - v[:, 0], v[:, 2] - v[:, 0], uv[:, 1] - uv[:, 0], uv[:, 2] - uv[:, 0]
         det = d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]
         ok = np.abs(det) > 1e-14

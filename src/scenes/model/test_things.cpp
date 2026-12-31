@@ -66,7 +66,13 @@ void places()
     };
     CHECK(refused({{Kind::Rests, 5, {}}}) && refused({{Kind::Rests, 0, {0}}}) && refused({{Kind::Rests, 1, {0, 1}}}) && refused({{Kind::Rests, 5, {9}}}) && refused({{Kind::Rests, 5, {0, 0}}}));
     CHECK(refused({{Kind::Rests, 5, {0, 2}}}));              // one part and two
-    CHECK(refused({{Kind::Rests, 5, {3}}}));                 // glass
+    CHECK(!refused({{Kind::Moves, 5, {3}}}) && refused({{Kind::Rests, 5, {0, 3}}}) && refused({{Kind::Rests, 5, {3, 0}}}));      // glass: by itself, never beside a wall
+    {
+        ModelData m = some_meshes();
+        m.materials[1].pane = 0, m.materials[1].clear = 1.33f;
+        const std::vector<ComingWish> water = {{Kind::Rests, 5, {3}}};
+        CHECK(!comings_reserve(m, water).empty());
+    }
     CHECK(refused({{Kind::Rests, 5, {4}}}) && !refused({{Kind::Sways, 5, {4}}}));
     CHECK(refused({{Kind::Moves, 5, {0}}, {Kind::Rests, 5, {9}}}) && refused({{Kind::Rests, kMostPlaces, {0}}}));
     CHECK(refused({{Kind::Rests, 5, {}, kMostParts + 1}}) && refused({{Kind::Rests, 0, {}, 3}}) && refused({{Kind::Rests, 5, {}, 3}, {Kind::Rests, 5, {9}}}));

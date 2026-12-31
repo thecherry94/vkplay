@@ -172,7 +172,9 @@ void holes_clear(ShipKind kind)
     std::map<std::string, std::vector<glm::vec3>> points;
     std::map<std::string, std::pair<glm::vec3, glm::vec3>> boxes;
     std::vector<std::array<glm::vec3, 3>> hull;
-    for (const std::string& file : {name + ".gltf", std::string("arms.gltf"), std::string("fighter/fighter.gltf")}) {
+    std::vector<std::string> files = {name + ".gltf", "arms.gltf", "fighter/fighter.gltf"};
+    if (kind == ShipKind::Shrike) files.push_back("gyrfalcon.gltf");           // whose file has the laser of both
+    for (const std::string& file : files) {
         ModelData model;
         expect(model_load(folder + file, model), "the file opens");
         for (const NodeData& n : model.nodes) {

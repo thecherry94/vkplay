@@ -126,7 +126,7 @@ class Materials:
 def write(file, kinds, folder, name, program):
     out = {"asset": {"version": "2.0", "generator": f"vkplay tools/space/{program}"}, "scene": 0, "scenes": [{"nodes": list(range(len(file.nodes)))}], "nodes": file.nodes, "meshes": file.meshes, "materials": kinds.materials,
            "samplers": [{"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497}], "textures": kinds.textures, "images": kinds.images, "buffers": [{"uri": f"{name}.bin", "byteLength": len(file.data)}],
-           "bufferViews": file.views, "accessors": file.accessors, "extensionsUsed": ["KHR_mesh_quantization", "KHR_materials_emissive_strength"], "extensionsRequired": ["KHR_mesh_quantization"]}
+           "bufferViews": file.views, "accessors": file.accessors, "extensionsUsed": ["KHR_mesh_quantization", "KHR_materials_emissive_strength", *(["KHR_materials_transmission", "KHR_materials_ior"] if any("KHR_materials_transmission" in m.get("extensions", {}) for m in kinds.materials) else [])], "extensionsRequired": ["KHR_mesh_quantization"]}
     with open(os.path.join(folder, f"{name}.gltf"), "w") as f:
         f.write(json.dumps(out, indent=1) + "\n")
     with open(os.path.join(folder, f"{name}.bin"), "wb") as f:

@@ -108,7 +108,7 @@ Mounts holes_of(ShipKind kind, float armed, const vec3& aim, float kick, const A
         const vec3 at = vec3(f * glm::vec4(0, high, -0.05f, 1)), lies = -glm::normalize(vec3(f[2]));
         const vec3 looks = glm::normalize(glm::mix(lies, way_of(has.guns[0], shine), between(0.62f, 0.90f, shine)));         // along its hole until it is out of it
         add(shrike ? "shrike_lift" : "gyrfalcon_lift", 2, lifted(f, laser, high - 0.05f, 0.05f));
-        add(kLasers[shining], shining ? 6 : 2, larger(glm::translate(glm::mat4(1), at) * facing_to(looks), size));
+        add(shining ? kLasers[shining] : "arm_beam", 6, larger(glm::translate(glm::mat4(1), at) * facing_to(looks), size));
         m.lasers[s] = at + size * kMouth * looks;
         m.bays[s] = vec3(f * glm::vec4(0, 0.25f, 0.5f, 1));
     }

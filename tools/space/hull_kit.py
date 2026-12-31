@@ -118,8 +118,21 @@ def torn(hull, seed):
     return out
 
 
-def finish(name, what, hull, parts, bays, skin=None, size=4096):
-    """hull: its things; parts: name -> things, each in its own frame. bays: (frame, how wide, how long) of the holes on its right side and in its middle: hulls.py measures the shape with all of them shut."""
+def lamps_written(name, lamps):
+    """The lines of this ship in assets/game/hulls/lamps.txt; those of others stay."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "assets", "game", "hulls", "lamps.txt")
+    head = ["# Lamps on the hulls of ships, a line for each: whose, its place in metres (x to the right, y up, -z ahead), where it shines (0 0 0: to all sides), half the angle of its cone in degrees, and its light a metre away: red, green, blue.",
+            "# Written by the programs in tools/space that build these ships; shown by src/scenes/space/fight_shown.cpp."]
+    old = [l for l in open(path).read().splitlines() if l and not l.startswith("#") and l.split()[0] != name] if os.path.exists(path) else []
+    new = [f"{name:<10}" + " ".join(f"{x:8.3f}" for x in (*at, *way)) + f" {cone:4.0f} " + " ".join(f"{x:6.2f}" for x in light) for at, way, cone, light in lamps]
+    with open(path, "w") as f:
+        f.write("\n".join([*head, *old, *new]) + "\n")
+
+
+def finish(name, what, hull, parts, bays, skin=None, size=4096, twins=None, glass=None, lamps=(), solid=None):
+    """hull: its things; parts: name -> things, each in its own frame. bays: (frame, how wide, how long) of the holes on its right side and in its middle: hulls.py measures the shape with all of them shut.
+    twins: (what lies on its right side, what lies in its middle, which triangles share nothing): then the left side shares the sheet of the right one, and `hull` is all of it together. glass: panes that one looks through, a
+    mesh of their own. lamps: for lamps.txt. solid: what is torn to pieces instead of the hull, if that is not closed."""
     folder = sys.argv[sys.argv.index("--") + 1]
     file, out = File(), Materials()
     for k, w in what.items():
@@ -132,7 +145,10 @@ def finish(name, what, hull, parts, bays, skin=None, size=4096):
         from skin import Sheet
         painted_, colours, paint, where = skin
         sheet = Sheet(painted_, size)
-        sheet.take("", hull)
+        if twins:
+            sheet.take("", twins[0], twins=True, alone=twins[2]), sheet.take_more(twins[1])
+        else:
+            sheet.take("", hull)
         for n, things in parts.items():
             if n in where:
                 sheet.take(n, things, where[n], leave=(LINE,))
@@ -149,13 +165,19 @@ def finish(name, what, hull, parts, bays, skin=None, size=4096):
     file.mesh(name, all_)
     file.mesh(f"{name}_dead", [{**p, "material": out.numbers["dead"]} if p["material"] == out.numbers[FIRE] else p for p in all_])
     for n, things in parts.items():
-        file.mesh(f"{name}_{n}", made(n, things, 40 if skin else 20))
+        file.mesh(f"{name}_{n}" if n != "arm" else "arm_beam", made(n, things, 40 if skin else 20))
     burnt = {SHELL: ("burnt shell", tuple(0.32 * c for c in what[SHELL][1]), 0, 1.0, "lacquer", 5.0, None), "bay": ("burnt machinery", (0.050, 0.047, 0.045), 0.3, 0.95, "machinery", 3.0, None)}
     for k, w in burnt.items():
         out.stuff(("burnt", k), (f"{name} {w[0]}", *w[1:]), "hull", "hull")
-    for i, (things, place) in enumerate(torn(hull, len(name))):
+    for i, (things, place) in enumerate(torn(solid or hull, len(name))):
         file.mesh(f"wreck_{name}_{i}", primitives_of(file, things, [], {k: out.numbers[("burnt", k)] for k in burnt}, burnt, limit=20))
         file.meshes[-1]["extras"] = {"wreck_at": [round(x, 3) for x in place]}
+    if glass:
+        out.put("pane", {"name": f"{name} glass", "doubleSided": True, "pbrMetallicRoughness": {"baseColorFactor": [0.80, 0.86, 0.86, 1], "metallicFactor": 0, "roughnessFactor": 0.04},
+                         "extensions": {"KHR_materials_transmission": {"transmissionFactor": 1}, "KHR_materials_ior": {"ior": 1.5}}})
+        file.mesh(f"{name}_glass", [{**p, "material": out.numbers["pane"]} for p in primitives_of(file, glass, [], out.numbers, {GLASS: what[GLASS]}, limit=40)])
+    if lamps:
+        lamps_written(name, lamps)
     shut = [moved(box((0, -0.03, 0), (w, 0.08, l), SHELL), m) for m, w, l in bays]
     file.mesh(f"{name}_covers", primitives_of(file, both(shut), [], out.numbers, what, limit=20))
     for m, w, l in bays:

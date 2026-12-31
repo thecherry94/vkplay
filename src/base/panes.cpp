@@ -92,7 +92,7 @@ std::vector<PaneShape> pane_shapes(const ModelData& data)
         const glm::mat4& world = data.instances[number].world;
         const Primitive& p = data.primitives[data.instances[number].primitive];
         const MaterialData& m = data.materials[p.material];
-        if (!(m.pane > 0.0f)) continue;
+        if (!(m.pane > 0.0f) || data.instances[number].reserved) continue;       // what comes later mirrors and is looked through, but takes nothing from the light that passes it
         if (number >= first_bent) {             // only the GPU knows its corners
             bent = true;
             continue;

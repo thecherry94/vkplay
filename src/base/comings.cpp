@@ -17,6 +17,8 @@ std::string wish_problem(const ModelData& data, const ComingWish& wish)
     if (wish.count == 0 || wish.count > kMostPlaces) return "how many places?";
     if (wish.meshes.empty()) return wish.parts == 0 ? "of which meshes?" : wish.parts > kMostParts ? "a thing with too many parts" : "";
     if (wish.count < wish.meshes.size()) return "it needs a place for each of its meshes";
+    const uint32_t first = wish.meshes[0];
+    const bool glass = first < data.meshes.size() && data.meshes[first].primitive_count > 0 && data.materials[data.primitives[data.meshes[first].first_primitive].material].pane > 0;
     for (const uint32_t number : wish.meshes) {
         if (number >= data.meshes.size() || data.meshes[number].primitive_count == 0) return "a mesh that does not exist";
         if (std::ranges::count(wish.meshes, number) > 1) return "a mesh is named twice";
@@ -25,7 +27,8 @@ std::string wish_problem(const ModelData& data, const ComingWish& wish)
         if (mesh.windy != Windy::No && wish.kind != Kind::Sways) return "a mesh that wind bends has to sway";
         for (uint32_t k = mesh.first_primitive; k < mesh.first_primitive + mesh.primitive_count; ++k) {
             const MaterialData& m = data.materials[data.primitives[k].material];
-            if (m.pane > 0 || m.clear > 0) return "glass and water cannot come and go yet";
+            if (m.clear > 0) return "what bends light cannot come and go yet";
+            if ((m.pane > 0) != glass) return "rays look for thin glass apart from all else, so it needs a run of its own";
             if (std::ranges::any_of(data.skinned, [&](const SkinnedPart& s) { return s.primitive == k; })) return "a mesh with joints belongs to one body";
         }
     }
@@ -333,7 +336,7 @@ void Comings::put(const ComingRun& run, uint32_t place, const ComingChange& chan
         // What of the flags depends on the place and the size.
         object.material_flags = (object.material_flags & ~(kInstanceMirrored << 24 | kCoarseMesh)) | (mirrored ? kInstanceMirrored << 24 : 0u) | (rise_shows(p.rises[k], change.world) ? kCoarseMesh : 0u);
         const ModelDraw& like = p.draws[k];
-        draw = {.first_index = like.first_index, .index_count = like.index_count, .instance = row + k, .material = like.material, .masked = like.masked, .double_sided = like.double_sided, .mirrored = mirrored};
+        draw = {.first_index = like.first_index, .index_count = like.index_count, .instance = row + k, .material = like.material, .masked = like.masked, .double_sided = like.double_sided, .mirrored = mirrored, .pane = like.pane};
         world_box(change.world, p.min[k], p.max[k], draw.min, draw.max);
         if (run.kind == Kind::Moves) {
             const uint32_t part = row + k - to.moving.first_instance;

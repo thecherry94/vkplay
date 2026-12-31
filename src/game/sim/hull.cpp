@@ -70,6 +70,8 @@ std::string hulls_load(const std::filesystem::path& folder, Hulls& out)
     if (const std::string wrong = mounts_read({reinterpret_cast<const char*>(bytes.data()), bytes.size()}, all.mounts); !wrong.empty()) return "mounts.txt, " + wrong;
     if (!read_file(folder / "guns.txt", bytes)) return "guns.txt: it cannot be read";
     if (const std::string wrong = guns_read({reinterpret_cast<const char*>(bytes.data()), bytes.size()}, all.guns); !wrong.empty()) return "guns.txt, " + wrong;
+    if (!read_file(folder / "lamps.txt", bytes)) return "lamps.txt: it cannot be read";
+    if (const std::string wrong = lamps_read({reinterpret_cast<const char*>(bytes.data()), bytes.size()}, all.lamps); !wrong.empty()) return "lamps.txt, " + wrong;
     if (!read_file(folder / "wrecks.txt", bytes)) return "wrecks.txt: it cannot be read";
     if (const std::string wrong = pieces_read({reinterpret_cast<const char*>(bytes.data()), bytes.size()}, all.pieces); !wrong.empty()) return "wrecks.txt, " + wrong;
     out = std::move(all);
@@ -121,6 +123,34 @@ std::string guns_read(std::string_view text, std::array<std::vector<GunMount>, k
         m.size = static_cast<uint8_t>(which), m.light = what != "shells", m.shells = what != "light";
         if (all[whose].size() == kMostGuns) return wrong("more guns than a ship may have");
         all[whose].push_back(m);
+    }
+    out = std::move(all);
+    return {};
+}
+
+std::string lamps_read(std::string_view text, std::array<std::vector<HullLamp>, kPartShips>& out)
+{
+    std::array<std::vector<HullLamp>, kPartShips> all;
+    std::istringstream lines{std::string(text)};
+    std::string line;
+    for (int number = 1; std::getline(lines, line); ++number) {
+        std::istringstream words(line.substr(0, line.find('#')));
+        words.imbue(std::locale::classic());
+        std::string ship, more;
+        if (!(words >> ship)) continue;
+        const auto wrong = [&](const char* why) { return std::format("line {}: {}", number, why); };
+        HullLamp l;
+        if (!(words >> l.place.x >> l.place.y >> l.place.z >> l.ahead.x >> l.ahead.y >> l.ahead.z >> l.cone >> l.light.r >> l.light.g >> l.light.b) || words >> more) return wrong("a ship and ten numbers");
+        size_t whose = 0;
+        while (whose < kPartShips && ship != ship_word(whose)) ++whose;
+        if (whose == kPartShips) return wrong("no ship has that name");
+        const float length = glm::length(l.ahead);
+        const bool aims = length > 0;
+        if (!(glm::length(l.place) < 5000) || (aims && !(length > 0.5f && length < 2)) || !(l.cone >= 0 && l.cone < 90) || aims != (l.cone > 0)) return wrong("numbers that no lamp has");
+        if (!(glm::min(l.light.r, glm::min(l.light.g, l.light.b)) >= 0 && glm::length(l.light) < 1000)) return wrong("no such light");
+        if (aims) l.ahead /= length;
+        if (all[whose].size() == kMostHullLamps) return wrong("more lamps than a ship may have");
+        all[whose].push_back(l);
     }
     out = std::move(all);
     return {};
