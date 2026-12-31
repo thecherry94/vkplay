@@ -41,7 +41,7 @@ int main()
     CHECK(f.lines == 960 && f.changes == 1, "outside a station: sharp");
     f = fly(s, 60, 8.4f);
     std::printf("in the harbour: %u lines after %d changes, too slow for %.1f s\n", f.lines, f.changes, static_cast<double>(f.slow_for));
-    CHECK(f.lines == 720 && f.changes == 1 && f.slow_for < 1.5f, "in the harbour it gives way soon, once, and stays there");
+    CHECK(f.lines == 720 && f.changes == 1 && f.slow_for < 2.5f, "in the harbour it gives way soon, once, and stays there");
     f = fly(s, 15, 4.4f);
     CHECK(f.lines == 720 && f.changes == 0, "it does not run up again at once");
     f = fly(s, 40, 4.4f);
@@ -55,8 +55,17 @@ int main()
     for (float costs = 1; costs < 40; costs *= 1.03f) {
         Sharpness any;
         f = fly(any, 120, costs);
-        CHECK(f.changes <= 3 && (f.slow_for < 2 || any.lines == 540), "whatever it costs, it finds a size and keeps it");
+        CHECK(f.changes <= 3 && (f.slow_for < 2.5f || any.lines == 540), "whatever it costs, it finds a size and keeps it");
     }
+
+    // A hot card brakes for a second or so, some seconds after a fight has begun: measured on 2026-12-31 in the cockpit of a Shrike, 12.5 ms and for 1.2 s up to 18.5. Nobody notices that; four soft frames
+    // and twenty seconds with fewer lines he does.
+    Sharpness braked;
+    fly(braked, 30, 6.4f);
+    CHECK(braked.lines == 960, "sharp in the cockpit");
+    for (int i = 0; i < 5; ++i) CHECK(fly(braked, 1.2f, 9.8f).changes + fly(braked, 6, 6.4f).changes == 0 && braked.lines == 960, "a card that brakes for a second is no reason");
+    f = fly(braked, 10, 16);
+    CHECK(braked.lines < 960 && f.slow_for < 1.6f, "but what is far too slow has to go soon");
 
     Sharpness fell{.lines = 720, .fell = true};
     fly(fell, 2, 4.4f);

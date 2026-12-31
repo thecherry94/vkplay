@@ -6,6 +6,8 @@ namespace {
 
 constexpr float kAlways = 2;                    // ms that do not depend on the size
 constexpr uint32_t kLate = 6;                   // times arrive some frames late: the first ones still belong to the size before
+constexpr float kBrakes = 1.8f;                 // seconds: a hot card slows itself down for one or so, and then goes on as before
+constexpr float kFarTooSlow = 1.3f;             // times the budget: that has to go sooner
 constexpr uint32_t kSteps[] = {540, 720, 960, 1080, 1440, 2160};
 
 uint32_t next_up(uint32_t lines, uint32_t most)
@@ -37,7 +39,7 @@ uint32_t sharpness_step(Sharpness& s, float ms, float dt, uint32_t most, bool cu
     s.slow = usual > s.budget ? s.slow + dt : 0;
     s.idle = up > s.lines && sharpness_guess(usual, s.lines, up) < 0.85f * s.budget ? s.idle + dt : 0;
     uint32_t wanted = s.lines;
-    if (s.slow > 0.7f) {
+    if (s.slow > (usual > kFarTooSlow * s.budget ? 0.7f : kBrakes)) {
         wanted = std::min(kSteps[0], most);
         for (const uint32_t l : kSteps) if (l < s.lines && sharpness_guess(usual, s.lines, l) < 0.9f * s.budget) wanted = std::max(wanted, l);
     } else if (s.idle > (s.fell ? 20.0f : 5.0f) || (cut && s.idle > 0)) {
