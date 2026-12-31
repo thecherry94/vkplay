@@ -83,8 +83,47 @@ glm::mat4 frame_of(const Hole& h, bool left)
     return glm::mat4(glm::vec4(glm::cross(y, z), 0), glm::vec4(y, 0), glm::vec4(z, 0), glm::vec4(h.at * mirror, 1));
 }
 
+// book-begin: jack
+// What carries a weapon out of its hole (tools/space/jack.py, whose numbers these are, for a hole one metre wide): two pairs of arms with elbows, a ram between the elbows, a table, and a fork that turns on it.
+constexpr float kLink = 0.72f, kPins = 0.10f, kTableUnder = 0.415f, kRackTableUnder = 0.455f, kFloorPins = 0.045f;
+struct Jack { float size, wide; };      // how large all of it is; and how much wider than that, for racks, which fill their hole
+
+// Where the elbows are is all there is to work out: as far from the pin on the floor as from the one below the table. frame: that of the hole. weapon: its middle there. looks: which way it points, seen from the ship; nullptr: a rack, which does not turn.
+template <class Add> void jack(const Add& add, const glm::mat4& frame, const Hole& hole, const Jack& j, const vec3& weapon, const vec3* looks)
+{
+    const float link = kLink * j.size, pins = kPins * j.size, floor = -hole.deep + kFloorPins * j.size;
+    const float table = weapon.y - (looks ? kTableUnder : kRackTableUnder) * j.size, half = 0.5f * std::max(table - floor, 0.0f);
+    const float reach = std::sqrt(std::max(link * link - half * half, 0.0f));               // from the pins to the elbow, along the ship
+    const float middle = 0.5f * (floor + table);
+    const auto sized = [&](const glm::mat4& at) { return glm::scale(at, vec3(j.size * j.wide, j.size, j.size)); };
+    const auto put = [&](const char* mesh, const vec3& at, const vec3& way) {                // way: where its -z goes, in the plane of the arms
+        const vec3 z = -glm::normalize(way);
+        add(mesh, 3, frame * sized(glm::mat4(glm::vec4(1, 0, 0, 0), glm::vec4(glm::cross(z, vec3(1, 0, 0)), 0), glm::vec4(z, 0), glm::vec4(at, 1))));
+    };
+    put("arm_jack_base", {0, floor, weapon.z}, {0, 0, -1});
+    vec3 elbows[2];
+    for (const int s : {0, 1}) {
+        const float to = s ? 1.0f : -1.0f;                                                   // the pair ahead, and the one behind
+        const vec3 below = {0, floor, weapon.z + to * pins}, above = {0, table, weapon.z + to * pins};
+        elbows[s] = {0, middle, weapon.z + to * (pins + reach)};
+        put("arm_jack_lower", below, elbows[s] - below), put("arm_jack_upper", above, elbows[s] - above);
+    }
+    put("arm_jack_cylinder", elbows[1], {0, 0, -1}), put("arm_jack_rod", elbows[0], {0, 0, -1});
+    put(looks ? "arm_jack_table" : "arm_jack_rack", weapon, {0, 0, -1});
+    if (!looks) return;
+    const vec3 out = vec3(frame[1]), x = glm::normalize(glm::cross(out, -*looks));
+    add("arm_jack_swivel", 3, sized(glm::mat4(glm::vec4(x, 0), glm::vec4(out, 0), glm::vec4(glm::cross(x, out), 0), glm::vec4(vec3(frame * glm::vec4(weapon, 1)), 1))));
+}
+// A weapon between the ears of that fork: it looks there, and its top is away from the hull.
+glm::mat4 in_fork(const vec3& looks, const vec3& out)
+{
+    const vec3 x = glm::normalize(glm::cross(out, -looks));
+    return glm::mat4(glm::vec4(x, 0), glm::vec4(glm::cross(-looks, x), 0), glm::vec4(-looks, 0), glm::vec4(0, 0, 0, 1));
+}
+// book-end: jack
+
 // book-begin: holes
-// A Shrike and a Gyrfalcon: first the doors of each hole, then a lift brings up what lies in it, and at the end it looks where the pilot does.
+// A Shrike and a Gyrfalcon: first the doors of each hole, then a jack brings up what lies in it, and at the end it looks where the pilot does.
 Mounts holes_of(ShipKind kind, float armed, const vec3& aim, float kick, const Arms& has, const std::array<float, 3>* each, float shut)
 {
     Mounts m;
@@ -99,16 +138,14 @@ Mounts holes_of(ShipKind kind, float armed, const vec3& aim, float kick, const A
     const auto comes = [&](float out) { return between(0.34f, 0.80f, out) + 0.035f * std::sin(3.14159265f * between(0.80f, 0.96f, out)); };         // a little too far, and back: one sees that it is heavy
     const auto way_of = [&](const GunFit& fit, float out) { return glm::normalize(glm::mix(vec3(0, 0, -1), fit.fixed ? vec3(0, 0, -1) : aim, between(0.82f, 1.0f, out))); };
     const auto shining = std::min<size_t>(static_cast<size_t>(has.guns[0].gun), 2), thrown = std::clamp<size_t>(static_cast<size_t>(has.guns[1].gun), 3, 5) - 3;
-    const auto lifted = [&](const glm::mat4& f, const Hole& h, float high, float back) { return glm::scale(glm::translate(f, vec3(0, high, back)), vec3(0.9f, (high + h.deep - 0.02f) / 0.6f, 0.9f)); };
-
     const Hole& laser = shrike ? kShrikeLaser : kGyrfalconLaser;
     const float size = shrike ? kShrikeLasers : kGyrfalconLasers, rests = shrike ? 0.47f : 0.46f, high = -rests + (rests + 0.75f) * comes(shine);
     for (const int s : {0, 1}) {
         const glm::mat4 f = doors(laser, s == 0, shrike ? "shrike_laser_door_right" : "gyrfalcon_laser_door_right", shrike ? "shrike_laser_door_left" : "gyrfalcon_laser_door_left", kDoorsTurn, shine);
         const vec3 at = vec3(f * glm::vec4(0, high, -0.05f, 1)), lies = -glm::normalize(vec3(f[2]));
         const vec3 looks = glm::normalize(glm::mix(lies, way_of(has.guns[0], shine), between(0.62f, 0.90f, shine)));         // along its hole until it is out of it
-        add(shrike ? "shrike_lift" : "gyrfalcon_lift", 2, lifted(f, laser, high - 0.05f, 0.05f));
-        add(shining ? kLasers[shining] : "arm_beam", 6, larger(glm::translate(glm::mat4(1), at) * facing_to(looks), size));
+        jack(add, f, laser, {laser.wide, 1}, {0, high, -0.05f}, &looks);
+        add(shining ? kLasers[shining] : "arm_beam", 6, larger(glm::translate(glm::mat4(1), at) * in_fork(looks, vec3(f[1])), size));
         m.lasers[s] = at + size * kMouth * looks;
         m.bays[s] = vec3(f * glm::vec4(0, 0.25f, 0.5f, 1));
     }
@@ -117,7 +154,9 @@ Mounts holes_of(ShipKind kind, float armed, const vec3& aim, float kick, const A
     for (const int s : {0, 1}) {
         if (!shrike && s == 0) continue;                    // one hole in the middle
         const glm::mat4 f = doors(rack, s == 0, shrike ? "shrike_missile_door_right" : "gyrfalcon_missile_door_right", shrike ? "shrike_missile_door_left" : "gyrfalcon_missile_door_left", kMissileDoors, let);
-        add(kRacks[has.missile % kArmsOfEach], 6, glm::translate(glm::mat4(1), vec3(f * glm::vec4(0, -0.62f + 0.98f * comes(let), -0.02f, 1))));
+        const vec3 hangs = {0, -0.62f + 0.98f * comes(let), -0.02f};
+        jack(add, f, rack, {1, 1.2f}, hangs, nullptr);
+        add(kRacks[has.missile % kArmsOfEach], 6, glm::translate(glm::mat4(1), vec3(f * glm::vec4(hangs, 1))));
     }
     if (shrike) {
         const float open = between(0, 0.34f, throw_), slides = kShrikeSlides * comes(throw_);
@@ -136,7 +175,7 @@ Mounts holes_of(ShipKind kind, float armed, const vec3& aim, float kick, const A
         const glm::mat4 f = doors(kGyrfalconGun, s == 0, "gyrfalcon_gun_door_right", "gyrfalcon_gun_door_left", kDoorsTurn, throw_);
         const vec3 at = vec3(f * glm::vec4(0, low, 0.27f, 1));
         const glm::mat4 stands = larger(glm::translate(glm::mat4(1), at) * facing_to(points), kGyrfalconGuns);
-        add("gyrfalcon_lift", 2, lifted(f, kGyrfalconGun, low - 0.05f, 0.55f));
+        jack(add, f, kGyrfalconGun, {0.98f, kGyrfalconGun.wide / 0.98f}, {0, low, 0.27f}, &points);
         add(kGuns[thrown], thrown ? 6 : 1, stands), add(kGunBarrels[thrown], thrown ? 6 : 1, stands * glm::translate(glm::mat4(1), vec3(0, 0, -slid)));
         m.guns[s] = at + kGyrfalconGuns * (kGunMouth + slid) * points;
     }

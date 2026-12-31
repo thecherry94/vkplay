@@ -12,7 +12,7 @@ struct MountPart {
     glm::mat4 at = glm::mat4(1);        // in the ship's own frame
 };
 struct Mounts {
-    std::array<MountPart, 24> parts;
+    std::array<MountPart, 72> parts;
     int count = 0;
     glm::vec3 lasers[2] = {}, guns[2] = {};         // where light and shots come out
     glm::vec3 shoots = {0, 0, -1};      // which way the guns look

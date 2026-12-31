@@ -203,7 +203,7 @@ void holes_clear(ShipKind kind)
     }
     const auto is_door = [](const std::string& mesh) { return mesh.find("_door_") != std::string::npos; };
     const auto weapon = [](const std::string& mesh) { return mesh.starts_with("arm_") || mesh.starts_with("fighter_"); };
-    struct Hole { glm::mat4 in; float wide, long_; };           // from the ship into its frame
+    struct Hole { glm::mat4 in; float wide, long_, floor = 0; };           // from the ship into its frame
     std::vector<Hole> holes;
     const Mounts shut = mounts_of(kind, 0, 0, {0, 0, -1}, 0, arms_built(kind));
     for (int i = 0; i < shut.count; ++i) {
@@ -217,7 +217,7 @@ void holes_clear(ShipKind kind)
     // book-begin: open-holes
     // Nothing of the hull lies over its floor: from outside one looks into each, in the middle and beside it.
     float shallow = 9;
-    for (const Hole& h : holes)
+    for (Hole& h : holes)
         for (const glm::vec2 beside : {glm::vec2(0.07f, 0.13f), glm::vec2(-0.3f, 0.6f), glm::vec2(0.3f, -0.7f)}) {
             float skin = -9;
             for (const std::array<glm::vec3, 3>& tri : hull) {
@@ -229,12 +229,14 @@ void holes_clear(ShipKind kind)
                 if (const float y = (a * p[0].y + b * p[1].y + c * p[2].y) / all; y < 0.6f) skin = std::max(skin, y);
             }
             shallow = std::min(shallow, -skin);
+            h.floor = std::min(h.floor, skin);
         }
     std::printf("%s: its holes are open to %.0f cm at least\n", name.c_str(), static_cast<double>(100 * shallow));
     expect(shallow > 0.7f, "its holes are open");
     // book-end: open-holes
     const float t = std::tan(glm::radians(kAimCone));
-    float worst_door = 0, worst_wall = 0, highest = -9;
+    float worst_door = 0, worst_wall = 0, highest = -9, worst_floor = 0, worst_joint = 0, least_rod = 9;
+    int jacks = 0;
     std::string which;
     for (uint8_t made = 0; made < kArmsOfEach; ++made)
         for (const bool fixed : {false, true})
@@ -245,6 +247,33 @@ void holes_clear(ShipKind kind)
                     for (size_t slot = 0; slot < 3; ++slot) arm_put(arms, slot, made);
                     if (!built_in(arms, 1)) arms.guns[1].fixed = fixed, arms_pair(arms);
                     const Mounts m = mounts_of(kind, 0, static_cast<float>(step) / 44, glm::normalize(glm::vec3(t * turns, -1)), 0, arms);
+                    // book-begin: held
+                    // Each weapon is held by something that stands on the floor of its hole: from there up, whatever is joined in the model meets in one place.
+                    const auto at = [&](int i, const glm::vec3& p) { return glm::vec3(m.parts[static_cast<size_t>(i)].at * glm::vec4(p, 1)); };
+                    const auto is = [&](int i, const char* mesh) { return i < m.count && std::string_view(m.parts[static_cast<size_t>(i)].mesh) == mesh; };
+                    const auto joined = [&](const glm::vec3& a, const glm::vec3& b) { worst_joint = std::max(worst_joint, glm::distance(a, b)); };
+                    int held = 0, weapons = 0;
+                    for (int i = 0; i < m.count; ++i) {
+                        const std::string_view mesh = m.parts[static_cast<size_t>(i)].mesh;
+                        weapons += weapon(std::string(mesh)) && !mesh.starts_with("arm_jack") && !mesh.ends_with("barrel");
+                        if (mesh != "arm_jack_base") continue;
+                        const bool forked = is(i + 7, "arm_jack_table"), hung = is(i + 7, "arm_jack_rack");
+                        expect(is(i + 1, "arm_jack_lower") && is(i + 2, "arm_jack_upper") && is(i + 3, "arm_jack_lower") && is(i + 4, "arm_jack_upper") && is(i + 5, "arm_jack_cylinder") && is(i + 6, "arm_jack_rod") && (forked || hung), "a whole jack");
+                        constexpr glm::vec3 kElbow = {0, 0, -0.72f};
+                        for (const int k : {0, 1}) {
+                            joined(at(i + 1 + 2 * k, {}), at(i, {0, 0, k ? 0.10f : -0.10f})), joined(at(i + 1 + 2 * k, kElbow), at(i + 2 + 2 * k, kElbow));
+                            joined(at(i + 2 + 2 * k, {}), at(i + 7, {0, forked ? -0.415f : -0.455f, k ? 0.10f : -0.10f})), joined(at(i + 1 + 2 * k, kElbow), at(k ? i + 5 : i + 6, {}));
+                        }
+                        const float size = glm::length(glm::vec3(m.parts[static_cast<size_t>(i)].at[2])), apart = glm::distance(at(i + 5, {}), at(i + 6, {})) / size;
+                        least_rod = std::min({least_rod, 0.86f + 0.84f - apart, apart - 0.86f});            // so much of the rod is in the cylinder, and so much room is left before its end
+                        const int carried = i + (forked ? 9 : 8);
+                        expect(!forked || is(i + 8, "arm_jack_swivel"), "a fork on its table");
+                        joined(at(i + 7, {}), at(carried, {}));
+                        held += weapon(m.parts[static_cast<size_t>(carried)].mesh);
+                    }
+                    jacks = std::max(jacks, held);
+                    expect(held == weapons, "nothing floats");
+                    // book-end: held
                     for (int i = 0; i < m.count; ++i) {
                         const MountPart& w = m.parts[static_cast<size_t>(i)];
                         if (!weapon(w.mesh)) continue;
@@ -264,11 +293,16 @@ void holes_clear(ShipKind kind)
                         for (const glm::vec3& q : points[w.mesh]) {
                             const glm::vec3 p = glm::vec3(hole->in * w.at * glm::vec4(q, 1));
                             if (step == 0) highest = std::max(highest, p.y);
+                            if (const float under = hole->floor - p.y; under > worst_floor) worst_floor = under, which = std::format("{} in the floor at {:.2f}", w.mesh, static_cast<float>(step) / 44);
                             if (p.y < -0.03f) if (const float out = std::max(std::abs(p.x) - hole->wide / 2, std::abs(p.z) - hole->long_ / 2 - 0.02f); out > worst_wall) worst_wall = out, which = std::format("{} in the wall at {:.2f}, aim {:.1f} {:.1f}", w.mesh, static_cast<float>(step) / 44, turns.x, turns.y);
                         }
                     }
                 }
     std::printf("%s: %.1f cm into a door, %.1f cm into a wall; shut, all of it lies %.0f cm below the skin; %s\n", name.c_str(), static_cast<double>(100 * worst_door), static_cast<double>(100 * worst_wall), static_cast<double>(-100 * highest), which.c_str());
+    std::printf("%s: %d jacks, joints %.1f mm apart at most, %.0f cm of each rod in reserve, %.1f cm into a floor\n", name.c_str(), jacks, static_cast<double>(1000 * worst_joint), static_cast<double>(100 * least_rod), static_cast<double>(100 * worst_floor));
+    expect(worst_joint < 0.002f && jacks == (kind == ShipKind::Shrike ? 4 : 5), "every joint holds");
+    expect(least_rod > 0.03f, "the ram is long enough, and not too long");
+    expect(worst_floor < 0.012f, "nothing goes through a floor");
     expect(worst_door < 0.012f, "nothing goes through a door");
     expect(worst_wall < 0.012f, "nothing goes through a wall");
     expect(highest < -0.09f, "it lies below its doors");

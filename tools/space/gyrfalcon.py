@@ -1,6 +1,6 @@
 """The fast hunter, 32 m: broad shoulders ahead, wings half folded as those of a falcon that dives, pale with dark ends to its feathers. Two guns come out of its breast, where the bird has its claws.
   blender --background --factory-startup --python tools/space/gyrfalcon.py -- assets/models/space
-writes gyrfalcon.gltf and .bin: `gyrfalcon`, `gyrfalcon_dead`, `gyrfalcon_glass`, and what moves: doors and lifts. Where all that is stands once more in src/scenes/space/mounts.cpp; its lamps: assets/game/hulls/lamps.txt.
+writes gyrfalcon.gltf and .bin: `gyrfalcon`, `gyrfalcon_dead`, `gyrfalcon_glass`, and what moves: doors, a laser (arm_beam), and the jacks that carry the weapons out of their holes (jack.py), for the Shrike as well. Where all that is stands once more in src/scenes/space/mounts.cpp; its lamps: assets/game/hulls/lamps.txt.
 Philipp, 2026-12-31: "the Gyrfalcon should be something entirely separate that fits its name better", "That shape actually looks like the role you described", and of its first two skins, raised plates and then armour on them:
 "extremely crude", "too cartoonish and not real enough [...] go all out". So its hull is one skin that flows (flowing.py), engraved and painted by plated.py, and what sits in it is sunk into it.
 Metres, nose along -z. Engines at (+-2.02, -0.10, 16.1)."""
@@ -108,7 +108,7 @@ middle.append(loft([[(x * deck(z), y + h, z) for x, y in ((1, 0.0), (0.55, 0.10)
 middle += [box((x, 0.565 + 0.30 * (z + 10.3) , z), (0.07, 0.012, 0.34), LOWER, 0.004, Matrix.Rotation(-0.28, 4, "X")) for x in (-0.24, -0.12, 0, 0.12, 0.24) for z in (-10.55, -10.1)]
 middle += [box((s_ * 0.93, 0.02, -8.3), (0.012, 0.018, 1.9), "edge") for s_ in (1, -1)]
 
-rows = [(-6.95, [(0, 2.56), (0.64, 2.54), (1.18, 2.05), (1.28, 1.3)]), (-4.6, [(0, 2.68), (0.70, 2.64), (1.30, 2.16), (1.42, 1.5)]), (0.6, [(0, 2.62), (0.64, 2.58), (1.15, 2.23), (1.3, 1.8)]), (6.4, [(0, 2.25), (0.46, 2.22), (0.85, 2.03), (0.95, 1.6)]), (9.6, [(0, 1.72), (0.30, 1.70), (0.55, 1.55), (0.62, 1.2)])]
+rows = [(-6.95, [(0, 2.56), (0.64, 2.54), (1.18, 2.05), (1.28, 1.3)]), (-4.6, [(0, 2.68), (0.70, 2.64), (1.32, 2.16), (1.60, 1.5)]), (0.6, [(0, 2.62), (0.64, 2.58), (1.20, 2.25), (1.62, 1.75)]), (6.4, [(0, 2.25), (0.46, 2.22), (0.92, 2.03), (1.30, 1.5)]), (9.6, [(0, 1.72), (0.30, 1.70), (0.55, 1.55), (0.62, 1.2)])]
 c = cage(rows_through(rows, 0.5)[0])
 painted_faces(c, lambda k, m, n: SHADE if k == -1 else SHELL)
 rounded_creases(c, 0.06, 8, 4)
@@ -166,7 +166,7 @@ sink("hull", louvres(on_hull.down(4.55, -3.55), 1.35, 1.15, 0.115, 0.17, 0.6, sl
 sink("hull", slots(on_hull.down(4.72, 4.55), 3, 0.13, 1.7, 0.36, 0.13, 0.16))
 sink("hull", jets(on_hull.down(1.52, -11.35), 0.62)), sink("hull", jets(on_hull.up(1.40, -11.3), 0.62)), sink("hull", jets(on_hull.down(3.35, 11.1), 0.62)), sink("hull", jets(on_hull.up(2.7, 9.6), 0.72))
 sink("tip", jets(on_tip.down(11.75, 10.9), 0.42))
-sink("hull", louvres(on_hull.up(3.0, -5.6), 1.2, 1.5, 0.115, 0.17, 0.6)), sink("hull", louvres(on_hull.up(1.1, 6.4), 1.1, 1.8, 0.115, 0.15, 0.6))
+sink("hull", louvres(on_hull.up(2.15, -5.6), 1.2, 1.5, 0.115, 0.17, 0.6)), sink("hull", louvres(on_hull.up(1.1, 6.4), 1.1, 1.8, 0.115, 0.15, 0.6))
 sink("cowl", louvres(on_cowl.down(2.45, 5.9), 0.92, 1.6, 0.105, 0.14, 0.6)), sink("cowl", slots(on_cowl.down(2.28, 10.3), 3, 0.10, 1.1, 0.24, 0.10, 0.0))
 
 
@@ -327,7 +327,7 @@ def pilots_paint(t):
     q = z - 0.55 * (x - 1.4)
     tail_, brow_, cowl_, spine_ = (t.tag == k for k in ("tail", "brow", "cowl", "spine"))
     coat.put(shell_ & spine_, GREY), coat.put(shell_ & hull_ & up & first, GREY)
-    coat.put(shell_ & hull_ & (~up | down), COAL)
+    coat.put((shell_ & hull_) * (1 - plated.step(0.35, 0.75, n[:, 1])), COAL)
     coat.put((shell_ & hull_ & up & ~first) * over(q, -10.85) * (1 - over(q, -9.45)), COAL)
     coat.put((shell_ & hull_ & up & ~first) * over(z, 11.6), COAL)
     for tag, a, e, x0, x1 in (("wing", R0, R1, 5.7, 9.9), ("tip", R1, R2, 9.9, 13.1)):
@@ -344,15 +344,17 @@ def pilots_paint(t):
 
 # ---------------------------------------------------------------- what moves
 takes("laser", LASER, 1.15, 0.46, -0.05, LW, LL, LD), takes("gun", CANNON, 1.05, 0.40, 0.27, GW, GL, GD), takes("missiles", RACK, 1, 0.62, -0.02, MW, ML, MD)
-parts = {"lift": lift(0.6)}
+parts = {}
 for s, n in ((1, "right"), (-1, "left")):
     parts[f"laser_door_{n}"], parts[f"missile_door_{n}"], parts[f"gun_door_{n}"] = door(s, LW, LL), door(s, MW, ML, LOWER), door(s, GW, GL, LOWER)
-parts["arm"] = beam_weapon((SHADE, STEEL, DARK, "copper", MACHINE, "edge"))
+parts["arm_beam"] = beam_weapon((SHADE, STEEL, DARK, "copper", MACHINE, "edge"))
+import jack
+parts.update(jack.parts())
 hinge = lambda m, s_, w: m @ Matrix.Translation((s_ * w / 2, 0, 0))
 hangs = {}
 for s_, n in ((1, "right"), (-1, "left")):
     hangs[f"laser_door_{n}"], hangs[f"gun_door_{n}"], hangs[f"missile_door_{n}"] = hinge(LASERS, s_, LW), hinge(GUNS, s_, GW), hinge(MISSILES, s_, MW)
-hangs["arm"] = Matrix.Translation((0, 40, 0))             # it only shares the sheet
+hangs["arm_beam"] = Matrix.Translation((0, 40, 0))             # it only shares the sheet
 size = int(os.environ.get("VKPLAY_SHEET", "4096"))
 whole = [*right, *(mirrored(t) for t in right), *middle]
 finish("gyrfalcon", WHAT, whole, parts, [(LASERS, LW, LL), (GUNS, GW, GL), (MISSILES, MW, ML)], ((SHELL, SHADE, LINE, LOWER, SEAM), COLOURS, pilots_paint, hangs), size, twins=(right, middle, alone), glass=[glass], lamps=lamps,

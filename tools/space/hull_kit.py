@@ -165,7 +165,7 @@ def finish(name, what, hull, parts, bays, skin=None, size=4096, twins=None, glas
     file.mesh(name, all_)
     file.mesh(f"{name}_dead", [{**p, "material": out.numbers["dead"]} if p["material"] == out.numbers[FIRE] else p for p in all_])
     for n, things in parts.items():
-        file.mesh(f"{name}_{n}" if n != "arm" else "arm_beam", made(n, things, 40 if skin else 20))
+        file.mesh(n if n.startswith("arm_") else f"{name}_{n}", made(n, things, 40 if skin else 20))
     burnt = {SHELL: ("burnt shell", tuple(0.32 * c for c in what[SHELL][1]), 0, 1.0, "lacquer", 5.0, None), "bay": ("burnt machinery", (0.050, 0.047, 0.045), 0.3, 0.95, "machinery", 3.0, None)}
     for k, w in burnt.items():
         out.stuff(("burnt", k), (f"{name} {w[0]}", *w[1:]), "hull", "hull")
