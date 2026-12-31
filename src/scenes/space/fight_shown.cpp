@@ -219,7 +219,7 @@ std::vector<ThingsScript::Run> fight_runs()
             {.kind = Kind::Moves, .count = 4, .meshes = {"gyrfalcon", "gyrfalcon_dead"}},
             {.kind = Kind::Moves, .count = 2, .meshes = {"great_mouth"}},
             {.kind = Kind::Moves, .count = 4, .meshes = {"shielder"}},
-            {.kind = Kind::Moves, .count = 6, .meshes = {"gyrfalcon_glass"}}};
+            {.kind = Kind::Moves, .count = 10, .meshes = {"gyrfalcon_glass", "shrike_glass"}}};
 }
 
 // Three berths. The nest is the largest place, with 366,000 triangles and twice 14,000 for its lights; the stations around Kestrel have 833,000 with 1,206,000 vertices (more than a third of all this, and none of them arrives); how much a structure takes differs from card to card (31 bytes for a triangle on an RTX 3080, 100 on the processor), so there is room for the most.
@@ -732,8 +732,8 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
             return matrix(p);
         });
     // What of a ship is made of glass, and the lamps on its hull: they light the plates around them, and that is what tells its shape where no sun gets to.
-    follow(stage, kGlassRun, glass_, v.now.ships, [](const Ship&) { return "gyrfalcon_glass"; }, [&](const Ship& s) -> std::optional<glm::mat4> {
-        if (s.kind != ShipKind::Gyrfalcon || !poses[s.id].there || (s.id == v.player && v.first_person)) return std::nullopt;
+    follow(stage, kGlassRun, glass_, v.now.ships, [](const Ship& s) { return s.kind == ShipKind::Shrike ? "shrike_glass" : "gyrfalcon_glass"; }, [&](const Ship& s) -> std::optional<glm::mat4> {
+        if ((s.kind != ShipKind::Gyrfalcon && s.kind != ShipKind::Shrike) || !poses[s.id].there || (s.id == v.player && v.first_person)) return std::nullopt;
         Pose p = poses[s.id];
         p.facing = p.facing * lean(v, s);
         return matrix(p);

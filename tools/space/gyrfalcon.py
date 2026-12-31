@@ -10,7 +10,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hull_kit import *
 from detail import Skin, antenna, channel, grip, lens, plane_of, radiator, ram, screws, shrunk
-from flowing import *
+from fittings import *
 from shapes import copy
 import cabin
 import plated
@@ -23,11 +23,6 @@ WHAT[LAMP] = ("lamp", (0.02, 0.02, 0.02), 0, 0.5, None, 1, (1.0, 0.95, 0.88, 60.
 WHAT[MACHINE] = ("machinery", (0.115, 0.112, 0.108), 0.7, 0.9, "sheet", 1.6, None)
 WHAT["bay"] = ("bay", (0.040, 0.042, 0.045), 0, 0.8, "sheet", 2.0, None)
 right, middle, wells, lamps = [], [], [], []
-
-
-def tagged(t, tag):
-    t["tag"] = tag
-    return t
 
 
 # ---- the hull: a head, broad shoulders ahead, and from there it only gets narrower
@@ -118,17 +113,13 @@ right.append(tagged(shell([(-9.9, [(0.96, 1.16), (1.06, 1.12), (1.08, 1.02), (0.
 EX, EY = 2.02, -0.10
 octagon = lambda w, h, c: chamfered(w, h, c, EX, EY)
 right.append(shell([(10.6, octagon(1.02, 0.62, 0.24)), (13.6, octagon(1.02, 0.62, 0.24)), (14.6, octagon(0.97, 0.575, 0.22)), (15.55, octagon(0.80, 0.445, 0.18))], LOWER, 0.35, 0.028, caps=False))
-def tube_of(line, stuff):
-    """An eight-sided tube, open at both ends, whose outline is (z, half a width, half a height, corner), out and in again."""
-    r = [[(x, y, z) for x, y in octagon(w, h, c)] for z, w, h, c in line]
-    return body([p for q in r for p in q], [(8 * a + i, 8 * a + (i + 1) % 8, 8 * (a + 1) + (i + 1) % 8, 8 * (a + 1) + i) for a in range(len(r) - 1) for i in range(8)], stuff, outward=False)
-right += [tube_of([(15.50, 0.77, 0.415, 0.16), (15.95, 0.735, 0.385, 0.155), (16.10, 0.715, 0.365, 0.15), (16.12, 0.700, 0.350, 0.148), (16.08, 0.685, 0.335, 0.145), (15.60, 0.655, 0.305, 0.14), (14.9, 0.60, 0.26, 0.13), (14.35, 0.52, 0.21, 0.12)], "helmet" if False else STEEL), box((EX, EY, 14.36), (1.02, 0.40, 0.03), FIRE)]
+right += [tube_of(octagon, [(15.50, 0.77, 0.415, 0.16), (15.95, 0.735, 0.385, 0.155), (16.10, 0.715, 0.365, 0.15), (16.12, 0.700, 0.350, 0.148), (16.08, 0.685, 0.335, 0.145), (15.60, 0.655, 0.305, 0.14), (14.9, 0.60, 0.26, 0.13), (14.35, 0.52, 0.21, 0.12)]), box((EX, EY, 14.36), (1.02, 0.40, 0.03), FIRE)]
 right += [box((EX + dx, EY, 15.25), (0.030, 0.60 - 0.10 * abs(dx), 0.62), STEEL, 0.008) for dx in (-0.36, -0.12, 0.12, 0.36)]
 # petals around the mouth, each with a ram
 for i in range(9):
     x = EX - 0.52 + 0.13 * i
     for s_ in (1, -1):
-        right.append(box((x, EY + s_ * 0.405, 15.86), (0.112, 0.022, 0.46), "copper" if False else STEEL, 0.008, Matrix.Rotation(s_ * 0.075, 4, "X")))
+        right.append(box((x, EY + s_ * 0.405, 15.86), (0.112, 0.022, 0.46), STEEL, 0.008, Matrix.Rotation(s_ * 0.075, 4, "X")))
 for s_ in (1, -1):
     for y in (-0.16, 0.0, 0.16):
         right.append(box((EX + s_ * 0.765, EY + y, 15.86), (0.022, 0.135, 0.46), STEEL, 0.008, Matrix.Rotation(-s_ * 0.075, 4, "Y")))
@@ -170,23 +161,7 @@ sink("hull", louvres(on_hull.up(2.15, -5.6), 1.2, 1.5, 0.115, 0.17, 0.6)), sink(
 sink("cowl", louvres(on_cowl.down(2.45, 5.9), 0.92, 1.6, 0.105, 0.14, 0.6)), sink("cowl", slots(on_cowl.down(2.28, 10.3), 3, 0.10, 1.1, 0.24, 0.10, 0.0))
 
 
-def workings(m, w, l, deep, seed):
-    """An open hole with what makes a ship work in it."""
-    rng = np.random.default_rng(seed)
-    p = outline(w, l, 0.10)
-    inside = [lip(m, p, 0.030, 0.010)]
-    for i in range(6):
-        a, e = float(rng.uniform(0.14, 0.30)), float(rng.uniform(0.14, 0.38))
-        x, z, h = float(rng.uniform(-w / 2 + a / 2, w / 2 - a / 2)), float(rng.uniform(-l / 2 + e / 2, l / 2 - e / 2)), float(rng.uniform(0.08, 0.18))
-        inside.append(moved(box((x, -deep + h / 2, z), (a * 0.9, h, e * 0.9), MACHINE if i % 2 else LOWER, 0.012), m))
-    for i in range(6):
-        x = -w / 2 + (i + 0.7) * w / 6.4
-        y = -deep + float(rng.uniform(0.12, 0.24))
-        inside.append(moved(pipe([(x, y - 0.1, -l / 2 + 0.01), (x, y, -l / 2 + 0.10), (x + float(rng.uniform(-0.1, 0.1)), y, 0), (x, y, l / 2 - 0.10), (x, y - 0.1, l / 2 - 0.01)], float(rng.choice([0.014, 0.020, 0.028])), "copper" if i % 3 == 0 else STEEL if i % 3 == 1 else DARK, 8), m))
-    for z in (-0.25, 0.25):
-        inside.append(moved(box((0, -deep * 0.38, z * l), (w, 0.035, 0.045), STEEL, 0.006), m))
-    return [well(m, p, deep)], inside
-sink("hull", workings(on_hull.down(4.95, 0.35), 0.92, 1.0, 0.34, 4)), sink("hull", workings(on_hull.up(4.6, 3.6), 0.8, 1.2, 0.30, 6)), sink("spine", workings(on_spine.down(0.0, 2.2), 0.55, 1.1, 0.24, 8)) if False else None
+sink("hull", workings(on_hull.down(4.95, 0.35), 0.92, 1.0, 0.34, 4)), sink("hull", workings(on_hull.up(4.6, 3.6), 0.8, 1.2, 0.30, 6))
 # lamps that lie on the skin and light it
 for s, x, z, below, strong in ((on_hull, 1.26, -10.55, False, 0.9), (on_hull, 1.95, -6.9, False, 1.0), (on_hull, 5.55, -2.15, False, 1.2), (on_hull, 2.15, -3.6, False, 1.0), (on_hull, 5.15, 2.55, False, 1.0), (on_hull, 3.75, 7.3, False, 1.0), (on_wing_, 9.15, 2.0, False, 1.2), (on_tip, 11.0, 7.0, False, 0.8), (on_cowl, 2.45, 4.45, False, 0.9),
                                (on_fan, 0.75, 11.4, False, 0.9), (on_fan, 2.3, 13.1, False, 0.9), (on_hull, 2.0, -9.0, True, 1.0), (on_hull, 1.6, -2.0, True, 1.2), (on_hull, 3.2, 5.6, True, 1.2), (on_wing_, 7.4, 1.4, True, 1.0)):
@@ -242,34 +217,8 @@ PALE, GREY, COAL, OCHRE = ((0.330, 0.338, 0.345), 0.33, 0.45), ((0.150, 0.156, 0
 COLOURS = {SHELL: PALE[:2], SHADE: COAL[:2], LINE: OCHRE[:2], LOWER: ((0.060, 0.063, 0.068), 0.44), SEAM: ((0.030, 0.031, 0.033), 0.62)}
 BURNT = [((2.02, -0.1, 16.2), 2.0, 0.9), ((2.6, 0.9, 14.2), 1.3, 0.45), ((1.52, 0.3, -11.2), 0.45, 0.35), ((1.4, -1.2, -11.1), 0.45, 0.3), ((3.35, 0.4, 11.3), 0.5, 0.35), ((3.05, -2.0, -4.4), 0.7, 0.5), ((11.75, 0, 11.0), 0.35, 0.3)]
 HANDS = [((2.75, 1.7, 0.55), 1.6), ((3.05, -1.9, -1.6), 1.7), ((2.45, 1.0, -6.9), 0.7), ((2.45, 2.2, 5.9), 1.0), ((0, -1.8, 2.4), 1.4), ((4.95, 0.7, 0.35), 0.9)]
-WRITTEN = [("top", 1.40, 3.35, -10.75, -8.85), ("top", 3.20, 4.50, 7.85, 9.05), ("top", 2.2, 3.3, -1.32, -0.95), ("top", 4.55, 5.35, -0.55, -0.28), ("bottom", 2.45, 3.65, 0.55, 1.1), ("bottom", 2.45, 3.65, -4.4, -3.75)]
-
-
-def alone(m, n):
-    out = np.zeros(len(m), bool)
-    for view, x0, x1, z0, z1 in WRITTEN:
-        out |= (m[:, 0] > x0) & (m[:, 0] < x1) & (m[:, 2] > z0) & (m[:, 2] < z1) & (n[:, 1] > 0.3 if view == "top" else n[:, 1] < -0.3)
-    return out
-
-
-def fenced(t):
-    """Edges around whatever has letters: there the two sides have pictures of their own."""
-    b = bmesh.new()
-    b.from_mesh(t.data)
-    for view, x0, x1, z0, z1 in WRITTEN:
-        for at, across in (((x0, 0, 0), (1, 0, 0)), ((x1, 0, 0), (1, 0, 0)), ((0, 0, z0), (0, 0, 1)), ((0, 0, z1), (0, 0, 1))):
-            b.normal_update()
-            f = [f for f in b.faces if (f.normal.y > 0.3 if view == "top" else f.normal.y < -0.3) and min(v.co.x for v in f.verts) < x1 and max(v.co.x for v in f.verts) > x0 and min(v.co.z for v in f.verts) < z1 and max(v.co.z for v in f.verts) > z0]
-            bmesh.ops.bisect_plane(b, geom=list({v for q in f for v in q.verts}) + list({e for q in f for e in q.edges}) + f, dist=1e-5, plane_co=at, plane_no=across)
-    # A stuff of their own keeps these plates apart from those around them when whatever lies in one plane is joined again (triangles_of).
-    b.normal_update()
-    f = [f for f in b.faces if f.material_index == NUMBER[SHELL]]
-    for q, own in zip(f, alone(np.array([q.calc_center_median()[:] for q in f]), np.array([q.normal[:] for q in f]))):
-        if own:
-            q.material_index = NUMBER[LINE]
-    b.to_mesh(t.data)
-    b.free()
-fenced(hull)
+written = Written([("top", 1.40, 3.35, -10.75, -8.85), ("top", 3.20, 4.50, 7.85, 9.05), ("top", 2.2, 3.3, -1.32, -0.95), ("top", 4.55, 5.35, -0.55, -0.28), ("bottom", 2.45, 3.65, 0.55, 1.1), ("bottom", 2.45, 3.65, -4.4, -3.75)])
+written.fenced(hull)
 
 
 def drawn():
@@ -357,5 +306,5 @@ for s_, n in ((1, "right"), (-1, "left")):
 hangs["arm_beam"] = Matrix.Translation((0, 40, 0))             # it only shares the sheet
 size = int(os.environ.get("VKPLAY_SHEET", "4096"))
 whole = [*right, *(mirrored(t) for t in right), *middle]
-finish("gyrfalcon", WHAT, whole, parts, [(LASERS, LW, LL), (GUNS, GW, GL), (MISSILES, MW, ML)], ((SHELL, SHADE, LINE, LOWER, SEAM), COLOURS, pilots_paint, hangs), size, twins=(right, middle, alone), glass=[glass], lamps=lamps,
+finish("gyrfalcon", WHAT, whole, parts, [(LASERS, LW, LL), (GUNS, GW, GL), (MISSILES, MW, ML)], ((SHELL, SHADE, LINE, LOWER, SEAM), COLOURS, pilots_paint, hangs), size, twins=(right, middle, written.alone), glass=[glass], lamps=lamps,
        solid=[solid, inner, mirrored(inner), outer, mirrored(outer), cowl, mirrored(cowl)])

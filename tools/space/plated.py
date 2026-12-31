@@ -215,7 +215,7 @@ def finished(look, colour, rough, metal, coated, drawn, letters, warns, burnt, h
     for at, r in hands:
         touched = np.maximum(touched, np.exp(-(np.linalg.norm(x - np.array(at, np.float32), axis=1) / r) ** 2 * 1.6))
     beside = np.exp(-look.seam / 0.035) * (0.35 + 0.9 * step(0.35, 0.75, n2))
-    streaks = step(0.52, 0.80, flow) * step(0.40, 0.70, n1) * (0.5 + 0.8 * fine)
+    streaks = (1 - 0.9 * np.abs(n[:, 2])) * step(0.52, 0.80, flow) * step(0.40, 0.70, n1) * (0.5 + 0.8 * fine)
     dirt = np.clip(worn * (0.30 * beside + 0.42 * streaks + 0.24 * touched * step(0.35, 0.8, n2)), 0, 0.6)
     colour, rough = mix(colour, np.array(DIRT) * 0.8, dirt), rough + 0.22 * dirt
     # Worn: thin and bright along seams that look ahead, and only here and there.

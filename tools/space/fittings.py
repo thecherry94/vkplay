@@ -1,0 +1,136 @@
+"""What several ships out of one skin (flowing.py) share while they are built: a list of holes for each of their bodies and what sits in them, lamps, plates with letters, a wall behind the seat."""
+import numpy as np
+from mathutils import Matrix, Vector
+
+import bmesh
+
+from detail import Skin, clipped, plane_of, radiator, round_
+from flowing import *
+from shapes import NUMBER, box, cut, loft, mirrored, moved, pipe
+
+STEEL, DARK, MACHINE, LOWER, SHELL, LINE, LAMP = "steel", "dark", "duct", "metal", "paint", "orange", "light"
+
+
+def tagged(t, tag):
+    t["tag"] = tag
+    return t
+
+
+class Fitted:
+    """The right side of a ship: its bodies by name, what is sunk into each, and all things that lie on them."""
+
+    def __init__(self, **bodies):
+        self.bodies = bodies
+        self.skin = {k: Skin([t]) for k, t in bodies.items()}
+        self.holes, self.things, self.lamps = {k: [] for k in bodies}, [], []
+
+    def sink(self, where, made):
+        self.holes[where] += made[0]
+        self.things.extend(made[1])
+
+    def fins(self, where, corners, below=False, high=0.07, bars=3, **how):
+        """A radiator that ends level with the skin, over these places (x, z)."""
+        s = self.skin[where]
+        p = [(s.up if below else s.down)(x, z).translation.copy() for x, z in corners]
+        n = (p[1] - p[0]).cross(p[2] - p[0]).normalized()
+        n = n if (n.y > 0) != below else -n
+        m, flat = plane_of(p, n, 0.0)
+        self.holes[where].append(well(m, clipped(round_(flat), 0.10), high + 0.004))
+        self.things.extend(radiator(p, n, margin=0.0, step=0.062, high=high, lift=-high + 0.002, bars=bars, frame=STEEL, fin=MACHINE, **how))
+
+    def lamp(self, where, x, z, below=False, strong=1.0, light=(8.0, 7.7, 7.2), cone=62):
+        """One on the skin that shines back along it, and its twin on the left."""
+        m = (self.skin[where].up if below else self.skin[where].down)(x, z)
+        self.things += small_lamp(m)
+        at, way = lamp_of(m)
+        for s in (1, -1):
+            self.lamps.append(((s * at[0], at[1], at[2]), (s * way[0], way[1], way[2]), cone, tuple(strong * c for c in light)))
+
+    def cut(self, more=()):
+        """All holes, and more = {body: tools that lie in its middle or on both sides already}."""
+        for k, t in self.bodies.items():
+            tools = list(self.holes[k])
+            if min(v.co.x for v in t.data.vertices) < -0.01:
+                tools = [q for a in tools for q in (a, mirrored(a))]
+            tools += list(dict(more).get(k, []))
+            if tools:
+                cut(t, tools)
+
+
+def workings(m, w, l, deep, seed):
+    """An open hole with what makes a ship work in it."""
+    rng = np.random.default_rng(seed)
+    p = outline(w, l, 0.10)
+    inside = [lip(m, p, 0.030, 0.010)]
+    for i in range(6):
+        a, e = float(rng.uniform(0.14, 0.30)), float(rng.uniform(0.14, 0.38))
+        x, z, h = float(rng.uniform(-w / 2 + a / 2, w / 2 - a / 2)), float(rng.uniform(-l / 2 + e / 2, l / 2 - e / 2)), float(rng.uniform(0.08, 0.18))
+        inside.append(moved(box((x, -deep + h / 2, z), (a * 0.9, h, e * 0.9), MACHINE if i % 2 else LOWER, 0.012), m))
+    for i in range(6):
+        x = -w / 2 + (i + 0.7) * w / 6.4
+        y = -deep + float(rng.uniform(0.12, 0.24))
+        inside.append(moved(pipe([(x, y - 0.1, -l / 2 + 0.01), (x, y, -l / 2 + 0.10), (x + float(rng.uniform(-0.1, 0.1)), y, 0), (x, y, l / 2 - 0.10), (x, y - 0.1, l / 2 - 0.01)], float(rng.choice([0.014, 0.020, 0.028])), "copper" if i % 3 == 0 else STEEL if i % 3 == 1 else DARK, 8), m))
+    for z in (-0.25, 0.25):
+        inside.append(moved(box((0, -deep * 0.38, z * l), (w, 0.035, 0.045), STEEL, 0.006), m))
+    return [well(m, p, deep)], inside
+
+
+class Written:
+    """Places with letters: (from above or below, x0, x1, z0, z1). There the two sides of a ship have pictures of their own, or one would read them in a mirror."""
+
+    def __init__(self, places):
+        self.places = places
+
+    def alone(self, m, n):
+        out = np.zeros(len(m), bool)
+        for view, x0, x1, z0, z1 in self.places:
+            out |= (m[:, 0] > x0) & (m[:, 0] < x1) & (m[:, 2] > z0) & (m[:, 2] < z1) & (n[:, 1] > 0.3 if view == "top" else n[:, 1] < -0.3)
+        return out
+
+    def fenced(self, t):
+        """Edges around them, and a stuff of their own, which keeps these plates apart when whatever lies in one plane is joined again (triangles_of)."""
+        b = bmesh.new()
+        b.from_mesh(t.data)
+        for view, x0, x1, z0, z1 in self.places:
+            for at, across in (((x0, 0, 0), (1, 0, 0)), ((x1, 0, 0), (1, 0, 0)), ((0, 0, z0), (0, 0, 1)), ((0, 0, z1), (0, 0, 1))):
+                b.normal_update()
+                f = [f for f in b.faces if (f.normal.y > 0.3 if view == "top" else f.normal.y < -0.3) and min(v.co.x for v in f.verts) < x1 and max(v.co.x for v in f.verts) > x0 and min(v.co.z for v in f.verts) < z1 and max(v.co.z for v in f.verts) > z0]
+                bmesh.ops.bisect_plane(b, geom=list({v for q in f for v in q.verts}) + list({e for q in f for e in q.edges}) + f, dist=1e-5, plane_co=at, plane_no=across)
+        b.normal_update()
+        f = [f for f in b.faces if f.material_index == NUMBER[SHELL]]
+        for q, own in zip(f, self.alone(np.array([q.calc_center_median()[:] for q in f]), np.array([q.normal[:] for q in f]))):
+            if own:
+                q.material_index = NUMBER[LINE]
+        b.to_mesh(t.data)
+        b.free()
+
+
+def octagons(x, y):
+    return lambda w, h, c: chamfered(w, h, c, x, y)
+
+
+def tube_of(octagon, line, stuff=STEEL):
+    """An eight-sided tube, open at both ends, whose outline is (z, half a width, half a height, corner), out and in again."""
+    r = [[(x, y, z) for x, y in octagon(w, h, c)] for z, w, h, c in line]
+    return body([p for q in r for p in q], [(8 * a + i, 8 * a + (i + 1) % 8, 8 * (a + 1) + (i + 1) % 8, 8 * (a + 1) + i) for a in range(len(r) - 1) for i in range(8)], stuff, outward=False)
+
+
+def bulkhead(section, floor, z, door=0.0):
+    """The wall behind a seat, as wide as the glass over it: section: (x, y) from its top in the middle outwards. A door in it, boxes beside that, a lamp above. door: how high its middle is."""
+    wide = max(x for x, _ in section)
+    ring = [(wide, floor), *reversed(section[1:]), *[(-x, y) for x, y in section[1:]], (-wide, floor)]
+    out = [loft([[(x, y, q) for x, y in ring] for q in (z, z + 0.10)], "bay")]
+    top = section[0][1]
+    middle, high = door or (floor + top) / 2 - 0.05, min(1.52, top - floor - 0.45)
+    out += [box((0, middle, z - 0.05), (0.74, high, 0.06), LOWER, 0.03), box((0, middle, z - 0.09), (0.62, high - 0.14, 0.03), MACHINE, 0.05), box((0.24, middle - 0.05, z - 0.12), (0.03, 0.26, 0.04), STEEL, 0.008)]
+    at = floor + 0.55
+    for i, h in enumerate((0.42, 0.34, 0.26)):
+        reach = float(np.interp(at + h, [q for _, q in reversed(section)], [x for x, _ in reversed(section)])) if at + h > section[-1][1] else wide
+        if at + h > top - 0.25 or reach < 0.75:
+            break
+        w = min(0.36, reach - 0.42)
+        out += [box((s * (0.42 + w / 2), at, z - 0.12), (w, h, 0.18), MACHINE if i % 2 else LOWER, 0.015) for s in (1, -1)]
+        if i == 1:
+            out += [box((s * (0.42 + w / 2), at + 0.10, z - 0.22), (w * 0.55, 0.012, 0.012), "edge") for s in (1, -1)]
+        at += h / 2 + 0.24
+    return out + [box((0, top - 0.42, z - 0.08), (0.40, 0.025, 0.03), LAMP)]

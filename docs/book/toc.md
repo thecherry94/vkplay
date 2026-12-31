@@ -190,3 +190,4 @@
 33. [The first night](10-a-game/33-the-first-night.md)
 34. [The next ship](10-a-game/34-the-next-ship.md)
 35. [Ships out of flat planes](10-a-game/35-ships-out-of-flat-planes.md)
+36. [A ship that looks built](10-a-game/36-a-ship-that-looks-built.md)

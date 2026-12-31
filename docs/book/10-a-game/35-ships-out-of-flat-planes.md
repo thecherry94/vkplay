@@ -14,19 +14,17 @@ The first ships of the game were put together from one kit: round engines, tubes
 
 **A weapon has to have been somewhere.** A gun that folds out must fit into the hull when it is folded in. That sounds like a matter of course, and it decides how large a gun may be.
 
-{{figure: figures/10-gyrfalcon.png}}
-
 ## The details
 
-**From a cage to plates.** A hull is written as a few cross-sections, each a line of corners from the top to the bottom of one half. Between them lie flat strips. Faces in one plane are joined, then seams are cut where a builder would have put them, and at last each face is made a little smaller and raised by three centimetres. What stays behind between two of them is the seam. No picture draws it, so it is as sharp from close by as from far away.
+**From a cage to plates.** A hull is written as a few cross-sections, each a line of corners from the top to the bottom of one half. Between them lie flat strips. Faces in one plane are joined, then seams are cut where a builder would have put them, and at last each face is made a little smaller and raised by three centimetres. What stays behind between two of them is the seam. (That is how both ships were made at first, and how their doors and small parts still are. Their hulls are another story now: [A ship that looks built](36-a-ship-that-looks-built.md).)
 
 {{code: tools/space/facets.py#seams}}
 
-**Holes with doors.** A place for a weapon is a frame: its middle on the skin, one axis out of the hull. From that alone follow the hole, its rim with lamps and ribs, the two doors that are the skin of the hull while they are shut, and the lift. The script refuses to write a ship whose weapon does not fit:
+**Holes with doors.** A place for a weapon is a frame: its middle on the skin, one axis out of the hull. From that alone follow the hole, its rim with lamps and ribs, the two doors that are the skin of the hull while they are shut, and what lifts the weapon out. The script refuses to write a ship whose weapon does not fit:
 
 {{code: tools/space/facets.py#fits}}
 
-**In the program** the same frames stand once more. First the doors turn, then the lift rises, then the weapon turns to where the pilot looks. It lies along its hole until it is out of it.
+**In the program** the same frames stand once more. First the doors turn, then a jack rises, then the weapon turns to where the pilot looks. It lies along its hole until it is out of it.
 
 {{code: src/scenes/space/mounts.cpp#holes}}
 
@@ -36,7 +34,7 @@ The first ships of the game were put together from one kit: round engines, tubes
 
 ## In our code
 
-{{file: tools/space/facets.py}} has cages, seams, plates and holes, {{file: tools/space/hull_kit.py}} what both ships share: stuffs, weapons' sizes, doors, pieces. {{file: tools/space/shrike.py}} and {{file: tools/space/gyrfalcon.py}} are the ships, each some hundred lines and a few seconds in Blender, with nothing baked. {{file: tools/space/outlines.py}} puts the black shapes of all ships beside each other. The rules of their keys are in {{file: src/game/sim/ability.cpp}}, the gun's picture in {{file: src/scenes/space/bow_shown.cpp}}.
+{{file: tools/space/facets.py}} has cages, seams, plates and holes, {{file: tools/space/hull_kit.py}} what both ships share: stuffs, weapons' sizes, doors, pieces. {{file: tools/space/shrike.py}} and {{file: tools/space/gyrfalcon.py}} are the ships, each some hundred lines, with nothing baked. {{file: tools/space/outlines.py}} puts the black shapes of all ships beside each other. The rules of their keys are in {{file: src/game/sim/ability.cpp}}, the gun's picture in {{file: src/scenes/space/bow_shown.cpp}}.
 
 ## Checking it
 
