@@ -73,25 +73,19 @@ plates(c, lambda k, m, n: (GLASS, -0.035) if k in (0, 1) else SHELL if k == 2 el
 add([thing(c)])
 rows = [(-2.5, [(0, 2.50), (0.90, 2.50), (1.56, 1.95), (1.62, 1.1)]), (-0.6, [(0, 2.62), (1.0, 2.62), (1.75, 2.15), (1.9, 1.5)]), (1.6, [(0, 2.45), (0.95, 2.45), (1.7, 2.2), (1.9, 1.6)])]
 c = cage(rows); split(c, (0, 0, -0.2), Vector((0, 0, 1)), {0}); plates(c, SHELL, 0.016, 0.022, "rubber"); add([thing(c)])
-add([block([(-9.0, chamfered(0.95, 0.42, 0.18, 0, -0.62)), (-3.5, chamfered(1.50, 0.75, 0.25, 0, -0.85))], LOWER)])        # what carries it
+CARRIES = block([(-9.0, chamfered(0.95, 0.42, 0.18, 0, -0.62)), (-3.5, chamfered(1.50, 0.75, 0.25, 0, -0.85))], LOWER)        # what carries it
 
-# ---- the gun, under him and through all of it
-g = Matrix.Translation((0, -0.62, 0))
-gun = [lathe([(0.78, -4.0), (0.78, -9.2), (0.86, -9.3), (0.86, -9.9), (0.74, -10.05), (0.60, -10.05), (0.60, -4.0)], 40, (0, 0, 0), STEEL)]
-gun += [lathe([(0.79, z), (0.90, z - 0.05), (0.90, z - 0.30), (0.79, z - 0.35)], 40, (0, 0, 0), DARK) for z in (-6.9, -7.5, -8.1, -8.7)]
-gun += [lathe([(0.47, -9.8), (0.47, -13.4), (0.30, -13.4), (0.30, -9.8)], 36, (0, 0, 0), STEEL), lathe([(0, -10.5), (0.31, -10.5)], 24, (0, 0, 0), DARK)]
-gun += [lathe([(0.48, -12.0), (0.62, -12.15), (0.62, -14.2), (0.55, -14.35), (0.30, -14.35), (0.30, -13.2)], 36, (0, 0, 0), STEEL)]
-for k, w in ((0, 1.05), (1, 0.95)):
-    z = -12.75 - 0.72 * k
-    for s in (1, -1):
-        gun += [loft([[(s * x, y, z + d + e) for y, e in ((-h, 0), (h, 0), (h, -0.2), (-h, -0.2))][::s] for x, h, d in ((0.48, 0.5, 0), (w * 0.8, 0.46, 0.18), (w, 0.32, 0.3))], STEEL)]
-add([moved(t, g) for t in gun])
-# its breech, open in the back of the ship
-z0 = 2.0
-new = [lathe([(0, 9.6), (0.55, 9.6), (0.72, 9.4), (0.72, 8.6), (1.02, 8.45), (1.02, 6.6), (0.80, 6.4), (0.80, 2.2)], 40, (0, 1.05, 0), STEEL)]
-new += [lathe([(1.03, z + 0.11), (1.12, z + 0.07), (1.12, z - 0.07), (1.03, z - 0.11)], 40, (0, 1.05, 0), LINE if z == 7.5 else DARK) for z in (6.9, 7.5, 8.1)]
-for k in range(8):
-    new += [box((0, 1.38, 2.7 + 0.46 * k), (1.9, 0.55, 0.20), MACHINE, 0.04)]
+# ---- its port under the seat: a frame, and two shutters that slide aside
+PORT = [block([(-9.12, chamfered(0.98, 0.50, 0.16, 0, -0.66)), (-8.6, chamfered(0.98, 0.50, 0.16, 0, -0.66))], LOWER, 0.012, 0.012), CARRIES]
+for q in PORT: cut(q, loft([[(x, y, z) for x, y in chamfered(0.38, 0.36, 0.10, 0, -0.66)] for z in (-9.6, -1.5)], "bay"))
+add(PORT)
+# ---- in the open back: what feeds the weapons, coils in a row
+new = []
+for q in range(6):
+    z = 2.5 + 1.12 * q
+    new += [moved(lathe([(0, -1.0), (0.30, -1.0), (0.38, -0.92), (0.38, 0.92), (0.30, 1.0), (0, 1.0)], 24, (0, 0, 0), STEEL if q % 3 else "bay"), Matrix.Translation((0, 1.12, z)) @ Matrix.Rotation(math.pi / 2, 4, "Y"))]
+    new += [moved(lathe([(0.385, x + 0.05), (0.42, x + 0.03), (0.42, x - 0.03), (0.385, x - 0.05)], 24, (0, 0, 0), LINE if q == 1 else DARK), Matrix.Translation((0, 1.12, z)) @ Matrix.Rotation(math.pi / 2, 4, "Y")) for x in (-0.6, 0, 0.6)]
+    new += [box((0, 0.95, z + 0.56), (2.3, 0.35, 0.14), MACHINE, 0.03)]
 add(new)
 both([pipe([(1.12, 1.62, 2.0), (1.12, 1.62, 5.6), (1.0, 1.4, 6.4)], 0.13, STEEL, 12), pipe([(1.32, 1.28, 1.9), (1.32, 1.28, 9.6)], 0.09, DARK, 10), box((1.28, 1.15, 8.6), (0.34, 0.5, 1.3), MACHINE, 0.05)])
 
@@ -109,9 +103,21 @@ both(engine(4.35))
 
 both([block([(0.4, [(5.35, 1.36), (5.55, 1.26), (5.6, 1.0), (5.5, 0.8), (3.2, 0.8), (3.1, 1.2), (3.15, 1.9), (3.3, 2.0)]), (2.0, [(5.5, 1.95), (5.85, 1.72), (5.95, 1.1), (5.7, 0.8), (3.1, 0.8), (2.95, 1.3), (3.0, 2.35), (3.2, 2.52)]), (6.6, [(5.45, 1.98), (5.80, 1.75), (5.9, 1.0), (5.6, 0.7), (3.0, 0.7), (2.85, 1.3), (2.9, 2.32), (3.1, 2.50)]), (11.6, [(5.55, 1.05), (5.9, 0.88), (6.0, 0.7), (5.9, 0.5), (2.8, 0.5), (2.7, 0.8), (2.75, 1.10), (2.95, 1.25)])], SHELL, 0.017, 0.024, "rubber", names={1: "rubber", 2: "rubber"})])
 def shoulder():
-    b = cage([(-8.6, [(3.15, 0.98, 0.4), (4.55, 0.62), (4.35, 0.45), (3.2, 0.75)]), (-6.2, [(3.0, 1.42), (4.95, 0.88), (5.05, 0.40), (3.0, 0.90)]), (-2.4, [(3.0, 2.12), (5.05, 1.45), (5.25, 0.95), (3.0, 1.4)]), (-1.2, [(3.05, 2.14), (5.05, 1.38), (5.25, 1.00), (3.05, 1.6)])])
+    b = cage([(-8.6, [(3.15, 0.98, 0.4), (4.55, 0.62), (4.35, 0.45), (3.2, 0.75)]), (-6.2, [(3.0, 1.42), (4.95, 0.88), (5.05, 0.40), (3.0, 0.90)]), (-2.4, [(3.0, 2.12), (5.05, 1.552), (5.25, 0.95), (3.0, 1.4)]), (-1.2, [(3.05, 2.14), (5.05, 1.46), (5.25, 1.00), (3.05, 1.6)])])
     return b
-b = shoulder(); split(b, (4, 0, -4.4), Vector((-0.3, 0, 1)).normalized(), {0}); plates(b, lambda k, m, n: LINE if k == 0 and m.z > -2.2 else SHELL if k == 0 else "rubber", 0.016, 0.022, "rubber"); add([thing(b)])
+b = shoulder(); plates(b, lambda k, m, n: LINE if k == 0 and m.z > -2.2 else SHELL if k == 0 else "rubber", 0.016, 0.022, "rubber"); hump = thing(b)
+n = (Vector((4.95, 0.88, -6.2)) - Vector((3.0, 1.42, -6.2))).cross(Vector((3.0, 2.12, -2.4)) - Vector((3.0, 1.42, -6.2)))
+n = n if n.y > 0 else -n
+LASERS = frame_at(Vector((4.0, 1.503, -4.3)) + n.normalized() * 0.022, n)
+MISSILES = frame_at((4.15, -1.60, -4.1), (0, -1, -0.09), (-1, 0, 0))
+LW, LL, LD, MW, ML, MD = 1.10, 2.75, 1.05, 1.25, 2.6, 0.62
+tools = [hole(LASERS, LW, LL, LD)]
+cut(hump, tools, keep=True)
+for s in (1, -1):
+    for q, *size in ((LASERS, LW, LL, LD), (MISSILES, MW, ML, MD)):
+        c = hole(q, *size)
+        cut(hull, c if s > 0 else moved(c, Matrix.Diagonal((-1, 1, 1, 1))))
+both([hump, *rim(LASERS, LW, LL), *rim(MISSILES, MW, ML)])
 # ---- small things, in few places
 def port(p, n, r=0.17):
     m = Vector(n).to_track_quat("Z", "Y").to_matrix().to_4x4(); m.translation = Vector(p)
@@ -138,8 +144,79 @@ new += slats((4.35, 2.27, 5.0), (0.225, 0.974, 0), (0, 0, 1), 8, 1.1, 0.22)
 new += [box((4.18, -0.36, -9.9), (0.06, 0.12, 0.9), LAMP, 0.02), box((3.0, -0.35, -12.0), (1.3, 0.14, 0.2), LAMP, 0.02), box((11.32, -1.75, 8.4), (0.06, 0.12, 0.6), RED, 0.02)]
 both(new)
 
+
+# ---------------------------------------------------------------- weapons, each in its own frame: the bore along -z
+def laser():
+    """A heavy laser on a gimbal, 2.1 m. The middle is what it turns around."""
+    out = [block([(-1.05, chamfered(0.13, 0.13, 0.05)), (-0.80, chamfered(0.19, 0.18, 0.06)), (0.35, chamfered(0.22, 0.20, 0.07)), (0.80, chamfered(0.16, 0.15, 0.05))], LOWER, 0.012, 0.014)]
+    out += [lathe([(0.09, -1.02), (0.12, -1.13), (0.10, -1.13), (0.07, -1.06), (0, -1.06)], 20, (0, 0, 0), STEEL), lathe([(0, -1.075), (0.07, -1.075)], 16, (0, 0, 0), GLASS)]
+    out += [box((0, 0.20, -0.45 + 0.13 * k), (0.26, 0.05, 0.06), STEEL, 0.01) for k in range(6)]
+    out += [box((s * 0.26, -0.02, 0.05), (0.07, 0.24, 0.34), STEEL, 0.02) for s in (1, -1)]
+    return out
+def lift(high):
+    """What it stands on: a plate, a column with a ram at each side."""
+    return [box((0, -high + 0.03, 0.05), (0.66, 0.06, 0.70), LOWER, 0.01), lathe([(0, -0.02), (0.10, -0.02), (0.10, high * 0.5), (0.14, high * 0.5), (0.14, high - 0.05)], 16, (0, 0, 0), STEEL)]
+def big_gun(long_, r=0.25, brake=True):
+    """The heavy gun: a housing, a jacket, a barrel. Its origin is the front of the housing; the muzzle is long_ ahead."""
+    out = [block([(0.0, chamfered(0.24, 0.24, 0.08)), (0.20, chamfered(0.33, 0.30, 0.11)), (1.65, chamfered(0.33, 0.30, 0.11)), (1.90, chamfered(0.24, 0.22, 0.08))], LOWER, 0.014, 0.018)]
+    out += [lathe([(r + 0.07, 0.05), (r + 0.07, -0.42 * long_), (r + 0.02, -0.44 * long_), (r - 0.05, -0.44 * long_)], 32, (0, 0, 0), STEEL)]
+    out += [lathe([(r + 0.075, z), (r + 0.115, z - 0.03), (r + 0.115, z - 0.13), (r + 0.075, z - 0.16)], 32, (0, 0, 0), DARK) for z in np.arange(-0.16, -0.40 * long_, -0.24)]
+    out += [lathe([(r - 0.045, -0.40 * long_), (r - 0.06, -long_ + 0.55), (0.12, -long_ + 0.55), (0.12, -long_ + 1.2), (0, -long_ + 1.2)], 32, (0, 0, 0), STEEL)]
+    out += [lathe([(r - 0.055, -long_ + 0.62), (r + 0.03, -long_ + 0.56), (r + 0.03, -long_ + 0.02), (r, -long_), (0.12, -long_), (0.12, -long_ + 0.7)], 32, (0, 0, 0), STEEL)]
+    out += [box((s * (r + 0.02), 0, -long_ + z), (0.05, 0.20, 0.11), DARK, 0.01) for s in (1, -1) for z in (0.17, 0.36)]
+    out += [box((s * 0.335, 0.02, 0.9), (0.05, 0.12, 1.2), STEEL, 0.01) for s in (1, -1)]
+    return out
+def rack():
+    """Four missiles side by side, 2.3 m, that come down out of the hull."""
+    out = [box((0, 0.10, 0), (1.02, 0.07, 1.9), LOWER, 0.01)]
+    for x in (-0.375, -0.125, 0.125, 0.375):
+        out += [lathe([(0, -1.12), (0.05, -1.04), (0.085, -0.88), (0.085, 0.95), (0.06, 1.05), (0, 1.05)], 16, (x, -0.04, 0), SHELL), lathe([(0.087, -0.55), (0.087, -0.45)], 16, (x, -0.04, 0), LINE)]
+    return out
+
+# ---------------------------------------------------------------- written: every part a mesh, and where it is in three states
 for o in things: o.data.validate()
 file, out = File(), Materials()
 for k, what in STUFF.items(): out.stuff(k, (f"gyrfalcon {what[0]}", *what[1:]), "hull", "hull")
-file.mesh("gyrfalcon", primitives_of(file, things, [], out.numbers, STUFF, limit=20))
-write(file, out, "out/gyr", "bodyA", "bodyA.py")
+parts = {"hull": things}
+nodes = {"shut": [("hull", Matrix())], "open": [("hull", Matrix())], "armed": [("hull", Matrix())]}
+R = lambda a, axis: Matrix.Rotation(math.radians(a), 4, axis)
+T = lambda x, y, z: Matrix.Translation((x, y, z))
+def doors(name, m, wide, long_, opens, stuff=SHELL):
+    for side, n in ((1, "right"), (-1, "left")):
+        parts[f"{name}_{n}"] = parts.get(f"{name}_{n}") or door(side, wide, long_, stuff)
+        for how, a in (("shut", 0), ("open", opens), ("armed", opens)):
+            nodes[how].append((f"{name}_{n}", m @ T(side * wide / 2, 0.0, 0) @ R(-side * a, "Z")))
+def lies(name, make, m, shut, armed):
+    """A part: how to make it, the frame it belongs to, where it is there while the doors are shut and when it is out."""
+    if name not in parts: parts[name] = make()
+    for how in ("shut", "open"): nodes[how].append((name, m @ shut))
+    nodes["armed"].append((name, m @ armed))
+
+SIDE = Matrix.Diagonal((-1, 1, 1, 1))
+for s, name in ((1, "right"), (-1, "left")):
+    L = LASERS if s > 0 else frame_at(SIDE @ LASERS.translation, SIDE @ LASERS.col[1].to_3d())
+    M = MISSILES if s > 0 else frame_at(SIDE @ MISSILES.translation, SIDE @ MISSILES.col[1].to_3d(), (-1, 0, 0))
+    doors("laser_door", L, LW, LL, 118), doors("missile_door", M, MW, ML, 100, LOWER)
+    lies("laser", laser, L, T(0, -0.42, 0.05), T(0, 0.62, 0.05) @ (L.to_3x3().inverted() @ Matrix.Identity(3)).to_4x4())
+    lies("laser_lift", lambda: lift(0.6), L, T(0, -0.42 - 0.02, 0) @ Matrix.Diagonal((1, 0.75, 1, 1)), T(0, 0.55, 0) @ Matrix.Diagonal((1, 1.75, 1, 1)))
+    lies("rack", rack, M, T(0, -0.32, 0) @ R(180, "Z"), T(0, 0.42, 0) @ R(180, "Z"))
+fits("laser", parts["laser"], T(0, -0.42, 0.05), LW, LL, LD), fits("missiles", parts["rack"], T(0, -0.32, 0) @ R(180, "Z"), MW, ML, MD)
+# the big one: straight back into the ship, under the seat
+GUN_LONG, SLIDES = 3.2, 2.5
+gun = Matrix.Translation((0, -0.66, -8.75 + GUN_LONG + 0.08))
+lies("gun", lambda: big_gun(GUN_LONG, 0.19), gun, T(0, 0, 0), T(0, 0, -SLIDES))
+low, high = extent(parts["gun"], gun)
+print(f"FITS gun: from z {low[2]:.2f} to {high[2]:.2f} while it is in, its port is at -9.12; out its muzzle is at {low[2] - SLIDES:.2f}, the prongs end at -12.4; {100 * (0.38 - max(abs(low[0]), high[0])):.0f} cm to each side")
+assert low[2] > -9.10 and low[2] - SLIDES > -12.4
+for s, n in ((1, "right"), (-1, "left")):
+    parts[f"shutter_{n}"] = [block([(-9.20, [(s * 0.20 + a, -0.66 + b) for a, b in ((0.194, 0.33), (0.194, -0.33), (-0.194, -0.33), (-0.194, 0.33))]), (-9.13, [(s * 0.20 + a, -0.66 + b) for a, b in ((0.194, 0.33), (0.194, -0.33), (-0.194, -0.33), (-0.194, 0.33))])], SHELL, 0.012, 0.006, "rubber")]
+    for how, x in (("shut", 0), ("open", 0.40), ("armed", 0.40)): nodes[how].append((f"shutter_{n}", T(s * x, 0, 0)))
+
+for n, t in parts.items():
+    for o in t: o.data.validate()
+    file.mesh(n, primitives_of(file, t, [], out.numbers, STUFF, limit=20))
+names = [m["name"] for m in file.meshes]
+import json
+for how, all_ in nodes.items():
+    file.nodes = [{"name": n, "mesh": names.index(n), "matrix": [round(m[r][c], 6) for c in range(4) for r in range(4)]} for n, m in all_]
+    write(file, out, "out/gyr", "bodyA_" + how, "facets.py")

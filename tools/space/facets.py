@@ -109,3 +109,61 @@ def block(rings, stuff="paint", gap=0.02, high=0.025, rim="dark", caps=True, nam
         bmesh.ops.reverse_faces(b, faces=b.faces)
     plates(b, stuff if names is None else (lambda k, m, q: names.get(k, stuff)), gap, high, rim)
     return thing(b)
+
+
+# ---------------------------------------------------------------- places for weapons
+# Philipp, 2026-12-31, about a gun of nine metres: "far too big [...] Where would it retract to? Hardpoints have to make sense." So a weapon lies in a hole in the hull, under two doors that are the hull again when they are shut, and it
+# fits: `fits` says so in centimetres.
+
+def frame_at(at, normal, right=(1, 0, 0)):
+    """The frame of a bay: its middle on the skin, y out of the hull, z back, x to the right."""
+    y = Vector(normal).normalized()
+    z = Vector(right).cross(y).normalized()
+    m = Matrix((y.cross(z), y, z)).transposed().to_4x4()
+    m.translation = Vector(at)
+    return m
+
+
+def hole(m, wide, long_, deep, over=0.6):
+    """What is cut out of the hull for it."""
+    from shapes import body, moved
+    v = [(x, y, z) for x in (-wide / 2, wide / 2) for y in (-deep, over) for z in (-long_ / 2, long_ / 2)]
+    return moved(body(v, [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)], "bay"), m)
+
+
+def rim(m, wide, long_, stuff="metal", w=0.055, high=0.030):
+    """The frame around it, and in the hole lamps and ribs."""
+    from shapes import box, moved
+    x, z = wide / 2 + w / 2, long_ / 2 + w / 2
+    out = [box((s * x, high / 2 - 0.02, 0), (w, high + 0.04, long_ + 2 * w), stuff) for s in (1, -1)] + [box((0, high / 2 - 0.02, s * z), (wide, high + 0.04, w), stuff) for s in (1, -1)]
+    out += [box((s * (wide / 2 - 0.025), -0.26, 0), (0.03, 0.045, long_ * 0.72), "light") for s in (1, -1)]
+    n = max(3, int(long_ / 0.55))
+    out += [box((s * (wide / 2 - 0.03), -0.52, (k - (n - 1) / 2) * long_ / n), (0.05, 0.42, 0.07), "steel") for s in (1, -1) for k in range(n)]
+    return [moved(t, m) for t in out]
+
+
+def door(side, wide, long_, stuff="paint", inside="orange", thick=0.075):
+    """One of its two doors, shut, in a frame whose origin is its hinge: at the edge of the hole, on the skin. side: 1 right, -1 left."""
+    from shapes import box
+    w = wide / 2 - 0.012
+    x = -side * w / 2
+    out = [block([(-long_ / 2 + 0.012, [(x + a, b) for a, b in ((w / 2, 0.022), (w / 2, -thick), (-w / 2, -thick), (-w / 2, 0.022))]), (long_ / 2 - 0.012, [(x + a, b) for a, b in ((w / 2, 0.022), (w / 2, -thick), (-w / 2, -thick), (-w / 2, 0.022))])], stuff, 0.014, 0.0, stuff)]
+    n = max(2, int(long_ / 0.8))
+    out += [box((x, -thick - 0.010, (k - (n - 1) / 2) * long_ / n), (w * 0.86, 0.022, long_ / n * 0.80), inside) for k in range(n)]
+    out += [box((-side * 0.05, -thick * 0.5, (k - 1) * long_ * 0.38), (0.07, 0.09, 0.16), "steel") for k in range(3)]
+    return out
+
+
+def extent(things, m=None):
+    """The corners of the box around these, as they lie there."""
+    p = np.array([(m @ v.co if m else v.co)[:] for t in things for v in t.data.vertices])
+    return p.min(axis=0), p.max(axis=0)
+
+
+def fits(name, things, m, wide, long_, deep, door_inside=0.10):
+    """A weapon that lies in its hole with this matrix (seen from the frame of the hole): how much room is left at each side, in metres. Raises if it sticks out."""
+    low, high = extent(things, m)
+    room = {"side": wide / 2 - max(-low[0], high[0]), "end": long_ / 2 - max(-low[2], high[2]), "below": deep + low[1], "under the doors": -door_inside - high[1]}
+    print("FITS" if min(room.values()) > 0.01 else "DOES NOT FIT", name, " ".join(f"{k} {100 * v:.0f} cm" for k, v in room.items()))
+    if min(room.values()) <= 0.01:
+        raise RuntimeError(f"{name} does not fit")
