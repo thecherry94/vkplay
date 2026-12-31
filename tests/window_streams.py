@@ -2,7 +2,7 @@
 and does it survive another size and being minimised? What a run without a window cannot tell: there every frame waits for its textures, and nothing comes on by itself.
 Linux only.
 
-    xvfb-run -a -s "-screen 0 1920x1080x24" python3 window_streams.py <vkplay> <folder for its files> <seconds> [--card] <options of vkplay ...>
+    xvfb-run -d -s "-screen 0 1920x1080x24" python3 window_streams.py <vkplay> <folder for its files> <seconds> [--card] <options of vkplay ...>
 
 Without --card the processor draws. With STILLS=0.5,1,2 in the environment it also saves what the screen shows so many seconds after the first picture. Ends the program with Esc, and with force if that takes longer than a minute.
 """

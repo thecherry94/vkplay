@@ -405,26 +405,29 @@ if(Python3_Interpreter_FOUND)
     find_program(XVFB_RUN xvfb-run)
     find_library(XTST NAMES libXtst.so.6)
     if(XVFB_RUN AND XTST)
-        add_test(NAME space_keys_selftest COMMAND ${XVFB_RUN} -a -s "-screen 0 800x600x24" ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/press_keys_in_space.py $<TARGET_FILE:vkplay> ${TEST_OUT}/runs/space_keys)
+        # -d: the X server takes a free number by itself. With -a two tests that begin together get the same screen.
+        add_test(NAME own_screens COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/own_screens.py ${XVFB_RUN} -d -s "-screen 0 800x600x24")
+        set_tests_properties(own_screens PROPERTIES TIMEOUT 60)
+        add_test(NAME space_keys_selftest COMMAND ${XVFB_RUN} -d -s "-screen 0 800x600x24" ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/press_keys_in_space.py $<TARGET_FILE:vkplay> ${TEST_OUT}/runs/space_keys)
         set_tests_properties(space_keys_selftest PROPERTIES TIMEOUT 400)
         # All stations come, in a window as well.
-        add_test(NAME space_window_arrives_on_cpu COMMAND ${XVFB_RUN} -a -s "-screen 0 800x600x24" ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/window_arrives_in_space.py $<TARGET_FILE:vkplay> ${TEST_OUT}/runs/space_window_arrives)
+        add_test(NAME space_window_arrives_on_cpu COMMAND ${XVFB_RUN} -d -s "-screen 0 800x600x24" ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/window_arrives_in_space.py $<TARGET_FILE:vkplay> ${TEST_OUT}/runs/space_window_arrives)
         set_tests_properties(space_window_arrives_on_cpu PROPERTIES TIMEOUT 300)
         # Into the workshop by hand, and out again.
-        add_test(NAME space_new_pilot_selftest COMMAND ${XVFB_RUN} -a -s "-screen 0 800x600x24" ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/new_pilot_by_hand.py $<TARGET_FILE:vkplay> ${TEST_OUT}/runs/space_new_pilot)
+        add_test(NAME space_new_pilot_selftest COMMAND ${XVFB_RUN} -d -s "-screen 0 800x600x24" ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/new_pilot_by_hand.py $<TARGET_FILE:vkplay> ${TEST_OUT}/runs/space_new_pilot)
         set_tests_properties(space_new_pilot_selftest PROPERTIES TIMEOUT 400)
-        add_test(NAME space_workshop_selftest COMMAND ${XVFB_RUN} -a -s "-screen 0 800x600x24" ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/workshop_by_hand.py $<TARGET_FILE:vkplay> ${TEST_OUT}/runs/space_workshop)
+        add_test(NAME space_workshop_selftest COMMAND ${XVFB_RUN} -d -s "-screen 0 800x600x24" ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/workshop_by_hand.py $<TARGET_FILE:vkplay> ${TEST_OUT}/runs/space_workshop)
         set_tests_properties(space_workshop_selftest PROPERTIES TIMEOUT 400)
-        add_test(NAME keys_selftest COMMAND ${XVFB_RUN} -a -s "-screen 0 800x600x24" ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/press_keys.py $<TARGET_FILE:vkplay> ${CMAKE_SOURCE_DIR}/assets/models/yard/yard.gltf
+        add_test(NAME keys_selftest COMMAND ${XVFB_RUN} -d -s "-screen 0 800x600x24" ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/press_keys.py $<TARGET_FILE:vkplay> ${CMAKE_SOURCE_DIR}/assets/models/yard/yard.gltf
             ${TEST_OUT}/runs/keys_selftest)
         set_tests_properties(keys_selftest PROPERTIES RUN_SERIAL ON TIMEOUT 300)
         # Textures that arrive while a real window draws, another size, minimised and back.
-        add_test(NAME stream_selftest COMMAND ${XVFB_RUN} -a -s "-screen 0 1280x800x24" ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/window_streams.py $<TARGET_FILE:vkplay>
+        add_test(NAME stream_selftest COMMAND ${XVFB_RUN} -d -s "-screen 0 1280x800x24" ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/window_streams.py $<TARGET_FILE:vkplay>
             ${TEST_OUT}/runs/stream_selftest 2 --model ${CMAKE_SOURCE_DIR}/assets/models/night_alley/night_alley.gltf --camera 0.15,1.62,4,0,1 --size 480x300 --set renderer=0 --set stream=1)
         set_tests_properties(stream_selftest PROPERTIES RUN_SERIAL ON TIMEOUT 300)
         # Squares of grass that are chosen too late, while a real window draws. 918: it waits for them.
         foreach(mistake 917 918)
-            add_test(NAME grows_selftest_${mistake} COMMAND ${XVFB_RUN} -a -s "-screen 0 800x600x24" ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/window_grows.py $<TARGET_FILE:vkplay>
+            add_test(NAME grows_selftest_${mistake} COMMAND ${XVFB_RUN} -d -s "-screen 0 800x600x24" ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/window_grows.py $<TARGET_FILE:vkplay>
                 ${TEST_OUT}/growing/growing.gltf ${TEST_OUT}/runs/grows_selftest_${mistake} ${mistake})
             set_tests_properties(grows_selftest_${mistake} PROPERTIES RUN_SERIAL ON TIMEOUT 600 FIXTURES_REQUIRED growing_scene)
         endforeach()

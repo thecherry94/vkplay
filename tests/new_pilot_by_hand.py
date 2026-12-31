@@ -1,7 +1,7 @@
 """The very first start, by somebody who has never flown: he finds himself in the first night, holds Enter until it lets him go, and wakes up at Tarn with a debt. In a real window on a virtual screen, with real keys.
 Linux only, drawn by the processor.
 
-    xvfb-run -a -s "-screen 0 800x600x24" python3 new_pilot_by_hand.py <vkplay> <folder for its files>
+    xvfb-run -d -s "-screen 0 800x600x24" python3 new_pilot_by_hand.py <vkplay> <folder for its files>
 """
 import ctypes
 import os
@@ -71,7 +71,7 @@ pressed = 0
 
 
 def holds():
-    """Enter, for up to eight seconds; then he lets go and tries again, as anybody would. On 2026-12-31, with two other tests beside it, the only press of this key was lost, and one run in many failed."""
+    """Enter, for up to eight seconds; then he lets go and tries again, as anybody would. On 2026-12-31 the only press of this key was lost: very likely two tests shared a screen (own_screens.py)."""
     global pressed
     if time.monotonic() - pressed > 8:
         xtst.XTestFakeKeyEvent(display, code, 0, 0), x11.XFlush(display), time.sleep(0.3)

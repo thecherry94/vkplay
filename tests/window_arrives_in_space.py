@@ -1,7 +1,7 @@
 """Do all stations come if the game is played, in a window? What a window decides by itself, such as textures by distance, no run without one sees: on 2026-12-30 the harbour stayed away for that, with all tests passed.
 Linux only, on a virtual screen, drawn by the processor.
 
-    xvfb-run -a -s "-screen 0 800x600x24" python3 window_arrives_in_space.py <vkplay> <folder for its files>
+    xvfb-run -d -s "-screen 0 800x600x24" python3 window_arrives_in_space.py <vkplay> <folder for its files>
 """
 import os
 import pathlib

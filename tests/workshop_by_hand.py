@@ -1,7 +1,7 @@
 """Into the workshop and out again as somebody does it who plays: in a real window on a virtual screen, with keys and a mouse. The tests with settings go in by a door of their own, and would not notice a key that does nothing.
 Linux only, drawn by the processor.
 
-    xvfb-run -a -s "-screen 0 800x600x24" python3 workshop_by_hand.py <vkplay> <folder for its files>
+    xvfb-run -d -s "-screen 0 800x600x24" python3 workshop_by_hand.py <vkplay> <folder for its files>
 """
 import ctypes
 import os

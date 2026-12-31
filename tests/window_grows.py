@@ -2,7 +2,7 @@
 purpose. In a window no frame may wait for that: the squares come later. And when somebody has stood still for a while they are those that a run without a window has at that place.
 Linux only, drawn by the processor.
 
-    xvfb-run -a -s "-screen 0 800x600x24" python3 window_grows.py <vkplay> <model> <folder for its files> [mistake]
+    xvfb-run -d -s "-screen 0 800x600x24" python3 window_grows.py <vkplay> <model> <folder for its files> [mistake]
 
 917 (the usual one): the squares are only ready when five frames have asked for them in vain. 918: choosing takes half a second from the moment a frame asks,
 and the window waits for it, which this test has to notice.

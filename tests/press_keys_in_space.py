@@ -1,6 +1,6 @@
 """Flies with real keys and a real mouse in a real window on a virtual screen: the way from the hand to the ship (read_controls in src/base/app.cpp). Linux only, drawn by the processor.
 
-    xvfb-run -a -s "-screen 0 800x600x24" python3 press_keys_in_space.py <vkplay> <folder for its files>
+    xvfb-run -d -s "-screen 0 800x600x24" python3 press_keys_in_space.py <vkplay> <folder for its files>
 """
 import ctypes
 import math

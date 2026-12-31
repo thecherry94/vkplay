@@ -1,7 +1,7 @@
 """Presses real keys in a real window on a virtual screen, and looks at where the camera goes: the way from the
 keyboard to the walker (src/base/app.cpp), which no other test covers. Linux only, and drawn by the processor.
 
-    xvfb-run -a -s "-screen 0 800x600x24" python3 press_keys.py <vkplay> <model> <folder for its files>
+    xvfb-run -d -s "-screen 0 800x600x24" python3 press_keys.py <vkplay> <model> <folder for its files>
 """
 import ctypes
 import os
