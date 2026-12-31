@@ -91,13 +91,15 @@ n = n if n.y > 0 else -n
 LASERS = frame_at(Vector((4.0, 1.503, -4.3)) + n.normalized() * 0.022, n)
 MISSILES = frame_at((4.15, -1.60, -4.1), (0, -1, -0.09), (-1, 0, 0))
 LW, LL, LD, MW, ML, MD = 1.10, 2.75, 1.05, 1.15, 3.2, 1.14
-tools = [hole(LASERS, LW, LL, LD)]
-cut(hump, tools, keep=True)
+for s in (1, -1):                      # a cage has both sides already
+    c = hole(LASERS, LW, LL, LD)
+    cut(hump, c if s > 0 else moved(c, Matrix.Diagonal((-1, 1, 1, 1))))
 for s in (1, -1):
     for q, *size in ((LASERS, LW, LL, LD), (MISSILES, MW, ML, MD)):
         c = hole(q, *size)
         cut(hull, c if s > 0 else moved(c, Matrix.Diagonal((-1, 1, 1, 1))))
-add(both([hump, *rim(LASERS, LW, LL), *rim(MISSILES, MW, ML)]))
+add([hump])
+add(both([*rim(LASERS, LW, LL), *rim(MISSILES, MW, ML)]))
 # ---- small things, in few places
 def on(k, x, z):
     """A place on strip k of the hull and which way it looks there."""

@@ -171,6 +171,7 @@ void holes_clear(ShipKind kind)
     const std::string name = kind == ShipKind::Shrike ? "shrike" : "gyrfalcon", folder = VKPLAY_SOURCE_ASSETS "/models/space/";
     std::map<std::string, std::vector<glm::vec3>> points;
     std::map<std::string, std::pair<glm::vec3, glm::vec3>> boxes;
+    std::vector<std::array<glm::vec3, 3>> hull;
     for (const std::string& file : {name + ".gltf", std::string("arms.gltf"), std::string("fighter/fighter.gltf")}) {
         ModelData model;
         expect(model_load(folder + file, model), "the file opens");
@@ -187,6 +188,15 @@ void holes_clear(ShipKind kind)
                 }
             }
             boxes[n.name] = {low, high};
+            if (n.name != name) continue;
+            for (uint32_t k = 0; k < mesh.primitive_count; ++k) {
+                const Primitive& prim = model.primitives[mesh.first_primitive + k];
+                for (uint32_t i = 0; i + 2 < prim.index_count; i += 3) {
+                    std::array<glm::vec3, 3> t;
+                    for (uint32_t c = 0; c < 3; ++c) t[c] = model.vertices[prim.first_vertex + model.indices[prim.first_index + i + c]].position;
+                    hull.push_back(t);
+                }
+            }
         }
     }
     const auto is_door = [](const std::string& mesh) { return mesh.find("_door_") != std::string::npos; };
@@ -202,6 +212,25 @@ void holes_clear(ShipKind kind)
         holes.push_back({glm::inverse(glm::translate(part.at, glm::vec3(-wide / 2, 0, 0))), wide, deep});
     }
     expect(holes.size() == (kind == ShipKind::Shrike ? 4u : 5u), "a hole for each weapon");
+    // book-begin: open-holes
+    // Nothing of the hull lies over its floor: from outside one looks into each, in the middle and beside it.
+    float shallow = 9;
+    for (const Hole& h : holes)
+        for (const glm::vec2 beside : {glm::vec2(0.07f, 0.13f), glm::vec2(-0.3f, 0.6f), glm::vec2(0.3f, -0.7f)}) {
+            float skin = -9;
+            for (const std::array<glm::vec3, 3>& tri : hull) {
+                std::array<glm::vec3, 3> p;
+                for (size_t c = 0; c < 3; ++c) p[c] = glm::vec3(h.in * glm::vec4(tri[c], 1));
+                const auto turn = [&](const glm::vec3& a, const glm::vec3& b) { return (a.x - beside.x) * (b.z - beside.y) - (a.z - beside.y) * (b.x - beside.x); };
+                const float a = turn(p[1], p[2]), b = turn(p[2], p[0]), c = turn(p[0], p[1]), all = a + b + c;
+                if (std::abs(all) < 1e-9f || a / all < 0 || b / all < 0 || c / all < 0) continue;
+                if (const float y = (a * p[0].y + b * p[1].y + c * p[2].y) / all; y < 0.6f) skin = std::max(skin, y);
+            }
+            shallow = std::min(shallow, -skin);
+        }
+    std::printf("%s: its holes are open to %.0f cm at least\n", name.c_str(), static_cast<double>(100 * shallow));
+    expect(shallow > 0.7f, "its holes are open");
+    // book-end: open-holes
     const float t = std::tan(glm::radians(kAimCone));
     float worst_door = 0, worst_wall = 0, highest = -9;
     std::string which;

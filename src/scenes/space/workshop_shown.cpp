@@ -139,7 +139,7 @@ void FightShown::workshop_shows(Stage& stage, const FightView& v, const glm::mat
     // A work lamp that follows the eye, from over its shoulder: whatever he looks at is lit.
     const vec3 eye = vec3(v.eye - v.origin), looks = vec3(ship * glm::vec4(workshop_wants(*v.workshop).to, 1));
     const vec3 to = looks - eye, side = glm::normalize(glm::cross(to, vec3(ship * glm::vec4(0, 1, 0, 0))));
-    wanted.push_back({.place = eye + 1.9f * side + vec3(ship * glm::vec4(0, 1.3f, 0, 0)), .radius = 0.25f, .light = (workshop_wants(*v.workshop).from.y < 0 ? 16.0f : v.workshop->ship == ShipKind::Gyrfalcon ? 24.0f : 46.0f) * white});
+    wanted.push_back({.place = eye + 1.9f * side + vec3(ship * glm::vec4(0, 1.3f, 0, 0)), .radius = 0.25f, .light = (workshop_wants(*v.workshop).from.y < 0 ? v.workshop->ship == ShipKind::Gyrfalcon ? 44.0f : 16.0f : v.workshop->ship == ShipKind::Gyrfalcon ? 13.0f : 46.0f) * white});
     if (looks.y < eye.y + 1.2f && workshop_wants(*v.workshop).from.y < 0)            // under the ship it is dark. These stand close to what he looks at: from farther away as much light would make the air grey before it
         wanted.push_back({.place = looks - 0.35f * to - 1.3f * side - vec3(ship * glm::vec4(0, 0.9f, 0, 0)), .radius = 0.12f, .light = 15.0f * white}), wanted.push_back({.place = looks + 0.25f * to + 1.6f * side - vec3(ship * glm::vec4(0, 1.0f, 0, 0)), .radius = 0.12f, .light = 11.0f * cool});
     air_ = true, stage.air(at({0, 6.5f, 0}), 21, vec3(ship * glm::vec4(0, 0, 1, 0)), 22.6f, 0.0022f, 0.4f);

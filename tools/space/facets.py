@@ -38,6 +38,7 @@ def cage(rows, ends=(True, True)):
     return b
 
 
+# book-begin: seams
 def join_flat(b, degrees=1.5):
     """Faces that lie in one plane become one, of the same strip only: plates do not follow the rows of the cage."""
     strip = b.faces.layers.int["strip"]
@@ -70,6 +71,7 @@ def plates(b, stuff, gap=0.022, high=0.030, rim="dark", raised=None):
         for f in got["faces"]:
             f.material_index = NUMBER["dark" if what == "metal" and rim != what else rim]        # seams are darker than their plate, on the dark side too
     return b
+# book-end: seams
 
 
 def thing(b):
@@ -160,6 +162,7 @@ def extent(things, m=None):
     return p.min(axis=0), p.max(axis=0)
 
 
+# book-begin: fits
 def fits(name, things, m, wide, long_, deep, door_inside=0.10):
     """A weapon that lies in its hole with this matrix (seen from the frame of the hole): how much room is left at each side, in metres. Raises if it sticks out."""
     low, high = extent(things, m)
@@ -167,3 +170,4 @@ def fits(name, things, m, wide, long_, deep, door_inside=0.10):
     print("FITS" if min(room.values()) > 0.01 else "DOES NOT FIT", name, " ".join(f"{k} {100 * v:.0f} cm" for k, v in room.items()))
     if min(room.values()) <= 0.01:
         raise RuntimeError(f"{name} does not fit")
+# book-end: fits

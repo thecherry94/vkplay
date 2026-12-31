@@ -189,3 +189,4 @@
 32. [A purse for raiders](10-a-game/32-a-purse-for-raiders.md)
 33. [The first night](10-a-game/33-the-first-night.md)
 34. [The next ship](10-a-game/34-the-next-ship.md)
+35. [Ships out of flat planes](10-a-game/35-ships-out-of-flat-planes.md)
