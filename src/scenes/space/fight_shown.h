@@ -194,7 +194,10 @@ private:
     bool arms_wide_ = false;
     Handle lies_;                       // the corvette at the quay
     void workshop_shows(Stage& stage, const FightView& v, const glm::mat4& ship, std::vector<FreeLamp>& wanted);     // workshop_shown.cpp
+    void rocks_come(Stage& stage, const glm::dvec3& origin);
     std::vector<Handle> rocks_;
+    std::vector<Rock> rocks_wait_;                          // of another round: they need the places of the last ones, and those rest for some frames
+    int rocks_gone_ = 1000;                                 // so many frames ago the last ones went
     Handle station_;                    // or whatever else stands there
     uint32_t station_run_ = kStationRun, boats_run_ = kBoatsRun;
     std::vector<Handle> hunters_;       // raiders beside the ship, while it is in fast flight

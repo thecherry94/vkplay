@@ -165,8 +165,8 @@ std::vector<ThingsScript::Run> fight_runs()
     for (const char* ship : {"fighter", "skua", "marabou", "shrike", "gyrfalcon"})
         for (uint32_t i = 0; i < kPieces; ++i) pieces.push_back(piece_of(ship, i));
     for (const char* ship : {"caracara", "goshawk", "meridian"}) for (int i = 0; i < kBigPieces; ++i) large.push_back("wreck_" + std::string(ship) + "_" + std::to_string(i));
-    // Twice as many rocks as there are: another round has others, and a place rests for three frames before somebody else gets it.
-    return {{.kind = Kind::Rests, .count = 2 * kMostRocks, .meshes = rocks},
+    // As many rocks as there are, and no more: each place takes its time in every frame, whether somebody is there or not. Until 2026-12-31 there were twice as many, for another round with other rocks; now those wait (rocks_come).
+    return {{.kind = Kind::Rests, .count = kMostRocks, .meshes = rocks},
             {.kind = Kind::Moves, .count = 2 * kPiecesOfPlace, .meshes = {}, .parts = 32},                 // Kestrel turns; it arrives in pieces, and each takes a place
             {.kind = Kind::Moves, .count = kMostShips + 16, .meshes = {"fighter", "skua", "marabou", "sparrow", "lancer", "gnat", "bulwark"}},
             {.kind = Kind::Moves, .count = kMostWreckage, .meshes = pieces},
@@ -235,6 +235,8 @@ void FightShown::goes(Stage& stage)
 {
     cockpit_go(stage);
     for (const Handle h : rocks_) stage.remove(kRocksRun, h, true);
+    if (!rocks_.empty()) rocks_gone_ = 0;
+    rocks_wait_.clear();
     if (station_) stage.remove(station_run_, station_, true);
     for (const Handle h : boats_) stage.remove(boats_run_, h, true);
     posts_go(stage);
@@ -251,13 +253,19 @@ void FightShown::goes(Stage& stage)
     parked_.clear(), panels_.clear(), rocks_.clear(), boats_.clear(), miners_.clear(), catchers_.clear(), chunks_.clear(), station_ = {};
 }
 
+// A place is free again some frames after somebody has left it (kPlaceRests in base/comings_plan.h), and the leaving itself takes one more.
+void FightShown::rocks_come(Stage& stage, const dvec3& origin)
+{
+    if (rocks_wait_.empty() || rocks_gone_ < static_cast<int>(kPlaceRests) + 3) return;
+    for (const Rock& r : rocks_wait_) rocks_.push_back(stage.spawn(kRocksRun, stage.mesh("rock_" + std::to_string(r.shape % 20)), matrix({vec3(r.place - origin), r.turned}, r.size), true));
+    rocks_wait_.clear();
+}
+
 void FightShown::comes(Stage& stage, const RockGrid& things, const dvec3& origin)
 {
     goes(stage);
-    for (const Rock& r : things.rocks) {
-        const uint32_t mesh = stage.mesh("rock_" + std::to_string(r.shape % 20));
-        rocks_.push_back(stage.spawn(kRocksRun, mesh, matrix({vec3(r.place - origin), r.turned}, r.size), true));
-    }
+    rocks_wait_ = things.rocks;
+    rocks_come(stage, origin);
     posts_come(stage, things, origin);
     if (!things.station) return;
     // What stands at a place, and what flies there.
@@ -282,7 +290,9 @@ void FightShown::begin(Stage& stage, Sounds& sounds, const Fight& fight, const d
     effects_forget(stage.effects());
     const uint64_t chance = chance_;
     const auto kept = body;
+    const int gone = rocks_gone_;
     *this = {};
+    rocks_gone_ = gone;
     chance_ = chance, body = kept;
 
     comes(stage, fight.grid, origin);
@@ -676,6 +686,7 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
     const float dt = v.dt;
     const vec3 eye = vec3(v.eye - v.origin);
     hurt = std::max(0.0f, hurt - 2.2f * dt);
+    ++rocks_gone_, rocks_come(stage, v.origin);
     std::vector<FreeLamp> wanted;
     if (music_ && !(v.station && v.station->file == "nest")) sound_stop(sounds, music_), music_ = {};
     if (v.station && station_ && v.station->file == "nest") nest_lives(stage, sounds, v, station_matrix(*v.station, v.origin, {1, 0}), wanted);
