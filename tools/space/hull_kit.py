@@ -118,7 +118,7 @@ def torn(hull, seed):
     return out
 
 
-def finish(name, what, hull, parts, bays):
+def finish(name, what, hull, parts, bays, skin=None, size=4096):
     """hull: its things; parts: name -> things, each in its own frame. bays: (frame, how wide, how long) of the holes on its right side and in its middle: hulls.py measures the shape with all of them shut."""
     folder = sys.argv[sys.argv.index("--") + 1]
     file, out = File(), Materials()
@@ -127,11 +127,29 @@ def finish(name, what, hull, parts, bays):
     out.stuff("dead", ("dead fire", (0.03, 0.028, 0.026), 0, 0.9, None, 1, None), "hull", "hull")
     for t in [*hull, *(o for p in parts.values() for o in p)]:
         t.data.validate()
-    all_ = primitives_of(file, hull, [], out.numbers, what, limit=20)
+    sheet = None
+    if skin:                                             # a picture of its own instead of a tile: (what is painted, colours, who paints, where parts hang)
+        from skin import Sheet
+        painted_, colours, paint, where = skin
+        sheet = Sheet(painted_, size)
+        sheet.take("", hull)
+        for n, things in parts.items():
+            if n in where:
+                sheet.take(n, things, where[n], leave=(LINE,))
+        sheet.charts(print)
+        out.put("skin", {"name": f"{name} skin", "pbrMetallicRoughness": {"baseColorTexture": out.picture(f"{name}/base.png", f"{name} base"), "metallicRoughnessTexture": out.picture(f"{name}/orm.png", f"{name} orm")},
+                         "normalTexture": out.picture(f"{name}/normal.png", f"{name} normal")})
+        paint_sheet(sheet, colours, paint, os.path.join(folder, name))
+
+    def made(n, things, limit):
+        if not sheet or n not in sheet.names:
+            return primitives_of(file, things, [], out.numbers, what, limit=limit)
+        return [sheet.primitive(file, n, out.numbers["skin"])] + primitives_of(file, things, [], out.numbers, {k: w for k, w in what.items() if k not in painted_ or n and k == LINE}, limit=limit)
+    all_ = made("", hull, 40 if skin else 20)
     file.mesh(name, all_)
     file.mesh(f"{name}_dead", [{**p, "material": out.numbers["dead"]} if p["material"] == out.numbers[FIRE] else p for p in all_])
     for n, things in parts.items():
-        file.mesh(f"{name}_{n}", primitives_of(file, things, [], out.numbers, what, limit=20))
+        file.mesh(f"{name}_{n}", made(n, things, 40 if skin else 20))
     burnt = {SHELL: ("burnt shell", tuple(0.32 * c for c in what[SHELL][1]), 0, 1.0, "lacquer", 5.0, None), "bay": ("burnt machinery", (0.050, 0.047, 0.045), 0.3, 0.95, "machinery", 3.0, None)}
     for k, w in burnt.items():
         out.stuff(("burnt", k), (f"{name} {w[0]}", *w[1:]), "hull", "hull")
@@ -143,6 +161,24 @@ def finish(name, what, hull, parts, bays):
     for m, w, l in bays:
         print("BAY", " ".join(f"{x:.4f}" for x in m.translation), "|", " ".join(f"{x:.5f}" for x in m.col[1][:3]), "|", w, l)
     write(file, out, folder, name, f"{name}.py")
+
+
+def paint_sheet(sheet, colours, paint, folder):
+    from surface import save, srgb
+    os.makedirs(folder, exist_ok=True)
+    t = sheet.texels()
+    colour, rough, metal, lean = paint(t)
+    base, orm = t.picture(srgb(colour), np.full(3, 0.35, np.float32)), t.picture(np.stack((np.ones_like(rough), rough, metal), 1), np.array((1, 0.5, 0), np.float32))
+    normal = t.picture(lean * 0.5 + 0.5, np.array((0.5, 0.5, 1), np.float32))
+    from skin import SWATCH
+    k = int(math.ceil(SWATCH * sheet.size))
+    for i, s in enumerate(sheet.stuffs):
+        x = slice(int(i * sheet.size / len(sheet.stuffs)), int((i + 1) * sheet.size / len(sheet.stuffs)))
+        base[-k:, x], orm[-k:, x], normal[-k:, x] = srgb(np.array(colours[s][0], np.float32)[None])[0], (1, colours[s][1], 0), (0.5, 0.5, 1)
+    c = [np.array(colours[s][0]) for s in sheet.stuffs]
+    between = [srgb((c[i] + (c[j] - c[i]) * f)[None].astype(np.float32))[0] for i in range(len(c)) for j in range(i) for f in (0, 0.33, 0.67, 1)][:60]
+    for kind, picture, levels, how in (("base", base, 256, "table"), ("orm", orm, 176, "table"), ("normal", normal, 63, "normal")):
+        print(f"{kind}: {save(folder, kind + '.png', picture[::-1], levels, how, between if kind == 'base' else ()) / 1e6:.1f} MB")        # rows run down here
 
 
 def begin():

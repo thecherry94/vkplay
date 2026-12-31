@@ -55,6 +55,9 @@ def split(b, at, across, strips=None, where=None):
         bmesh.ops.bisect_plane(b, geom=geometry, dist=1e-4, plane_co=(s * at[0], at[1], at[2]), plane_no=(s * across[0], across[1], across[2]))
 
 
+SOFT = [False]                     # whether the edges of plates are rounded; a ship says so before it makes the first of them
+
+
 def plates(b, stuff, gap=0.022, high=0.030, rim="dark", raised=None):
     """Raises every face as a plate. stuff: substance, or function (strip, middle on the right side, normal) -> substance, or (substance, how high)."""
     strip = b.faces.layers.int["strip"]
@@ -67,9 +70,10 @@ def plates(b, stuff, gap=0.022, high=0.030, rim="dark", raised=None):
     for (what, up), faces in chosen.items():
         for f in faces:
             f.material_index = NUMBER[what]
-        got = bmesh.ops.inset_individual(b, faces=faces, thickness=gap, depth=up, use_even_offset=True)
-        for f in got["faces"]:
-            f.material_index = NUMBER["dark" if what == "metal" and rim != what else rim]        # seams are darker than their plate, on the dark side too
+        for by, rise, own in ((0.42, 0.62, False), (0.28, 0.27, True), (0.55, 0.11, True)) if SOFT[0] and up > 0 else ((1, 1, False),):
+            got = bmesh.ops.inset_individual(b, faces=faces, thickness=gap * by, depth=up * rise, use_even_offset=True)
+            for f in got["faces"]:
+                f.material_index = NUMBER[what if own else "dark" if what == "metal" and rim != what else rim]        # seams are darker than their plate, on the dark side too
     return b
 # book-end: seams
 
