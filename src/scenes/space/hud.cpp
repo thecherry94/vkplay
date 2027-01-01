@@ -79,7 +79,7 @@ std::optional<Alert> alert_of(const HudFacts& f)
         return a;
     }
     if (f.in_line > 1) return Alert{"You are in its line", "fly out of it", "", ""};
-    if (f.dock.on && !f.dock.held && f.speed > f.dock.limit * 1.12f) return Alert{"Slower", std::format("up to {:.0f} m/s here", f.dock.limit), "S", "brake"};
+    if (f.dock.on && !f.dock.held && f.speed > f.dock.limit * 1.12f) return Alert{std::format("Slower: {:.0f} m/s", f.dock.limit), "this close to a berth", "S", "brake"};
     if (f.outside > 0 && f.end == HudFacts::End::None) return Alert{"Too far away", "turn back", "", "", std::max(f.outside_most - f.outside, 0.5f)};
     if (f.caught == HudFacts::Caught::Hunted) return Alert{std::format("{} {} behind you", f.raiders, small_letters(f.rank)), how_far(static_cast<double>(f.behind)) + " away", "", ""};
     return {};
@@ -419,7 +419,7 @@ void keys(const HudFacts& f, Pen& pen, Taken& taken)
     std::vector<Key> fight = {{"Left", large ? "all turrets at your target" : f.guns_first.empty() ? "nothing in this group" : f.guns_first}, {"Right", large ? "long gun" : f.guns_second.empty() ? "nothing in this group" : f.guns_second}, {"U", "next group of guns"}, {"R", "missile, once it is ready"}, {"C", "flare"}, {"F", "weapons out, or in"},
                               {"B", f.ability.empty() ? "nothing in this ship" : f.ability}, {"T", "choose a ship or a station"}, {"N", "next part of a ship"}, {"1 2 3", "power to engines, weapons, shield"}, {"4", "power evenly"}};
     if (f.under_way) fight.push_back({"X", "hold to scan"});
-    const vec2 a = {std::max(60 * u, 0.5f * pen.size.x - 1210 * u), 236 * u}, b = a + vec2(2 * column_, 62 * u + row * static_cast<float>(std::max(fly.size(), fight.size())));
+    const vec2 a = {std::max(60 * u, 0.5f * pen.size.x - 1210 * u), (!f.seated && f.radio.fades > 0 ? 390 : 236) * u}, b = a + vec2(2 * column_, 62 * u + row * static_cast<float>(std::max(fly.size(), fight.size())));
     pen.behind(a - 60 * u, b + 60 * u, 50 * u);
     for (int i = 0; i < 2; ++i) {
         const float x = a.x + static_cast<float>(i) * (column_ + 20 * u), to = x + column_ - 20 * u;
@@ -477,7 +477,7 @@ void flight(const HudFacts& f, Pen& pen)
         } else {
             hud_talk(f, pen), taken.take_drawn(pen, from);
             const int second = pen.list.VtxBuffer.Size;
-            if (!f.keys) hud_radio(f, pen), taken.take_drawn(pen, second);
+            hud_radio(f, pen), taken.take_drawn(pen, second);
         }
     }
     column(f, pen, alert, target, taken);
@@ -498,7 +498,7 @@ void flight(const HudFacts& f, Pen& pen)
         pen.air(middle + vec2(-420, -330) * u, middle + vec2(420, -90) * u, 1.2f);
         pen.open(middle - vec2(0, 236 * u), heading, won ? l.title : l.danger, won ? "Won" : "Lost", 0.5f), pen.sentence(middle - vec2(0, 138 * u), sized(l.type.sentence, 34), l.text, "Enter: another round", 0.5f);
         taken.take(middle + vec2(-420, -330) * u, middle + vec2(420, -90) * u);
-    } else if (f.keys && f.choices.empty() && !f.dock.on) keys(f, pen, taken);
+    } else if (f.keys && f.choices.empty() && !f.dock.on && !f.own.outline) keys(f, pen, taken);
     else if (!f.keys && f.since_begin < 7 && f.choices.empty() && !f.dock.on) {
         const vec2 at = {std::max(60 * u, middle.x - 1210 * u), (f.seated ? 600 : 750) * u};
         pen.sentence(at, sized(l.type.label, 28), faded(l.text, std::min(1.0f, 7 - f.since_begin)), "K: all keys"), taken.take(at - 24 * u, at + vec2(220, 24) * u);

@@ -159,14 +159,14 @@ void ship_in_ring(Pen& pen, vec2 m, vec2 r, float large, const HudFacts& f, cons
     };
     thin(true), pen.ring(m, r, share, ring, 1);
     HoloPicture picture;
-    if (f.holo) {
+    if (f.holo && large > 0) {
         // His own ship stands there for good, seen from behind and from above, as the seat looks at it; the target turns as he sees it turn.
         const float above = own ? 34.0f : 16.0f, aside = own && !ice() ? -24.0f : 0.0f;
         const glm::mat3 tilts = glm::mat3(glm::rotate(glm::mat4(1), glm::radians(above), vec3(1, 0, 0)));
         picture = f.holo->ship(b.kind, own ? 0 : 1, own ? tilts * glm::mat3(glm::rotate(glm::mat4(1), glm::radians(aside), vec3(0, 1, 0))) : tilts * glm::mat3(f.view) * b.turned);
     }
     if (picture) pen.holo(picture, m - vec2(0, 0.14f * large * (ice() ? 0.55f : 0.35f)), large, ink);
-    else if (b.outline) {                                           // its shape lies in the ring
+    else if (b.outline && large > 0) {                              // its shape lies in the ring
         const vec2 half = 0.5f * (b.outline->high - b.outline->low), middle = 0.5f * (b.outline->high + b.outline->low);
         const float k = 0.74f / std::max({half.x, half.y, 1e-3f});
         for (const glm::vec4& line : b.outline->lines) pen.line(m + k * r * (vec2(line.x, line.y) - middle), m + k * r * (vec2(line.z, line.w) - middle), ink, 1.2f);
@@ -457,7 +457,7 @@ void weapons(const HudFacts& f, Pen& pen, vec2 from, float wide)
         if (!ice()) return;
         if (f.turrets < 0) bar("Energy", f.store, f.dry || f.store < 0.2f ? l.danger : l.lit);
         if (f.heat > 0.02f) bar("Heat", f.heat, f.heat > 0.8f || f.overheated ? l.danger : l.lit);
-    } else if (f.under_way && !ember()) bar("Fuel", f.fuel, f.fuel < 0.2f ? l.danger : l.lit);
+    } else if (f.under_way && !f.purse.empty() && !ember()) bar("Fuel", f.fuel, f.fuel < 0.2f ? l.danger : l.lit);
 }
 
 // ---------------------------------------------------------------- what the right side tells

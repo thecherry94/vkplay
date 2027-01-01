@@ -109,7 +109,7 @@ void ice(const HudFacts& f, Pen& pen, Taken& taken)
         const int from = pen.list.VtxBuffer.Size;
         {
             const Onto air = ahead(f, pen);
-            if (own) ship_in_ring(pen, m, {r, 0.28f * r}, 1.55f * r, f, f.own_ship, true);
+            if (own) ship_in_ring(pen, m, {r, 0.28f * r}, f.choices.empty() ? 1.55f * r : 0, f, f.own_ship, true);          // while he talks the answers hang where his ship would be
             else if (f.dock.on) {}
             else if (f.theirs.outline) ship_in_ring(pen, m, {r, 0.28f * r}, 1.55f * r, f, f.theirs, false);
             else if (const HoloPicture picture = course_picture(f)) thing_in_ring(pen, m, {r, 0.28f * r}, 1.2f * r, picture);

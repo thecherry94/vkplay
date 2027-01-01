@@ -515,7 +515,8 @@ void Pen::open(vec2 m, const Letters& t, ImU32 c, const std::string& words, floa
     const ImU32 dark = look().ground | IM_COL32_A_MASK;
     for (int i = 0; i < 8; ++i) {
         const vec2 way = {std::cos(0.7853982f * static_cast<float>(i)), std::sin(0.7853982f * static_cast<float>(i))};
-        write(m + way * wide_, t, faded(dark, 0.10f * share), words, align), write(m + way * near_, t, faded(dark, 0.34f * share), words, align);
+        if (i % 2 == 1) write(m + way * wide_, t, faded(dark, 0.18f * share), words, align);
+        write(m + way * near_, t, faded(dark, 0.34f * share), words, align);
     }
     pen_words = counts;
     write(m, t, c, words, align);

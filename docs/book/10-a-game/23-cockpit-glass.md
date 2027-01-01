@@ -36,6 +36,10 @@ The first screen of a station listed everything that could be done there, and it
 
 **Passing over is not choosing.** On the old screen a row was chosen as soon as the pointer touched it. With a button at the foot of the sheet that is a trap: on the way to it the pointer crosses other rows. Now it lights them up, and a click chooses.
 
+**Words that find room.** In flight everything moves, and two names that stand apart now lie over each other in the next second. So there is a list of what is written already. The instruments of the ship take their place first, then the target, the goal and what he has to do, and last what only has a name. Each name knows some places beside its mark, takes the first one that is free, and is left out if none is. Its mark stays.
+
+{{code: src/scenes/space/hud_marks.cpp#room-for-words}}
+
 **What it costs.** Five pairs of runs with and without the new display, taking turns: 4.66 and 4.67 ms a frame at 2560x1440 in a fight. The pass that draws it takes 0.01 ms.
 
 **Enter, pressed twice.** Whoever takes a job sees it among his own right away, and the same button would now give it up. So Enter never does that. One has to press A, or the button that is not lit.
@@ -55,6 +59,8 @@ One function knows where rows, pages and buttons lie, and whoever asks what is u
 The figure: `vkplay --scene space --size 1280x720 --set upscaler=3 --set render_lines=540 --set seed=2 --set ambush=0 --set visit=38 --set dock=2 --set page=1 --frames 1300 --screenshot jobs.png`.
 
 {{figure: figures/10-hail.png}}
+
+`hud_flight` reads what stands before a pilot. The pen writes down every line of words that it draws, how large, and where in the picture it has landed, also on a tilted pane. The test draws 32 states of a flight, each with ordinary, long and hardly any words, in all three looks and at four sizes of the picture, and asks: does a line lie over another one, does it leave the picture, does it come close to the sight, are its letters at least 22 of 1440 lines high, and are they all there? It takes a second and no graphics card. Before it asks, it commits each of these faults once itself.
 
 ## What went wrong
 

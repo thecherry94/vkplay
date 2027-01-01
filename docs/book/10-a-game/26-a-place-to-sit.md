@@ -67,6 +67,10 @@ middle of the picture, where they must meet nothing. It also turns the head, let
 **A board without screens.** In the first picture there was a black hole under the hood. The screens were there, but the deck that lies before the windscreen began 20 centimetres too far back, and its end
 stood in front of them. Black on black does not tell what it is. A small program that sends a ray for each letter and prints what it meets showed it at once.
 
+**Letters that were left out.** ImGui does not draw a letter that lies outside of the picture, which saves work. On a pane a letter is not yet where it seems to be: it is moved afterwards. What was written above the upper edge of a screen, to float over it, had a height below zero and was not there. A test that only noted what had been written found nothing wrong, so now it counts the letters as well.
+
+**Panes for one pilot only.** Radio and talk hung before the eyes of the Sparrow's pilot, whose place was written into the code. Then ships got seats of their own, with the eyes elsewhere, and in the Harrier the panes hung almost three metres behind the pilot. Whatever is behind him is not drawn, so nothing looked wrong. Now they are counted from the eyes of whoever sits there.
+
 **Letters that were too narrow.** The panes beside the frame were turned by 24 degrees, away from the pilot instead of towards him. It looked fine from afar, only the words were hard to read.
 
 **One's own shield.** It glows where it is hit. From behind the ship that is a spot, but from inside it filled half of the sky. In first person it shines with a quarter of that light.

@@ -31,7 +31,7 @@ struct Doing { std::string words; bool bad = false; };
 Doing doing(const HudFacts& facts);             // what the ship does now: "Boost", "Drive out 12 s"; nothing: it flies
 const char* missiles_called(const Arms& arms);
 
-// A ship of light in the ring of its shield. m, r: of the ring; large: how wide the picture of it is. Without pictures its shape from above lies in the ring.
+// A ship of light in the ring of its shield. m, r: of the ring; large: how wide the picture of it is, 0: only the ring. Without pictures its shape from above lies in the ring.
 void ship_in_ring(Pen& pen, glm::vec2 m, glm::vec2 r, float large, const HudFacts& facts, const HudFacts::Body& body, bool own);
 void thing_in_ring(Pen& pen, glm::vec2 m, glm::vec2 r, float large, const HoloPicture& picture);       // a station: nothing shields it
 // The plan of a ship from above, with all its parts: each a round that is as full as it is whole.

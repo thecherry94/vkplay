@@ -31,6 +31,7 @@ struct Marks {
         m.inside = m.inside && m.at.x >= room.low.x && m.at.y >= room.low.y && m.at.x <= room.high.x && m.at.y <= room.high.y;
         return m;
     }
+    // book-begin: room-for-words
     // Some words that belong to a mark, at the first of these places (their upper left corners) that is free. must: the first one, even if none is.
     bool words(vec2 size, std::initializer_list<vec2> places, const std::function<void(vec2)>& draws, bool must = false)
     {
@@ -43,6 +44,7 @@ struct Marks {
         taken.take(a - pad, a + size + pad), draws(a);
         return true;
     }
+    // book-end: room-for-words
     // "Kestrel" "18 km": a name and how far it is, in one line.
     struct Line { std::string name, rest; Letters type, small; ImU32 ink, quiet; };
     float wide(const Line& is) const { return pen.wide(is.name, is.type) + (is.rest.empty() ? 0 : 14 * u + pen.wide(is.rest, is.small)); }
@@ -208,7 +210,7 @@ struct Marks {
             const bool named = std::ranges::find(near_, &o) != near_.end() && !o.ship.empty();
             const Line is = {o.ship, how_far(static_cast<double>(o.metres)), signal() ? sized(l.type.name, 30) : sized(l.type.sentence, 29), sized(l.type.sentence, 29), ice() ? l.value : ember() ? l.danger : l.title, ice() ? l.value : l.title};
             const float sign = ember() ? 0 : 34 * u, w = sign + wide(is), h = 26 * u;
-            const bool done = named && words({w, h}, {{m.x - w / 2, box->low.y - h - 18 * u}, {m.x - w / 2, box->high.y + 18 * u}, {box->high.x + 16 * u, m.y - h / 2}, {box->low.x - 16 * u - w, m.y - h / 2}}, [&](vec2 a) {
+            const bool done = named && words({w, h}, {{m.x - w / 2, box->low.y - h - 18 * u}, {m.x - w / 2, box->high.y + 18 * u}, {box->low.x, box->low.y - h - 18 * u}, {box->high.x - w, box->low.y - h - 18 * u}, {box->high.x + 16 * u, m.y - h / 2}, {box->low.x - 16 * u - w, m.y - h / 2}, {box->high.x - w, box->high.y + 18 * u}, {box->low.x, box->high.y + 18 * u}}, [&](vec2 a) {
                 if (ember()) pen.list.AddRectFilled(pen.at(a - vec2(16, 11) * u), pen.at(a + vec2(w, h) + vec2(16, 11) * u), faded(l.ground | IM_COL32_A_MASK, 0.72f));
                 else if (ice()) thing_sign(pen, a + vec2(11 * u, h / 2), 10 * u, ThingSign::Enemy);
                 else { const ImVec2 down[] = {pen.at(a + vec2(0, 2) * u), pen.at(a + vec2(24, 2) * u), pen.at(a + vec2(12, 23) * u)}; pen.list.AddConvexPolyFilled(down, 3, faded(l.ground | IM_COL32_A_MASK, 0.6f)), pen.list.AddPolyline(down, 3, l.danger, ImDrawFlags_Closed, std::max(1.0f, 3 * u)); }
@@ -326,7 +328,9 @@ struct Marks {
             const ImU32 c = g.back_in && g.dark ? l.danger : g.to_goal || g.back_in ? l.own : l.text;
             if (!m.inside) { if (g.back_in) arrow(m.towards, ThingSign::Station, "Lane", how_far(g.metres), false); continue; }
             const float r = std::max(22 * u, static_cast<float>(75 / std::max(g.metres, 1.0)) * std::abs(pen.view_proj[1][1]) * middle.y);
-            if (r < 430 * u) pen.curve(m.at, r, 0.60f, 1.40f, c, g.to_goal ? 3.5f : 2.0f);          // three quarters of a ring, open below
+            const bool free_ = taken.is_free(m.at - 14 * u, m.at + 14 * u);        // over words that somebody reads it is hardly there, or not at all
+            if (!free_ && !g.to_goal) continue;
+            if (r < 430 * u) pen.curve(m.at, r, 0.60f, 1.40f, free_ ? c : faded(c, 0.3f), g.to_goal ? 3.5f : 2.0f);          // three quarters of a ring, open below
             taken.take(m.at - vec2(std::min(r, 60 * u)), m.at + vec2(std::min(r, 60 * u)));
             Line is = line(g.name, how_far(g.metres), c, g.to_goal ? 29.0f : 27.0f);
             if (!is.name.empty() && is.name[0] == 'l') is.name[0] = 'L';
