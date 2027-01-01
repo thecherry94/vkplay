@@ -302,7 +302,7 @@ bool moving_upload(Gpu& gpu, MovingBuffers& buffers, VkCommandBuffer cmd, uint32
         using Entry = typename std::remove_cvref_t<decltype(now)>::value_type;
         for (const Run& run : changed_runs(std::span<const Entry>(now), has)) {
             const VkDeviceSize at = run.first * sizeof(Entry), bytes = run.count * sizeof(Entry);
-            if (!buffer_write(gpu, upload, now.data() + run.first, bytes, from + at)) return has.clear(), false;
+            if (!buffer_write(gpu, upload, now.data() + run.first, bytes, from + at)) return false;
             regions.push_back({.srcOffset = from + at, .dstOffset = to + at, .size = bytes});
         }
         return true;
@@ -310,6 +310,7 @@ bool moving_upload(Gpu& gpu, MovingBuffers& buffers, VkCommandBuffer cmd, uint32
     if (!send(scene.instances, buffers.instances, 0, scene.first_instance * sizeof(GpuInstance)) ||
         !send(scene.movement, buffers.movement, instance_bytes(scene), movement_offset(all) + scene.swaying * sizeof(GpuMovement)) ||
         (with_lamps && !buffer_write(gpu, lamps, scene.lamps.data(), lamp_bytes(scene)))) {
+        buffers.instances.clear(), buffers.movement.clear();            // nothing of this frame gets to the card, so the next one sends all of it
         return false;
     }
     // The previous frame may still be reading the tables. It keeps its own
