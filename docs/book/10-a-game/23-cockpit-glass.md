@@ -44,7 +44,7 @@ The first screen of a station listed everything that could be done there, and it
 
 ## In our code
 
-`src/scenes/space/pen.*` is the look: letters, panels, rows, keys, bars, icons. `hud_screens.cpp` holds what one stops to read (radio, talk, station), `hud.cpp` what lies over the world in flight. `cmake/Fonts.cmake` fetches the typeface.
+`src/scenes/space/pen.*` is the look: letters, panels, rows, keys, bars, icons. `hud_screens.cpp` holds what one stops to read (radio, talk, station), `hud.cpp` what lies over the world in flight, `hud_marks.cpp` the marks in it. `cmake/Fonts.cmake` fetches the typeface.
 
 {{code: src/scenes/space/hud_screens.cpp#talk}}
 

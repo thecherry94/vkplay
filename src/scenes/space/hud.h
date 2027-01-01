@@ -1,4 +1,5 @@
-// What a pilot reads. The scene fills in the facts, hud_draw only draws them: hud.cpp what lies over the world in flight, hud_screens.cpp what one stops to read, pen.h how all of it looks.
+// What a pilot reads. The scene fills in the facts, hud_draw only draws them: hud.cpp what lies over the world in flight, hud_marks.cpp the marks in it, hud_parts.h the
+// instruments, hud_cockpit.cpp how they lie in the cockpit, hud_screens.cpp what one stops to read, pen.h how all of it looks.
 #pragma once
 
 #include "game/life/workshop.h"
@@ -51,6 +52,7 @@ struct HudFacts {
     bool dry = false;
     float lance = 0;                    // how far a lance has taken its power, 0 to 1
     float speed = 0, throttle = 0, shield = 0, hull = 0, heat = 0;      // m/s; the others are shares
+    float speed_most = 0;               // m/s that this ship reaches as it flies now, with boost if he boosts; 0: nobody knows
     uint32_t missiles = 0, flares = 0;
     float charges = 0;                      // bursts that are stored, and how much of the next one
     int charges_most = 0;
@@ -66,9 +68,13 @@ struct HudFacts {
     bool arming = false;                    // they are on their way out, or in
     float hurt = 0;                         // 1: something has just hit us, going down to 0
     bool missile_comes = false;
+    float missile_in = 0;                   // seconds until the first of them is here; 0: nobody can say, since it gets no closer
 
     struct Other {
         glm::vec3 place = {};
+        glm::vec3 low = {}, high = {};      // its box in its own frame, metres; both the same: nobody knows, and half_long has to do
+        glm::mat3 turned = glm::mat3(1);    // its own axes in the world
+        std::string ship;                   // what he flies: "Marabou"
         float metres = 0, shield = 0, hull = 0, half_long = 9;
         bool ours = false, target = false, heavy = false;
         bool armed = false;                 // his weapons are out, or coming
@@ -82,7 +88,9 @@ struct HudFacts {
     std::vector<glm::vec3> passers;          // whoever only passes: on the radar, and nowhere else
     struct Body {                           // a ship from above, or from the side (ShipOutline), with what it is made of
         const ShipOutline* outline = nullptr;       // nullptr: it is not shown
-        std::string title, note;
+        ShipKind kind = ShipKind::Fighter;
+        glm::mat3 turned = glm::mat3(1);            // its own axes in the world
+        std::string title, note, pilot;             // "Skua", "raider", and who flies it, once he has said something
         float shield = 1, hull = 1;
         struct Part {
             std::string name;
@@ -93,8 +101,7 @@ struct HudFacts {
         int chosen = -1;                    // the part he aims at
         int mending = -1;                   // the one that somebody on board works on,
         float mended_in = 0;                // and for how many seconds more
-    } theirs, own, own_ship;                        // own: only while something is wrong with it; own_ship: always, for the cockpit
-    enum class BodyStyle : uint8_t { Large, Small, Bare, Wide };        // on glass with or without its name; for a screen: without words, or with them beside it
+    } theirs, own, own_ship;                        // own: only while something is wrong with it; own_ship: always
     bool part_seen = false;                 // that part, in the world
     glm::vec3 part_at = {};
     float air = -1;                         // seconds that he can still breathe; below 0: his life support works
@@ -265,6 +272,4 @@ DeskAt desk_at(const HudFacts::Desk& desk, glm::vec2 size, glm::vec2 pointer);
 void hud_radio(const HudFacts& facts, Pen& pen);
 void hud_talk(const HudFacts& facts, Pen& pen);
 void hud_desk(const HudFacts& facts, Pen& pen);
-void hud_cockpit(const HudFacts& facts, Pen& pen);         // hud_cockpit.cpp: what stands on the screens in first person
-void hud_body(const HudFacts::Body& body, Pen& pen, glm::vec2 from, glm::vec2 to, HudFacts::BodyStyle style);
 void hud_draw(const HudFacts& facts, ImDrawList& list, glm::vec2 size);

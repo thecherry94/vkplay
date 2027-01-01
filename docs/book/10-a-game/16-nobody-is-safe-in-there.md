@@ -36,7 +36,7 @@ What is kept is only the *next* node for each pair. A pilot who cannot see whom 
 
 **Found by everybody.** The first player who looked for dish and reactor found neither: a dish of 50 metres is nothing on a rock of two kilometres. So both have a small mark that shows through rock. For one flight there was more: the way that pilots fly, drawn as a trail of lights through the caves. That was too much help. Whoever is led by the hand sees the lights and not the cave.
 
-{{code: src/scenes/space/hud.cpp#tasks}}
+{{code: src/scenes/space/hud_marks.cpp#tasks}}
 
 **Thrown anew.** After some hours a player knows a place by heart. So the rock has more than a visit needs: fifteen mounts for turrets, three cradles for the reactor, five slabs for the dish, four caves to come out of. At each visit it is thrown which of them are used, how many raiders there are and how well they fly (many bad ones, or few good ones), when they call, and who answers.
 

@@ -18,6 +18,7 @@
 #include "game/sim/wrecks.h"
 #include "scenes/model/stage.h"
 #include "scenes/space/fight_shown.h"
+#include "game/sim/power.h"
 #include "scenes/space/hud.h"
 #include "scenes/space/look.h"
 #include "scenes/space/place_loader.h"
@@ -1480,6 +1481,29 @@ void SpaceScene::choose_part(bool next)
     if (part_ >= many) part_ = -1;
 }
 
+// What people call somebody's ship, and what sort of raider flies it.
+static std::pair<const char*, const char*> raider_called(ShipKind kind)
+{
+    switch (kind) {
+    case ShipKind::Goshawk: return {"Osprey", "raider"};
+    case ShipKind::Caracara: return {"Caracara", "raider corvette"};
+    case ShipKind::Mounted: return {"Turret", "on the corvette"};
+    case ShipKind::Heavy: return {"Marabou", "heavy raider"};
+    case ShipKind::Lancer: return {"Lancer", "one long pass"};
+    case ShipKind::Gnat: return {"Gnat", "never alone"};
+    case ShipKind::Bulwark: return {"Bulwark", "get behind it"};
+    default: return {"Skua", "raider"};
+    }
+}
+// The box around a ship in its own frame, from the balls that fill it. Nothing is known: both are the same.
+static std::pair<vec3, vec3> box_around(const HullShape* shape)
+{
+    if (!shape || shape->balls.empty()) return {};
+    vec3 low = vec3(1e9f), high = vec3(-1e9f);
+    for (const HullBall& b : shape->balls) low = glm::min(low, b.place - b.radius), high = glm::max(high, b.place + b.radius);
+    return {low, high};
+}
+
 HudFacts::Body SpaceScene::body_of(const Ship& ship)
 {
     const Hulls& hulls = fight_.tuning.hulls;
@@ -1488,7 +1512,7 @@ HudFacts::Body SpaceScene::body_of(const Ship& ship)
     if (hulls.parts[kind].empty() || !hulls.of[kind]) return b;
     auto known = outlines_.find(ship.kind);
     if (known == outlines_.end()) known = outlines_.emplace(ship.kind, outline_of(*hulls.of[kind], stands_upright(hulls.parts[kind]))).first;
-    b.outline = &known->second, b.shield = ship.shield, b.hull = ship.hull;
+    b.outline = &known->second, b.shield = ship.shield, b.hull = ship.hull, b.kind = ship.kind, b.turned = glm::mat3_cast(glm::quat(ship.facing));
     for (size_t i = 0; i < hulls.parts[kind].size(); ++i) {
         const PartNumbers& p = hulls.parts[kind][i];
         b.parts.push_back({part_name(hulls.parts[kind], i), known->second.seen(p.place), p.radius, ship.parts[i]});
@@ -1543,7 +1567,8 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
         const dvec3 at = old ? glm::mix(old->place, s.place, waits_ / kStep) : s.place;
         const auto metres = static_cast<float>(glm::distance(at, last_place_));
         if (s.id != target_ && (s.kind == ShipKind::Reactor || s.kind == ShipKind::Dish || metres > (s.kind == ShipKind::Turret ? 900 : s.kind == ShipKind::Mounted ? 1500 : 8000))) continue;       // the first two have marks of their own
-        f.others.push_back({.place = local(at), .metres = metres, .shield = s.shield, .hull = s.hull, .half_long = fight_.tuning.ships[static_cast<size_t>(s.kind)].length / 2, .ours = ours, .target = s.id == target_, .heavy = s.kind == ShipKind::Heavy, .armed = flies(s.kind) && s.armed > 0, .stands = stands});
+        const auto [low, high] = box_around(fight_.tuning.hulls.of[static_cast<size_t>(s.kind)].get());
+        f.others.push_back({.place = local(at), .low = low, .high = high, .turned = glm::mat3_cast(glm::quat(s.facing)), .ship = s.side == kTheirs && !stands ? raider_called(s.kind).first : "", .metres = metres, .shield = s.shield, .hull = s.hull, .half_long = fight_.tuning.ships[static_cast<size_t>(s.kind)].length / 2, .ours = ours, .target = s.id == target_, .heavy = s.kind == ShipKind::Heavy, .armed = flies(s.kind) && s.armed > 0, .stands = stands});
         if (const Craft* c = s.side == kNobodys ? craft_of(journey_.traffic, s.id) : nullptr) {
             HudFacts::Other& o = f.others.back();
             o.name = std::format("{} {}", c->name, kTradeNumbers[static_cast<size_t>(c->trade)].name), o.note = std::format("{}, {}", kOwnerNames[static_cast<size_t>(c->owner)], craft_says(*journey_.traffic.life, *c));
@@ -1636,11 +1661,13 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
     f.alive = true;
     f.helped = helped_ != 0, f.hit = hit_;
     f.aim = local(last_place_ + last_facing_ * dvec3(me->aim) * 700.0);
-    f.speed = static_cast<float>(glm::length(me->speed)), f.throttle = me->throttle, f.shield = me->shield, f.hull = me->hull, f.heat = me->heat;
+    ShipNumbers numbers = fight_.tuning.ships[static_cast<size_t>(me->kind)];
+    powered(numbers, *me);
+    f.speed = static_cast<float>(glm::length(me->speed)), f.speed_most = me->boosts || f.speed > 1.05f * numbers.speed ? numbers.boost : numbers.speed, f.throttle = me->throttle, f.shield = me->shield, f.hull = me->hull, f.heat = me->heat;
     f.armed = me->armed, f.arming = me->armed > 0 && me->armed < 1;
     f.arms = me->arms, f.lance = 0, f.set = set_, f.set_new = std::max(0.0f, set_new_), f.store = me->store, f.dry = me->dry || me->store < 0.04f, f.dazzled = me->dazzled;
     f.fixed = f.throws = f.snaps = false, f.nose_at = local(last_place_ + last_facing_ * dvec3(0, 0, -700));
-    f.guns_first.clear(), f.guns_second.clear();
+    std::vector<std::pair<std::string, int>> fires[2];          // by the buttons of the mouse: what, and how many of it
     for (size_t i = 0; i < kMostGuns; ++i) {
         const GunFit& g = me->arms.guns[i];
         if (g.gun == Gun::None || !(g.groups >> (2 * set_) & 3)) continue;
@@ -1648,8 +1675,18 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
         f.fixed |= g.fixed, f.throws |= !shines(g.gun);
         f.snaps |= g.fixed && me->armed >= 1 && fixed_snap(fight_.world, *me, i, fight_.tuning) > 0.5f;
         const char* name = kArmsForSale[shines(g.gun) ? 0 : 1][static_cast<size_t>(g.gun) % 3].name;
-        if (g.groups & group_bit(set_, 0)) f.guns_first += (f.guns_first.empty() ? "" : " + ") + std::string(name);
-        if (g.groups & group_bit(set_, 1)) f.guns_second += (f.guns_second.empty() ? "" : " + ") + std::string(name);
+        for (const int button : {0, 1}) {
+            if (!(g.groups & group_bit(set_, button))) continue;
+            const auto known = std::ranges::find(fires[button], name, &std::pair<std::string, int>::first);
+            known == fires[button].end() ? void(fires[button].push_back({name, 1})) : void(++known->second);
+        }
+    }
+    for (const int button : {0, 1}) {
+        std::string& all = button == 0 ? f.guns_first : f.guns_second;
+        for (auto& [name, many] : fires[button]) {                // "2 beam lasers + Lance"
+            if (many > 1) name[0] = static_cast<char>(name[0] | 32), name = std::format("{} {}s", many, name);
+            all += (all.empty() ? "" : " + ") + name;
+        }
     }
     if (capital(me->kind)) {
         f.turrets = static_cast<int>(std::ranges::count(fight_.world.ships, me->id, &Ship::rides)), f.turrets_all = static_cast<int>(fight_.tuning.hulls.mounts[static_cast<size_t>(me->kind)].size());
@@ -1662,7 +1699,13 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
     f.ability_ready = ability_ready(*me, fight_.tuning), f.ability_in = static_cast<int>(std::ceil(me->ability_wait)), f.ability_on = me->ability > 0, f.open = me->open > 0;
     std::ranges::copy(me->power, f.power), f.power_new = std::min(1.0f, power_new_), f.power_to = power_to_;
     f.drifting = fight_.said.assist_off;
-    f.missile_comes = std::ranges::any_of(fight_.world.missiles, [&](const Missile& m) { return m.target == fight_.player; });
+    for (const Missile& m : fight_.world.missiles) {
+        if (m.target != fight_.player) continue;
+        f.missile_comes = true;
+        const dvec3 off = me->place - m.place;
+        const double away = glm::length(off), closes = glm::dot(m.speed - me->speed, off) / std::max(away, 1.0), in = closes > 5 ? away / closes : 0;
+        if (in > 0 && in < 30 && (f.missile_in == 0 || in < static_cast<double>(f.missile_in))) f.missile_in = static_cast<float>(in);
+    }
     const ShipParts& own = fight_.tuning.hulls.parts[static_cast<size_t>(me->kind)];
     if (std::any_of(me->parts.begin(), me->parts.begin() + static_cast<ptrdiff_t>(own.size()), [](float p) { return p < 0.98f; })) f.own = body_of(*me);
     f.own_ship = body_of(*me), f.seated = first_person_ && close_ == 0 && !capital(me->kind), f.seat = &seat_of(me->kind), f.looks_around = glm::length(look_.turned) > 0.02;
@@ -1674,7 +1717,10 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
     if (target && target->side == kTheirs) {
         f.theirs = body_of(*target), f.theirs.chosen = part_;
         const bool watch = std::ranges::find(journey_.contact.hunters, target->id) != journey_.contact.hunters.end();
-        f.theirs.title = watch ? "Aster Watch" : target->kind == ShipKind::Goshawk ? "Osprey" : target->kind == ShipKind::Caracara ? "Caracara" : target->kind == ShipKind::Mounted ? "Turret" : target->kind == ShipKind::Heavy ? "Marabou" : target->kind == ShipKind::Lancer ? "Lancer" : target->kind == ShipKind::Gnat ? "Gnat" : target->kind == ShipKind::Bulwark ? "Bulwark" : "Skua", f.theirs.note = std::format("{}, {}", watch ? "patrol" : target->kind == ShipKind::Caracara ? "raider corvette" : target->kind == ShipKind::Mounted ? "on the corvette" : target->kind == ShipKind::Heavy ? "heavy raider" : target->kind == ShipKind::Bulwark ? "get behind it" : target->kind == ShipKind::Lancer ? "one long pass" : target->kind == ShipKind::Gnat ? "never alone" : "raider", how_far(glm::distance(target->place, me->place)));
+        const auto [name, sort] = raider_called(target->kind);
+        f.theirs.title = watch ? "Aster Watch" : name, f.theirs.note = watch ? "patrol" : sort;
+        // Whoever has said something has a name from then on.
+        if (const auto& met = radio_.chatter.met; std::ranges::find(met, target->id) != met.end()) f.theirs.pilot = chatter_name(static_cast<size_t>(std::ranges::find(met, target->id) - met.begin()), radio_.chatter.names);
     }
     Ship meant = target ? *target : Ship{};
     if (target && part_ >= 0) {

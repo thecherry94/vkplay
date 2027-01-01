@@ -38,7 +38,7 @@ The panels for radio and talk go the same way, onto a pane that floats beside th
 **A radar.** A disc floats before the middle screen. Ahead is away from the pilot, and what is above or below stands on a stalk. The distance is squeezed by a logarithm, so that two kilometres and a half
 have more than half of the room: that is where a fight happens.
 
-{{code: src/scenes/space/hud_cockpit.cpp#radar}}
+{{code: src/scenes/space/hud_parts.cpp#radar}}
 
 **A heavy head.** A push into the seat moves the eyes back by a few centimetres, a turn moves them to the side. The cockpit stays, so near things move against far ones, and one feels the ship without a
 number changing.
@@ -51,7 +51,7 @@ The model comes from `tools/space/cockpit.py`, its pictures from `tools/space/pa
 
 {{code: src/scenes/space/cockpit.cpp#screens}}
 
-{{file: src/scenes/space/hud_cockpit.cpp}} says what is on them. `LookAround` in `steering.h` turns the head. The weapons are still aimed with the camera that has not looked around, or a glance to the
+{{file: src/scenes/space/hud_cockpit.cpp}} says what is on them and what floats over them, in each of the three looks; the instruments themselves (`hud_parts.h`) are the same that stand at the lower edge when one looks from behind. `LookAround` in `steering.h` turns the head. The weapons are still aimed with the camera that has not looked around, or a glance to the
 side would move the aim.
 
 On an RTX 3080 at 2560x1440 a picture takes 5.5 milliseconds in first person and 4.9 from behind the ship. Most of the difference is light: 0.74 instead of 0.28 milliseconds for the paths, since a

@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <format>
+#include <utility>
 
 using glm::vec2;
 
@@ -106,12 +107,15 @@ void Pen::write(vec2 m, const Letters& t, ImU32 c, const std::string& words, flo
     ImFont* font = ui_face(t.face);
     vec2 at = {m.x - (align == 0 ? 0 : wide(words, t) * align), std::round(m.y + em * (is.capital * 0.5f - is.line))};
     kept({at.x, m.y}, pen_words ? wide(words, t) : 0, em, is.capital, shown);
-    if (t.gap == 0) { list.AddText(font, size, {std::round(at.x), at.y}, c, shown.c_str()); return; }
+    const int first = list.VtxBuffer.Size;
+    const auto count = [&] { if (pen_words) pen_words->back().drawn = (list.VtxBuffer.Size - first) / 4; };
+    if (t.gap == 0) { list.AddText(font, size, {std::round(at.x), at.y}, c, shown.c_str()); return count(); }
     for (const char letter : shown) {
         const char one[] = {letter, 0};
         list.AddText(font, size, {at.x, at.y}, c, one);
         at.x += font->CalcTextSizeA(size, 1e9f, 0, one).x + em * t.gap;
     }
+    count();
 }
 void Pen::figures(vec2 m, const Letters& t, ImU32 c, const std::string& number, float align)
 {
@@ -496,3 +500,95 @@ void Pen::ring(vec2 m, vec2 r, float share, ImU32 c, int half)
     }
 }
 // book-end: ring
+
+// ---------------------------------------------------------------- in the open
+
+Letters sized(Letters t, float pixels) { t.high = px(pixels); return t; }
+
+// book-begin: open
+void Pen::open(vec2 m, const Letters& t, ImU32 c, const std::string& words, float align)
+{
+    if (words.empty()) return;
+    // Dark copies around it, close and strong, then wider and faint: what lies behind a letter is dark, whatever the picture shows there. They are no words of their own for whoever counts words.
+    std::vector<PenWords>* const counts = std::exchange(pen_words, nullptr);
+    const float share = static_cast<float>(c >> IM_COL32_A_SHIFT) / 255, near_ = std::max(1.0f, unit(px(2.2f))), wide_ = std::max(2.0f, unit(px(4.8f)));
+    const ImU32 dark = look().ground | IM_COL32_A_MASK;
+    for (int i = 0; i < 8; ++i) {
+        const vec2 way = {std::cos(0.7853982f * static_cast<float>(i)), std::sin(0.7853982f * static_cast<float>(i))};
+        write(m + way * wide_, t, faded(dark, 0.10f * share), words, align), write(m + way * near_, t, faded(dark, 0.34f * share), words, align);
+    }
+    pen_words = counts;
+    write(m, t, c, words, align);
+}
+void Pen::stroke(vec2 a, vec2 b, ImU32 c, float thick) { stroke({a, b}, c, thick); }
+void Pen::stroke(std::initializer_list<vec2> points, ImU32 c, float thick, bool closed)
+{
+    const float share = static_cast<float>(c >> IM_COL32_A_SHIFT) / 255, wide_ = std::max(1.0f, unit(px(thick)));
+    for (const bool edge : {true, false}) {
+        for (const vec2& p : points) list.PathLineTo(at(p));
+        list.PathStroke(edge ? faded(look().ground | IM_COL32_A_MASK, 0.5f * share) : c, closed ? ImDrawFlags_Closed : 0, edge ? wide_ + 2 * std::max(1.0f, unit(px(2.5f))) : wide_);
+    }
+}
+void Pen::curve(vec2 m, float r, float from, float to, ImU32 c, float thick)
+{
+    if (to - from < 1e-4f) return;
+    const float share = static_cast<float>(c >> IM_COL32_A_SHIFT) / 255, wide_ = std::max(1.0f, unit(px(thick)));
+    const int steps = std::clamp(static_cast<int>((to - from) * std::max(48.0f, r)), 4, 128);
+    for (const bool edge : {true, false}) {
+        for (int i = 0; i <= steps; ++i) list.PathLineTo(at(round_at(m, vec2(r), glm::mix(from, to, static_cast<float>(i) / static_cast<float>(steps)))));
+        list.PathStroke(edge ? faded(look().ground | IM_COL32_A_MASK, 0.5f * share) : c, 0, edge ? wide_ + 2 * std::max(1.0f, unit(px(2.5f))) : wide_);
+    }
+}
+// book-end: open
+
+float Pen::figures_wide(const std::string& number, const Letters& t) const
+{
+    const float em = unit(t.high), size_ = em * ui_face_measures(t.face).size;
+    ImFont* font = ui_face(t.face);
+    float all = 0;
+    for (const char letter : number) { const char one[] = {letter >= '0' && letter <= '9' ? '0' : letter, 0}; all += font->CalcTextSizeA(size_, 1e9f, 0, one).x + em * t.gap; }
+    return all;
+}
+float Pen::quantity(vec2 m, const Letters& t, ImU32 c, const std::string& number, const std::string& what, const Letters& small, ImU32 quiet, float align)
+{
+    const float gap = what.empty() ? 0 : unit(t.high) * 0.14f, has = wide(number, t), all = has + gap + wide(what, small);
+    m.x -= all * align;
+    write(m, t, c, number);
+    // Both stand on the same line.
+    const float low = 0.5f * (unit(t.high) * ui_face_measures(t.face).capital - unit(small.high) * ui_face_measures(small.face).capital);
+    write({m.x + has + gap, m.y + low}, small, quiet, what);
+    return m.x + all;
+}
+float Pen::sentence(vec2 m, const Letters& t, ImU32 c, const std::string& words, float align)
+{
+    // "tap J: cruise": what comes before a key, the key, and what it does.
+    struct Piece { std::string before, key, does; };
+    std::vector<Piece> pieces;
+    for (size_t i = 0; i < words.size();) {
+        const size_t end = std::min(words.find("   ", i), words.size()), colon = words.find(": ", i);
+        const std::string part = words.substr(i, end - i);
+        if (colon < end) {
+            const size_t space = words.rfind(' ', colon), from = space == std::string::npos || space < i ? i : space + 1;
+            // A key is a capital letter, or one of these; "air for: " is none.
+            if (const std::string key = words.substr(from, colon - from); key.size() == 1 || key == "Shift" || key == "Ctrl" || key == "Enter") pieces.push_back({words.substr(i, from > i ? from - i - 1 : 0), key, words.substr(colon + 2, end - colon - 2)});
+            else pieces.push_back({part, {}, {}});
+        } else if (!part.empty()) pieces.push_back({part, {}, {}});
+        i = end + 3;
+        while (i < words.size() && words[i] == ' ') ++i;
+    }
+    const float scale = std::max(t.high / px(30), 0.97f), gap = unit(px(12)) * scale, apart = unit(px(34)) * scale;
+    const auto cap = [&](const std::string& key) { return std::max(wide(key, sized(look().type.key, look().type.key.high * 1440 * scale)) + unit(px(22 * scale)), unit(px(42 * scale))); };
+    float all = 0;
+    for (const Piece& p : pieces) all += (all > 0 ? apart : 0) + wide(p.before, t) + (p.key.empty() ? 0 : (p.before.empty() ? 0 : gap) + cap(p.key) + gap + wide(p.does, t));
+    float x = m.x - all * align;
+    bool first = true;
+    for (const Piece& p : pieces) {
+        if (!std::exchange(first, false)) x += apart;
+        open({x, m.y}, t, c, p.before), x += wide(p.before, t);
+        if (p.key.empty()) continue;
+        x += p.before.empty() ? 0 : gap;
+        list.AddRectFilled({x, m.y - unit(px(21 * scale))}, {x + cap(p.key), m.y + unit(px(21 * scale))}, faded(look().ground | IM_COL32_A_MASK, 0.6f));
+        x = tap({x, m.y}, p.key, scale) + gap, open({x, m.y}, t, c, p.does), x += wide(p.does, t);
+    }
+    return x;
+}
