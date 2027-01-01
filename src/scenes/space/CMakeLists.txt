@@ -1,6 +1,8 @@
 # The fight in space: the rules are src/game, the renderer is the scene "model" through its stage.h.
-target_sources(vkplay_scenes PRIVATE space_scene.cpp ambush_shown.cpp arrivals.cpp arrivals_shown.cpp bow_shown.cpp cockpit.cpp fight_shown.cpp holo_shown.cpp hud.cpp hud_cockpit.cpp hud_screens.cpp hud_workshop.cpp pen.cpp lane_shown.cpp mine_shown.cpp mounts.cpp nest_shown.cpp night_shown.cpp place_loader.cpp ship_outline.cpp signs_shown.cpp shield_spot.cpp splinters_shown.cpp steering.cpp traffic_shown.cpp workshop_shown.cpp wrecks_shown.cpp yard_shown.cpp)
+target_sources(vkplay_scenes PRIVATE space_scene.cpp ambush_shown.cpp arrivals.cpp arrivals_shown.cpp bow_shown.cpp cockpit.cpp fight_shown.cpp holo_shown.cpp holo_squares.cpp hud.cpp hud_cockpit.cpp hud_screens.cpp hud_workshop.cpp pen.cpp lane_shown.cpp mine_shown.cpp mounts.cpp nest_shown.cpp night_shown.cpp place_loader.cpp ship_outline.cpp signs_shown.cpp shield_spot.cpp splinters_shown.cpp steering.cpp traffic_shown.cpp workshop_shown.cpp wrecks_shown.cpp yard_shown.cpp)
 target_link_libraries(vkplay_scenes PUBLIC vkplay_game)
+vkplay_compile_shaders(space_shaders hologram.slang hologram_lines.slang)
+add_dependencies(vkplay_scenes space_shaders)
 
 add_executable(test_space test_space.cpp)
 target_link_libraries(test_space PRIVATE vkplay_scenes)
@@ -14,6 +16,10 @@ add_executable(test_shown test_shown.cpp)
 target_link_libraries(test_shown PRIVATE vkplay_scenes)
 target_compile_definitions(test_shown PRIVATE VKPLAY_SOURCE_ASSETS="${CMAKE_SOURCE_DIR}/assets")
 add_test(NAME space_shown COMMAND test_shown)
+add_executable(test_holo test_holo.cpp)
+target_link_libraries(test_holo PRIVATE vkplay_scenes)
+target_compile_definitions(test_holo PRIVATE VKPLAY_SOURCE_ASSETS="${CMAKE_SOURCE_DIR}/assets")
+add_test(NAME space_holo COMMAND test_holo)
 
 # The fight itself, without a window: a pilot flies the player's ship. A second round begins while the first one runs, then a look from the nose; nothing may be left over or refused.
 vkplay_run_test(space_gpu_rounds CODE 0 WITHOUT "could not come|does not arrive" ARGS --scene space --validate --set arena=1 --set bot=1 --size 640x360 --set upscaler=1 --frames 110 --set again=1@40 --set first_person=1@70 --set bursts=0.5
@@ -73,6 +79,27 @@ vkplay_run_test(space_gpu_buzzard CODE 0 WITHOUT "is refused|could not come|does
 vkplay_run_test(space_gpu_harrier CODE 0 WITHOUT "is refused|could not come|does not arrive|no mesh" ARGS --scene space --validate --set ambush=0 --set save=0 --set seed=2 --set visit=4 --set harrier=1 --set weapons=1 --set trigger=2@120 --set trigger=3@200 --size 640x360 --set upscaler=1 --frames 300 --screenshot ${TEST_OUT}/space_harrier.png)
 # Lancers alone, until they have shown their lamp, shot and passed: seen from beside the one who is closest. By the rules the first shot falls at frame 418.
 vkplay_run_test(space_gpu_lancer CODE 0 REGEX "a Lancer shoots its lance" WITHOUT "is refused|could not come|does not arrive|no mesh" ARGS --scene space --validate --set save=0 --set seed=3 --set arena=1 --set raiders=1 --set bot=1 --set photo=16 --set photo_around=35 --set photo_theirs=1 --size 640x360 --set upscaler=1 --set ends=3@460 --frames 530 --screenshot ${TEST_OUT}/space_lancer.png)
+# Holograms (holo_shown.h): his own ship and the target as they stand, a second later, and a ship whose mesh is not there. Then how long they take, and that nothing is drawn while nobody asks.
+find_package(Python3 3.9 COMPONENTS Interpreter REQUIRED)
+set(holo --scene space --set ambush=0 --set save=0 --set seed=2 --set visit=4 --set hud=0 --set harrier=1 --size 1280x720 --set upscaler=1)
+# A setting reaches the displays one picture later.
+vkplay_run_test(space_gpu_holo CODE 0 WITHOUT "is refused|could not come|no mesh|no pictures|no holograms" ARGS ${holo} --validate --set holo=3 --set holo=1@57 --set holo=2@58 --frames 60 --record 3 --screenshot ${TEST_OUT}/space_holo.png)
+add_test(NAME space_gpu_holo_lines COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/holo_lines.py ${TEST_OUT}/space_holo_0057.png ${TEST_OUT}/space_holo_0058.png ${TEST_OUT}/space_holo_0059.png)
+set_tests_properties(space_gpu_holo PROPERTIES FIXTURES_SETUP space_holo TIMEOUT 300)
+# Every pass waits for what it reads, those of the effects included: until 2027-01-01 nobody had asked that in space.
+vkplay_run_test(space_gpu_waiting CODE 0 ARGS ${holo} --validate --validate-shaders --set holo=1 --frames 12 --screenshot ${TEST_OUT}/space_waiting.png)
+set_tests_properties(space_gpu_waiting PROPERTIES TIMEOUT 300)
+set_tests_properties(space_gpu_holo_lines PROPERTIES FIXTURES_REQUIRED space_holo)
+foreach(who asked rests)
+    set(shows 0)
+    if(who STREQUAL asked)
+        set(shows 1)
+    endif()
+    vkplay_run_test(space_gpu_holo_${who} CODE 0 ARGS ${holo} --set holo=${shows} --frames 20 --benchmark ${TEST_OUT}/space_holo_${who}.json)
+    add_test(NAME space_gpu_holo_${who}_seen COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/holo_lines.py ${who} ${TEST_OUT}/space_holo_${who}.json)
+    set_tests_properties(space_gpu_holo_${who} PROPERTIES FIXTURES_SETUP space_holo_${who} TIMEOUT 300)
+    set_tests_properties(space_gpu_holo_${who}_seen PROPERTIES FIXTURES_REQUIRED space_holo_${who})
+endforeach()
 # Eighteen fights one after the other in a ship with a run of its own: what stood there before has gone each time. Until 2027-01-01 its hull, its glass and its pilot stayed, and after four fights there was no place left for him.
 # There are 14 places for glass and as many for pilots, so fewer rounds would not notice those. Runs with more places than that: space_shown, which needs one round.
 set(again)

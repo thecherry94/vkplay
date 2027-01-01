@@ -44,6 +44,13 @@ public:
     virtual Handle spawn(uint32_t run, Handle mesh, const glm::mat4& world, bool now = false) = 0;      // Ready only
     virtual bool leaves(Handle mesh) = 0;   // false: something of it still stands there; ask again in a later frame. True: it is gone, and its berth will be free some frames later
     virtual bool finish_arriving() = 0;     // waits, between two frames, until all that was asked for is Ready or Never. False: the card is lost
+    // The triangles of a mesh as they lie on the card, for whoever draws it once more, beside the picture (scenes/space/holo_shown.h). Ask again in every frame: what has arrived may leave.
+    struct Lies : MeshShape {
+        VkBuffer indices = VK_NULL_HANDLE;  // 32 bits each, counted from Part::first_vertex
+        VkDeviceAddress positions = 0;      // three floats each
+    };
+    virtual Lies lies(uint32_t mesh) const { return (void)mesh, Lies{}; }
+    virtual Lies lies(Handle mesh) const { return (void)mesh, Lies{}; }         // of one that has arrived
     virtual FreeLamps& lamps() = 0;
     virtual Effects& effects() = 0;         // only drawn if the wish has them
     // In space (setting `space`): suns' planets and moons as they stand in the next frame (base/space_bodies.h). Say it in every frame, always in the same order; without it there is the one planet of the settings.

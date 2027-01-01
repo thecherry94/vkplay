@@ -70,6 +70,8 @@ public:
     void destroy(Gpu& gpu);
     bool any() const { return !runs_.empty(); }
     std::span<const ComingRun> runs() const { return runs_; }
+    // Of a mesh that some run names, whether anything of it stands there or not.
+    MeshShape shape_of(uint32_t mesh) const;
 
     // Something appears. run: the number of its wish in comings_reserve, from 0 on; mesh: a number of ModelData::meshes that the run names. sways: only for those that do, 1 is like grass. now: in this frame, whatever it costs.
     // Nothing comes back if no place is free, or the place in the world is impossible; the log says so once.
