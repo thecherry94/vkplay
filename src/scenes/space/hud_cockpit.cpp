@@ -12,19 +12,28 @@ using glm::vec2;
 using glm::vec3;
 
 // book-begin: onto
-Onto::Onto(Pen& p, std::function<vec3(vec2)> where) : pen(p), place(std::move(where)), from(p.list.VtxBuffer.Size) {}
+Onto::Onto(Pen& p, std::function<vec3(vec2)> where) : pen(p), place(std::move(where)), from(p.list.VtxBuffer.Size), words_from(pen_words ? pen_words->size() : 0) {}
 Onto::~Onto()
 {
     // Everything that has been drawn since is made of small triangles with corners in pixels. Each corner goes to its place on the glass and from there into the picture. Between the corners nothing
     // is bent, which nobody sees on a letter that is a few pixels wide.
     ImVector<ImDrawVert>& all = pen.list.VtxBuffer;
     bool behind = false;
-    for (int i = from; i < all.Size; ++i) {
-        const glm::vec4 c = pen.view_proj * glm::vec4(place({all[i].pos.x, all[i].pos.y}), 1);
+    const auto seen = [&](vec2 p) {
+        const glm::vec4 c = pen.view_proj * glm::vec4(place(p), 1);
         behind |= c.w < 0.05f;
-        if (!behind) all[i].pos = {(c.x / c.w * 0.5f + 0.5f) * pen.size.x, (c.y / c.w * 0.5f + 0.5f) * pen.size.y};
-    }
+        return behind ? vec2(-10) : vec2((c.x / c.w * 0.5f + 0.5f) * pen.size.x, (c.y / c.w * 0.5f + 0.5f) * pen.size.y);
+    };
+    for (int i = from; i < all.Size; ++i) { const vec2 p = seen({all[i].pos.x, all[i].pos.y}); all[i].pos = {p.x, p.y}; }
     if (behind) for (int i = from; i < all.Size; ++i) all[i].pos = {-10, -10};      // he looks away
+    if (!pen_words) return;
+    if (behind) { pen_words->resize(words_from); return; }
+    for (size_t i = words_from; i < pen_words->size(); ++i) {
+        PenWords& w = (*pen_words)[i];
+        const float was = glm::distance(w.corners[0], w.corners[3]) + glm::distance(w.corners[1], w.corners[2]);
+        for (vec2& corner : w.corners) corner = seen(corner);
+        w.high *= (glm::distance(w.corners[0], w.corners[3]) + glm::distance(w.corners[1], w.corners[2])) / std::max(was, 1e-3f);
+    }
 }
 // book-end: onto
 
