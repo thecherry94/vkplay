@@ -8,6 +8,8 @@ Philipp, 2027-01-01: "Our goal should be to be on the same level or even surpass
 
 - **Ships now**: what is under way is finished (the drawings, the civilian craft, the faults of the review). Gnat and Bulwark get their bodies, since parts of theirs float. Marabou, the corvettes and the giants wait with their chosen drawings until a system needs them: the corvettes and giants when the large battle is built.
 - **Systems that are missing**, in the order proposed to him:
+  0. *The displays anew* (Philipp, the same evening: "Also we need an UI overhaul. It isn't bad but compared to Elite Dangerous we are in kindergarten."): what sets us apart is in `research/ui-2027-01-01/README.md`; three directions as pictures, he picks one, then the kit (`pen.*`), flight, station, workshop. The three budgets of fitting have their
+     place in the new workshop from the start.
   1. *Fitting*: energy, weight and heat, three bars in the workshop, a good fitting with one key (`2026-12-30-the-climb.md`, 7).
   2. *More that can happen*: the four kinds of raiders that do not exist yet (Needle, Slinger, Sower, Warden), and jobs that ask for a kind of ship and lead to others.
   3. *A world that remembers*: a nest stays as one left it and ends for good; what he destroys is missing in the accounts of its owner (`specs/2026-12-29-living-universe-design.md`, "In which order").
