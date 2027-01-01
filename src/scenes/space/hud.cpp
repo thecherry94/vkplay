@@ -163,7 +163,13 @@ void troubles(const HudFacts& f, Pen& pen, const std::optional<Alert>& alert, co
     if (!here && all.empty()) return;
     const float u = one(pen), beats = 0.5f + 0.5f * std::sin(9 * f.since_begin), mid = 0.5f * pen.size.x;
     float y = 0.5f * pen.size.y + 92 * u;
-    if (target && target->high.x > mid - 300 * u && target->low.x < mid + 300 * u && target->low.y < y + 110 * u) y = std::clamp(target->high.y + 62 * u, y, y + 96 * u);
+    const float high = (here ? 104 * u : 0) + 42 * u * static_cast<float>(std::min<size_t>(all.size(), here ? 2 : 3));
+    if (target && target->high.x > mid - 300 * u && target->low.x < mid + 300 * u && target->low.y < y + high && target->high.y > y - 30 * u) {
+        // Below the target, if that is close enough to the sight; else above the sight, if the target is not there too.
+        if (const float below = target->high.y + 62 * u; below <= y + 96 * u) y = below;
+        else if (target->low.y > 0.5f * pen.size.y - 60 * u) y = 0.5f * pen.size.y - 92 * u - high;
+        else y += 96 * u;
+    }
     const int from = pen.list.VtxBuffer.Size;
     if (here) y = plate(*alert, pen, {mid, y}, beats);
     y += (here ? 30 : 32) * u;

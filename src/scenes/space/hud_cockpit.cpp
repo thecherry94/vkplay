@@ -58,6 +58,15 @@ Onto hologram(const HudFacts& f, Pen& pen, vec2 corner, vec2 to, float side)
 namespace {
 
 constexpr float kSees = 0.6248694f;             // the tangent of 32 degrees: half of what the eyes see from top to bottom while nothing pushes the ship (chase_step)
+// What he sees at a pixel while he sits still and looks ahead hangs in the air there, 82 cm before his eyes, and stays there when the ship moves his head.
+auto ahead_place(const HudFacts& f, const Pen& pen)
+{
+    return [m = f.cockpit, eyes = f.seat ? vec3(f.seat->eyes) : vec3(0), size = pen.size](vec2 p) {
+        constexpr float kAway = 0.82f;
+        const vec2 way = (p - 0.5f * size) / (0.5f * size.y) * kSees;
+        return vec3(m * glm::vec4(eyes + kAway * vec3(way.x, -way.y, -1), 1));
+    };
+}
 
 // Where something lies in the picture that he sees looking straight ahead, pixels. way: from his eyes, in the ship's frame.
 vec2 seen_ahead(const Pen& pen, vec3 way) { return 0.5f * pen.size + 0.5f * pen.size.y / kSees * vec2(way.x, -way.y) / std::max(-way.z, 0.05f); }
@@ -143,7 +152,12 @@ void ice(const HudFacts& f, Pen& pen, Taken& taken)
     }
     taken.take_drawn(pen, from);
     const float high = weapons(f, pen, {}, 270 * u, false);
-    const vec2 at = {std::max(0.5f * pen.size.x - 1210 * u, 56 * u), 660 * u - std::max(high - 372 * u, 0.0f)};
+    vec2 at = {std::max(0.5f * pen.size.x - 1210 * u, 56 * u), 660 * u - std::max(high - 372 * u, 0.0f)};
+    // The ship moves his head about, and what hangs at the edge of the picture would be out of it for a moment.
+    if (!f.looks_around) {
+        const glm::vec4 c = pen.view_proj * glm::vec4(ahead_place(f, pen)(at), 1);
+        if (c.w > 0) at.x += std::clamp(44 * u - (0.5f + 0.5f * c.x / c.w) * pen.size.x, 0.0f, 260 * u);
+    }
     const int list = pen.list.VtxBuffer.Size;
     if (!f.keys) {
         const Onto air = ahead(f, pen);
@@ -410,14 +424,7 @@ void warnings(const HudFacts& f, Pen& outer)
 
 }   // namespace
 
-Onto ahead(const HudFacts& f, Pen& pen)
-{
-    constexpr float kAway = 0.82f;
-    return {pen, [m = f.cockpit, eyes = f.seat ? vec3(f.seat->eyes) : vec3(0), size = pen.size](vec2 p) {
-        const vec2 way = (p - 0.5f * size) / (0.5f * size.y) * kSees;
-        return vec3(m * glm::vec4(eyes + kAway * vec3(way.x, -way.y, -1), 1));
-    }};
-}
+Onto ahead(const HudFacts& f, Pen& pen) { return {pen, ahead_place(f, pen)}; }
 
 float hood_at(const HudFacts& f, const Pen& pen) { return f.seat ? lamps_at(f, pen).first.y : pen.size.y; }
 
