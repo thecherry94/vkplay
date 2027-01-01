@@ -9,6 +9,7 @@
 #include "scenes/space/look.h"
 #include "scenes/space/pen.h"
 
+#include <cctype>
 #include <cstdio>
 #include <filesystem>
 #include <map>
@@ -37,7 +38,15 @@ struct Folder final : HoloSource {
         return {id};
     }
     HoloPicture ship(ShipKind kind, int, const glm::mat3&) override { return get(kind == ShipKind::Harrier ? "harrier_behind" : kind == ShipKind::Lancer ? "lancer_behind" : "skua_ahead"); }
-    HoloPicture picture(HoloThing, std::string_view name) override { return get("arm_" + std::string(name)).id ? get("arm_" + std::string(name)) : get(std::string(name)); }
+    // By the names of the game: "Scatter gun" is arm_scatter.png, "Torpedoes" arm_torpedo.png.
+    HoloPicture picture(HoloThing thing, std::string_view name) override
+    {
+        std::string file(name.substr(0, name.find(' ')));
+        for (char& c : file) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (thing == HoloThing::Ship) return get(file + "_ahead");
+        const HoloPicture arm = get("arm_" + file);
+        return arm ? arm : file.ends_with("es") ? get("arm_" + file.substr(0, file.size() - 2)) : get(file);
+    }
 };
 
 }   // namespace
