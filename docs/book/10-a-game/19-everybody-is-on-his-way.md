@@ -58,6 +58,8 @@ The player is taken in when he flies into it in roughly the right direction. The
 
 `game_life` lets four hours pass and asks whether every ware is carried and every station can work. It follows all craft for 25 minutes, 30 looks a second: nobody may jump, spin, fly through a station (measured against its real shape) or into another one. It shoots a freighter and looks whether exactly its load is missing. It flies into the highway and out again, and lets twelve raids happen before a player who only watches. Two of the twelve freighters got away, nine were lost, and one was still being shot at after two and a half minutes. So it matters whether somebody comes. Without any ore, 1,600 tonnes of plates are carried in four hours instead of 13,500.
 
+Every program that builds craft asks `tools/space/whole.py` two questions, whenever it runs. First: does anything hang in space? Triangles that share corners are a piece, pieces that come within 10 cm of each other hold on to each other, and in the end everything must be one group. Second: does one see into it from behind? A surface has one side, and from the other one looks right through it. So points are thrown on all surfaces, each ship is looked at from 42 sides, and wherever the closest point shows its back, over at least three pixels, something is open. Both answers take one to six seconds for a ship. On the ships as they were before, they found whatever somebody had seen hanging or open, and four things more: the cabin of the tanker, the engine at the liner's stern, the green lamps over the ferry's doors and 118 containers, each 30 cm above the next. What they do not find is a thing in the wrong place that touches something all the same, such as a wing that came out on the other side of its end plate.
+
 One step of the rules beside the port, with up to 47 real ships near, takes 0.05 ms. The picture, 2560x1440 on an RTX 3080 with 540 lines rendered, frames 60 to 500, by the clock:
 
 | where one looks | median | 99 of 100 |
@@ -81,6 +83,12 @@ One step of the rules beside the port, with up to 47 real ships near, takes 0.05
 **Close, but not there.** A test said that at any moment about three pairs of craft were almost inside each other. All of them had flown into a lane and were in truth at another planet. A thing that is not there still has a place in a list, and every question has to ask first whether it is there.
 
 **Shapes of yesterday.** The ships were built anew after their shapes had been measured, and four of them had come out a little different. One would have hit a freighter where it was not. The test that compares both found it, but only at the second try: at the first one a wrong pattern had chosen no test at all, and "no failures" looked like good news.
+
+**Boxes without corners.** `box` in `tools/space/girders.py` takes the edges off a box: six sides, twelve narrow strips. Where three strips meet, a triangle is left, and nobody had drawn it. So every box with cut edges had eight holes, up to 3.5 metres wide on the freighter, for as long as there have been stations. In the dark and from afar they looked like paint. Once they were closed, they looked like holes again: the triangles showed whatever piece of the picture came along, and a black hatch on a corner is a hole to the eye. Now all of them show the same three metres on which nothing is drawn.
+
+**Pipes of 28 metres on a roof of nine.** The machines on a roof were given a field to stand on, and only their middles kept to it. A pipe was 6 to 28 metres long, whatever the field. On the stations nobody noticed, on a small ship it looked like a cross of masts. Now a thing is as large as its field allows, and its place shrinks towards the middle by as much as it is wide. Simply pushing it back to the edge would have lined up several sides in one plane, where they flicker.
+
+**Light behind a lid.** Each engine had three collars around its bell, and each collar was a tube with closed ends. So three plates closed the bell, and the light behind them could only be seen from the front, through the open throat. Tubes close their ends unless they are told not to: that is right for a pipe and wrong for a ring.
 
 ## Further reading
 
