@@ -1,5 +1,6 @@
 // A file that becomes one mesh, and whose numbers are shifted to where it will lie among others: read back as the card would.
 #include "base/arrival.h"
+#include "base/meshes.h"
 
 #include <algorithm>
 #include <array>
@@ -116,6 +117,12 @@ void same_triangles(const char* name, ModelData model, uint32_t most = kMostTria
         CHECK(!own.empty() && own.size() <= most && whole.data.materials.size() == pieces[0].data.materials.size());
         got.insert(got.end(), own.begin(), own.end());
         parts += whole.rows.size();
+        // Whoever draws it once more beside the picture gets the triangles of which its structure is built.
+        ArrivedMesh there;
+        there.pieces.emplace_back().arrival = shifted;
+        const MeshShape shape = shape_of(there);
+        const std::vector<AccelPart>& built = shifted.plan.meshes[0].parts;
+        CHECK(!shape.parts.empty() && std::ranges::equal(shape.parts, built, [](const MeshShape::Part& a, const AccelPart& b) { return a.first_index == b.first_index && a.index_count == b.index_count && a.first_vertex == b.first_vertex; }));
     }
     std::ranges::sort(right, before), std::ranges::sort(got, before);
     CHECK(right.size() == got.size());
