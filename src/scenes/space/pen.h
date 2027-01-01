@@ -112,10 +112,22 @@ struct Onto {
     Pen& pen;
     std::function<glm::vec3(glm::vec2)> place;
     int from;
+    size_t words_from;
     Onto(Pen& pen, std::function<glm::vec3(glm::vec2)> place);
     ~Onto();
     Onto(const Onto&) = delete;
 };
+// For tests: every line of words that is written, by whatever function of Pen, and where in the picture it has landed. nullptr, as in the game: nobody keeps it.
+//
+//     std::vector<PenWords> written;
+//     pen_words = &written, hud_draw(...), pen_words = nullptr;
+struct PenWords {
+    std::string words;
+    glm::vec2 corners[4] = {};              // of their box, from the tops of the capitals to a little below the line: upper left, upper right, lower right, lower left; pixels
+    float high = 0;                         // their size as a typesetter counts, pixels
+};
+inline std::vector<PenWords>* pen_words = nullptr;
+
 // Where "Esc back" stands in the look that is in use: from, to, pixels. hud_screens.cpp asks it for clicks.
 std::pair<glm::vec2, glm::vec2> way_back_at(glm::vec2 size);
 float head_ends_at(glm::vec2 size, bool back = true);      // where the screen begins below Pen::head, which returns the same

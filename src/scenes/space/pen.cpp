@@ -45,6 +45,9 @@ void Pen::text(glm::vec2 m, float high, ImU32 c, const std::string& words, float
     const ImVec2 wide = font->CalcTextSizeA(pixels, 1e9f, 0, words.c_str()), to = {std::round(m.x - wide.x * align), std::round(m.y - wide.y * 0.5f)};
     list.AddText(font, pixels, {to.x + thin(), to.y + thin()}, faded(IM_COL32(0, 0, 0, 170), static_cast<float>(c >> IM_COL32_A_SHIFT) / 255), words.c_str());
     list.AddText(font, pixels, to, c, words.c_str());
+    if (!pen_words || words.empty()) return;
+    const float a = m.x - wide.x * align, b = a + wide.x, half = 0.35f * unit(high);
+    pen_words->push_back({words, {{a, m.y - half}, {b, m.y - half}, {b, m.y + 1.3f * half}, {a, m.y + 1.3f * half}}, unit(high)});
 }
 void Pen::spaced(glm::vec2 m, float high, ImU32 c, const std::string& words, float gap, UiFace face)
 {
