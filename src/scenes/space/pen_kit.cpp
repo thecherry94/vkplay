@@ -70,6 +70,14 @@ void arc_to(ImDrawList& list, vec2 a, vec2 b, float r, bool large, bool sweep, c
     for (int i = 1; i <= steps; ++i) { const float t = from + over * static_cast<float>(i) / static_cast<float>(steps); list.PathLineTo(place(m + r * vec2(std::cos(t), std::sin(t)))); }
 }
 
+// For tests (PenWords). m: as for Pen::write, but x is where they begin.
+void kept(vec2 m, float wide, float em, float capital, const std::string& words)
+{
+    if (!pen_words) return;
+    const float up = 0.5f * capital * em, low = up + 0.1f * em;
+    pen_words->push_back({words, {{m.x, m.y - up}, {m.x + wide, m.y - up}, {m.x + wide, m.y + low}, {m.x, m.y + low}}, em});
+}
+
 ImU32 between(ImU32 a, ImU32 b, float t)
 {
     ImU32 out = 0;
@@ -97,6 +105,7 @@ void Pen::write(vec2 m, const Letters& t, ImU32 c, const std::string& words, flo
     const std::string shown = t.capitals ? capitals(words) : words;
     ImFont* font = ui_face(t.face);
     vec2 at = {m.x - (align == 0 ? 0 : wide(words, t) * align), std::round(m.y + em * (is.capital * 0.5f - is.line))};
+    kept({at.x, m.y}, pen_words ? wide(words, t) : 0, em, is.capital, shown);
     if (t.gap == 0) { list.AddText(font, size, {std::round(at.x), at.y}, c, shown.c_str()); return; }
     for (const char letter : shown) {
         const char one[] = {letter, 0};
@@ -115,6 +124,7 @@ void Pen::figures(vec2 m, const Letters& t, ImU32 c, const std::string& number, 
     float all = 0;
     for (const char letter : number) all += room(letter);
     vec2 at = {m.x - all * align, std::round(m.y + em * (is.capital * 0.5f - is.line))};
+    kept({at.x, m.y}, all, em, is.capital, number);
     for (const char letter : number) {
         const char one[] = {letter, 0};
         const float has = room(letter);
