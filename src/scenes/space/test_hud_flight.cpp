@@ -6,6 +6,7 @@
 #include "base/camera.h"
 #include "base/ui_on_cpu.h"
 #include "scenes/space/hud_samples.h"
+#include "scenes/space/cockpit.h"
 #include "scenes/space/look.h"
 #include "scenes/space/pen.h"
 
@@ -58,8 +59,11 @@ int judge(const std::vector<PenWords>& all, vec2 size, const HudFacts& f, const 
     const float u = size.y / 1440;
     const auto says = [&](const std::string& what) { ++found; if (tells) wrong(where + ": " + what); };
     const EdgeMark aim = edge_mark(camera_projection(f.fov_y, size.x / size.y) * f.view, f.aim, size, 0);
+    // While the ship throws him about, its own screens may move out of the picture a little, but nothing that hangs in the air.
+    const bool flung = f.seated && f.seat && glm::distance(glm::vec3(glm::inverse(f.view)[3]), glm::vec3(f.seat->eyes)) > 0.02f;
     for (size_t i = 0; i < all.size(); ++i) {
         const PenWords& w = all[i];
+        if (flung && w.corners[0].y > 0.78f * size.y) continue;
         const auto outside = [&](const vec2& c) { return c.x < -0.5f || c.y < -0.5f || c.x > size.x + 0.5f || c.y > size.y + 0.5f; };
         if (f.looks_around && std::ranges::all_of(w.corners, outside)) continue;
         if (!f.looks_around && std::ranges::any_of(w.corners, outside)) says(std::format("\"{}\" leaves the picture at {:.0f}, {:.0f}", w.words, w.corners[0].x, w.corners[0].y));

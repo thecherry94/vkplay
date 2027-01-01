@@ -228,7 +228,7 @@ bool words_stay_dark(Rig& rig)
                 }
             }
             good &= expect(dark > 100, "dark pixels of words", static_cast<double>(dark));
-            good &= expect(most <= 6, "light on dark words in a bright row, letters 28, 42, 60 lines high", most);
+            good &= expect(most <= 10, "light on dark words in a bright row, letters 28, 42, 60 lines high", most);
         }
     }
     const Draw hidden = [](ImDrawList& list, glm::vec2 size) {

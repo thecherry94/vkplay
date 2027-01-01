@@ -124,7 +124,10 @@ struct Marks {
         if (signal()) {
             const Letters large = sized(l.type.huge, 80), called = sized(l.type.name, 34), small = sized(l.type.sentence, 32);
             const float w = pen.figures_wide(much, large) + 12 * u + pen.wide(unit, small), all = std::max(b.high.x - b.low.x, w + 40 * u + pen.wide(name, called)), h = 62 * u;
-            words({all, h}, {{b.low.x, b.low.y - h - 16 * u}, {b.low.x, b.high.y + 84 * u}, {right, b.low.y}, {b.low.x - all - 18 * u, b.low.y}}, [&](vec2 a) {
+            // Above it, unless that is where the sight is; then wherever there is room, in the end above the sight.
+            const vec2 above = {b.low.x, b.low.y - h - 16 * u}, below = {b.low.x, b.high.y + 84 * u}, beside = {right, b.low.y}, before = {b.low.x - all - 18 * u, b.low.y};
+            const bool sight = above.y < middle.y + 84 * u && above.y + h > middle.y - 84 * u && above.x < middle.x + 84 * u && above.x + all > middle.x - 84 * u;
+            words({all, h}, {sight ? below : above, sight ? beside : below, sight ? before : beside, sight ? vec2(b.low.x, middle.y - 100 * u - h) : before}, [&](vec2 a) {
                 pen.quantity({a.x - 4 * u, a.y + h / 2}, large, l.title, much, unit, small, l.title), pen.open({a.x + all, a.y + h - 14 * u}, called, l.title, name, 1);
             }, true);
         } else if (ember()) {

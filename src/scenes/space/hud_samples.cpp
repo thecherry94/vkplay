@@ -130,6 +130,17 @@ HudFacts fights(HudSample how, ShipKind kind, bool sits)
 }
 HudFacts seat(HudSample how) { return fights(how, ShipKind::Harrier, true); }
 HudFacts chase(HudSample how) { return fights(how, ShipKind::Harrier, false); }
+// The ship throws him to the right of his seat, and what hangs beside it seems to go to the left.
+HudFacts seat_flung(HudSample how) { HudFacts f = seat(how); f.view = glm::translate(glm::mat4(1), -(eyes_of(ShipKind::Harrier, true).at + vec3(0.09f, 0.03f, 0))); return f; }
+// The target flies just below the sight, where it is also told that the shield is nearly gone.
+HudFacts below(HudSample how, bool sits)
+{
+    HudFacts f = fights(how, ShipKind::Harrier, sits);
+    f.shield = f.own_ship.shield = 0.15f, f.missile_comes = false, f.others[0].place = eyes_of(ShipKind::Harrier, sits)(1270, 900, 180), f.lead = eyes_of(ShipKind::Harrier, sits)(1320, 930, 180);
+    return f;
+}
+HudFacts seat_below(HudSample how) { return below(how, true); }
+HudFacts chase_below(HudSample how) { return below(how, false); }
 
 // Everything is broken: shield and hull nearly gone, a laser too hot, parts that are out, and no air.
 HudFacts broken(HudSample how, bool sits)
@@ -320,7 +331,7 @@ HudFacts berth(HudSample how) { HudFacts f = talks(how); f.dock.on = true, f.rad
 constexpr HudSampleOf kSamples[] = {{"kit", nothing}, {"radio", radio}, {"civil", civil}, {"talk", talks}, {"berth", berth},
                                {"seat", seat}, {"chase", chase}, {"seat_hurt", seat_hurt}, {"chase_hurt", chase_hurt}, {"seat_around", seat_around}, {"chase_around", chase_around}, {"seat_travel", seat_travel}, {"chase_travel", chase_travel}, {"seat_hunted", seat_hunted}, {"chase_hunted", chase_hunted},
                                {"seat_pulled", seat_pulled}, {"chase_pulled", chase_pulled}, {"seat_dock", seat_dock}, {"chase_dock", chase_dock}, {"seat_night", seat_night}, {"chase_night", chase_night}, {"seat_highway", seat_highway}, {"chase_highway", chase_highway}, {"seat_keys", seat_keys}, {"chase_keys", chase_keys},
-                               {"seat_talk", seat_talk}, {"chase_talk", chase_talk}, {"seat_nest", seat_nest}, {"chase_nest", chase_nest}, {"chase_corvette", chase_corvette}, {"seat_sparrow", seat_sparrow}, {"seat_buzzard", seat_buzzard}, {"seat_shrike", seat_shrike}, {"seat_gyrfalcon", seat_gyrfalcon}, {"seat_aside", seat_aside},
+                               {"seat_flung", seat_flung}, {"seat_below", seat_below}, {"chase_below", chase_below}, {"seat_talk", seat_talk}, {"chase_talk", chase_talk}, {"seat_nest", seat_nest}, {"chase_nest", chase_nest}, {"chase_corvette", chase_corvette}, {"seat_sparrow", seat_sparrow}, {"seat_buzzard", seat_buzzard}, {"seat_shrike", seat_shrike}, {"seat_gyrfalcon", seat_gyrfalcon}, {"seat_aside", seat_aside},
                                {"chase_arena", chase_arena}, {"epilogue", epilogue}};
 std::vector<HudSampleOf> all()
 {
