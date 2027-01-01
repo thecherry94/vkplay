@@ -1,6 +1,6 @@
 """The fast hunter, 32 m: broad shoulders ahead, wings half folded as those of a falcon that dives, pale with dark ends to its feathers. Two guns come out of its breast, where the bird has its claws.
   blender --background --factory-startup --python tools/space/gyrfalcon.py -- assets/models/space
-writes gyrfalcon.gltf and .bin: `gyrfalcon`, `gyrfalcon_dead`, `gyrfalcon_glass`, and what moves: doors, a laser (arm_beam), and the jacks that carry the weapons out of their holes (jack.py), for the Shrike as well. Where all that is stands once more in src/scenes/space/mounts.cpp; its lamps: assets/game/hulls/lamps.txt.
+writes gyrfalcon.gltf and .bin: `gyrfalcon`, `gyrfalcon_fire` in its engines, `gyrfalcon_glass`, and what moves: doors, a laser (arm_beam), and the jacks that carry the weapons out of their holes (jack.py), for the Shrike as well. Where all that is stands once more in src/scenes/space/mounts.cpp; its lamps: assets/game/hulls/lamps.txt.
 Philipp, 2026-12-31: "the Gyrfalcon should be something entirely separate that fits its name better", "That shape actually looks like the role you described", and of its first two skins, raised plates and then armour on them:
 "extremely crude", "too cartoonish and not real enough [...] go all out". So its hull is one skin that flows (flowing.py), engraved and painted by plated.py, and what sits in it is sunk into it.
 Metres, nose along -z. Engines at (+-2.02, -0.10, 16.1)."""

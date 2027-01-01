@@ -19,7 +19,7 @@
 #include <vector>
 
 // Rows of StageWish::runs, in this order.
-enum FightRun : uint32_t { kRocksRun, kStationRun, kShipsRun, kPiecesRun, kMissilesRun, kBoatsRun, kPlacesRun, kHaulersRun, kMinersRun, kCatchersRun, kChunksRun, kRingsRun, kLaneBoatsRun, kLaneHaulersRun, kTugsRun, kPanelsRun, kParkedRun, kSpacersRun, kNestBoatsRun, kRemainsRun, kTurretsRun, kReactorsRun, kDishesRun, kPostsRun, kHighwayRun, kWatchRun, kTrafficRun, kMountsRun = kTrafficRun + 11, kMounts2Run, kMounts3Run, kMounts6Run, kCockpitRun, kCockpitPartsRun, kCapitalsRun, kMountedRun, kBigPiecesRun, kWorkshopRun, kHarrierRun, kShrikeRun, kGyrfalconRun, kMouthRun, kShielderRun, kGlassRun, kCabinRun, kBuzzardRun };      // from kTrafficRun on one for each kind of craft; the last: parts of weapons with one material, with two and with six; the cockpit, and with four materials what moves in it and the hull around it; at the end who sits behind glass, seen from outside
+enum FightRun : uint32_t { kRocksRun, kStationRun, kShipsRun, kPiecesRun, kMissilesRun, kBoatsRun, kPlacesRun, kHaulersRun, kMinersRun, kCatchersRun, kChunksRun, kRingsRun, kLaneBoatsRun, kLaneHaulersRun, kTugsRun, kPanelsRun, kParkedRun, kSpacersRun, kNestBoatsRun, kRemainsRun, kTurretsRun, kReactorsRun, kDishesRun, kPostsRun, kHighwayRun, kWatchRun, kTrafficRun, kMountsRun = kTrafficRun + 11, kMounts2Run, kMounts3Run, kMounts6Run, kCockpitRun, kCockpitPartsRun, kCapitalsRun, kMountedRun, kBigPiecesRun, kWorkshopRun, kHarrierRun, kShrikeRun, kGyrfalconRun, kMouthRun, kShielderRun, kGlassRun, kCabinRun, kBuzzardRun, kLancerRun };      // from kTrafficRun on one for each kind of craft; the last: parts of weapons with one material, with two and with six; the cockpit, and with four materials what moves in it and the hull around it; at the end who sits behind glass, seen from outside
 // An engine that burns: at its nozzle a few points, so hot that they are white, around them a haze, a flame behind it, and the streak that a lens draws through strong lamps. `at`: the middle of the
 // nozzle; back: which way it blows; wide: its radius; work: 0 idle, 1 all it has, more in a burst; points: not where the model has a grille of its own.
 const char* ship_mesh(ShipKind kind, uint8_t side);
@@ -171,7 +171,7 @@ private:
     GreatBeam::State great_was_ = GreatBeam::State::Rests;
     void night_show(Stage& stage, Sounds& sounds, const FightView& v, std::vector<FreeLamp>& wanted);        // night_shown.cpp
     std::map<uint32_t, Handle> glass_, cabins_;             // the panes of those that one can look into, and who sits behind them
-    std::map<uint32_t, Handle> large_ones_[4][2];           // Harriers, Shrikes, Gyrfalcons and Buzzards, and those whose engines have both gone out
+    std::map<uint32_t, Handle> large_ones_[5], fires_;           // Harriers, Shrikes, Gyrfalcons, Buzzards and Lancers, and what burns in their engines until both have gone out
     void bow_shows(Stage& stage, Sounds& sounds, const FightView& v, uint32_t id, const glm::mat4& at, const glm::vec3& mouth, std::vector<FreeLamp>& wanted);
     void bow_shell_shows(Stage& stage, const FightView& v, const Shot& s, const glm::vec3& at, float age, std::vector<FreeLamp>& wanted);
     std::map<uint32_t, float> bow_loads_;                   // by ship: how far its gun had loaded in the last picture

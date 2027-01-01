@@ -36,10 +36,10 @@ vec3 laser_light(uint8_t side) { return side == kOurs ? vec3(0.25f, 1.8f, 0.75f)
 
 vec3 shield_light(uint8_t side) { return side == kOurs ? vec3(1.6f, 5.0f, 12.0f) : vec3(12.0f, 5.2f, 1.6f); }
 
-// Out of what its wreckage is torn: a Sparrow and a fighter are the same hull, a Lancer is a Skua with another bow.
+// Out of what its wreckage is torn: a Sparrow and a fighter are the same hull, and a Gnat leaves what a Skua does.
 const char* wreck_mesh(ShipKind kind, uint8_t side)
 {
-    return kind == ShipKind::Bulwark ? "marabou" : kind == ShipKind::Lancer || kind == ShipKind::Gnat ? "skua" : kind == ShipKind::Sparrow ? "fighter" : ship_mesh(kind, side);
+    return kind == ShipKind::Bulwark ? "marabou" : kind == ShipKind::Gnat ? "skua" : kind == ShipKind::Sparrow ? "fighter" : ship_mesh(kind, side);
 }
 const char* mesh_of(const Ship& s) { return s.kind == ShipKind::Mounted ? s.side == kOurs ? "osprey_turret" : "corvette_turret" : s.kind == ShipKind::Turret ? "turret" : s.kind == ShipKind::Reactor ? "reactor" : s.kind == ShipKind::Dish ? "dish" : ship_mesh(s.kind, s.side); }
 
@@ -98,6 +98,15 @@ void follow(Stage& stage, uint32_t run, std::map<uint32_t, Handle>& have, const 
     std::erase_if(have, [&](const auto& h) { return !there.contains(h.first) && (stage.remove(run, h.second, true), true); });
 }
 
+// Ships that are made of more stuffs than fighters are: each kind has places of its own.
+struct Large { ShipKind kind; uint32_t run; const char *whole, *fire; };
+constexpr Large kLarge[] = {{ShipKind::Harrier, kHarrierRun, "harrier", "harrier_fire"}, {ShipKind::Shrike, kShrikeRun, "shrike", "shrike_fire"}, {ShipKind::Gyrfalcon, kGyrfalconRun, "gyrfalcon", "gyrfalcon_fire"}, {ShipKind::Buzzard, kBuzzardRun, "buzzard", "buzzard_fire"}, {ShipKind::Lancer, kLancerRun, "lancer", "lancer_fire"}};
+const Large* large_of(ShipKind kind)
+{
+    const auto it = std::ranges::find(kLarge, kind, &Large::kind);
+    return it == std::end(kLarge) ? nullptr : &*it;
+}
+
 // A ship leans into its turns, for whoever looks at it. Somebody who sits in it leans with it, so to him it does not.
 glm::quat lean(const FightView& v, const Ship& s) { return v.first_person && s.id == v.player ? glm::quat(1, 0, 0, 0) : lean_of(s); }
 
@@ -130,6 +139,7 @@ Engines engines_of(ShipKind kind)
     if (kind == ShipKind::Shrike) return {{{-4.35f, -0.10f, 12.95f}, {4.35f, -0.10f, 12.95f}, {}}, 2, 0.50f, 0.78f};
     if (kind == ShipKind::Gyrfalcon) return {{{-2.02f, -0.10f, 16.1f}, {2.02f, -0.10f, 16.1f}, {}}, 2, 0.52f, 0.28f};
     if (kind == ShipKind::Buzzard) return {{{-9.96f, 0.45f, 12.95f}, {9.96f, 0.45f, 12.95f}, {0, -0.42f, 14.6f}}, 3, 0.62f, 0.56f};
+    if (kind == ShipKind::Lancer) return {{{0, 1.85f, 8.05f}, {0, 0.05f, 7.45f}, {0, -1.75f, 6.85f}}, 3, 0.46f};
     if (kind == ShipKind::Gnat) return {{{0, 0, 3.0f}, {}, {}}, 1, 0.45f};
     if (is_heavy(kind)) return {{{-7.4f, -1.1f, 16.6f}, {7.4f, -1.1f, 16.6f}, {0, 0.2f, 17.4f}}, 3, 1.5f};
     return {{{-2.3f, -0.1f, 8.7f}, {2.3f, -0.1f, 8.7f}, {}}, 2, 0.75f};
@@ -164,13 +174,13 @@ std::vector<ThingsScript::Run> fight_runs()
 {
     std::vector<std::string> rocks, pieces, large;     // of the ships: tools/space/wrecks.py
     for (int i = 0; i < 20; ++i) rocks.push_back("rock_" + std::to_string(i));
-    for (const char* ship : {"fighter", "skua", "marabou", "shrike", "gyrfalcon", "buzzard", "harrier"})
+    for (const char* ship : {"fighter", "skua", "marabou", "shrike", "gyrfalcon", "buzzard", "harrier", "lancer"})
         for (uint32_t i = 0; i < kPieces; ++i) pieces.push_back(piece_of(ship, i));
     for (const char* ship : {"caracara", "goshawk", "meridian"}) for (int i = 0; i < kBigPieces; ++i) large.push_back("wreck_" + std::string(ship) + "_" + std::to_string(i));
     // As many rocks as there are, and no more: each place takes its time in every frame, whether somebody is there or not. Until 2026-12-31 there were twice as many, for another round with other rocks; now those wait (rocks_come).
     return {{.kind = Kind::Rests, .count = kMostRocks, .meshes = rocks},
             {.kind = Kind::Moves, .count = 2 * kPiecesOfPlace, .meshes = {}, .parts = 32},                 // Kestrel turns; it arrives in pieces, and each takes a place
-            {.kind = Kind::Moves, .count = kMostShips + 16, .meshes = {"fighter", "skua", "marabou", "sparrow", "lancer", "gnat", "bulwark"}},
+            {.kind = Kind::Moves, .count = kMostShips + 16, .meshes = {"fighter", "skua", "marabou", "sparrow", "gnat", "bulwark"}},
             {.kind = Kind::Moves, .count = kMostWreckage, .meshes = pieces},
             {.kind = Kind::Moves, .count = kMostMissiles, .meshes = {"missile"}},
             {.kind = Kind::Moves, .count = 2 * kBoats, .meshes = {"boat"}},
@@ -206,24 +216,25 @@ std::vector<ThingsScript::Run> fight_runs()
             {.kind = Kind::Moves, .count = kFleet[8] + 12, .meshes = {"ferry"}},
             {.kind = Kind::Moves, .count = kFleet[9] + 12, .meshes = {"yacht"}},
             {.kind = Kind::Moves, .count = 24, .meshes = {"osprey_armed", "goshawk_armed", "petrel_armed"}},
-            {.kind = Kind::Moves, .count = 104, .meshes = {"fighter_gun", "fighter_barrel", "fighter_cradle", "fighter_sled", "fighter_arms", "skua_gun", "marabou_gun"}},
+            {.kind = Kind::Moves, .count = 112, .meshes = {"fighter_gun", "fighter_barrel", "fighter_cradle", "fighter_sled", "fighter_arms", "skua_gun", "marabou_gun", "harrier_fire", "shrike_fire", "gyrfalcon_fire", "buzzard_fire", "lancer_fire"}},
             {.kind = Kind::Moves, .count = 180, .meshes = {"shrike_shutter_right", "shrike_shutter_left", "shrike_plate_right", "shrike_plate_left", "sparrow_lid_right_outer", "sparrow_lid_right_inner", "sparrow_lid_left_outer", "sparrow_lid_left_inner", "sparrow_hatch_right", "sparrow_hatch_left", "fighter_hatch_right", "fighter_hatch_left", "fighter_lid_right_outer", "fighter_lid_right_inner", "fighter_lid_left_outer", "fighter_lid_left_inner", "fighter_laser"}},
-            {.kind = Kind::Moves, .count = 200, .meshes = {"arm_jack_base", "arm_jack_lower", "arm_jack_upper", "arm_jack_cylinder", "arm_jack_rod", "arm_jack_table", "arm_jack_swivel", "arm_jack_rack", "shrike_gun", "shrike_laser_door_right", "shrike_laser_door_left", "shrike_missile_door_right", "shrike_missile_door_left", "gyrfalcon_laser_door_right", "gyrfalcon_laser_door_left", "gyrfalcon_missile_door_right", "gyrfalcon_missile_door_left", "gyrfalcon_gun_door_right", "gyrfalcon_gun_door_left", "buzzard_laser_door_right", "buzzard_laser_door_left", "buzzard_missile_door_right", "buzzard_missile_door_left", "buzzard_gun_door_right", "buzzard_gun_door_left", "harrier_laser_door_right", "harrier_laser_door_left", "harrier_missile_door_right", "harrier_missile_door_left", "harrier_gun_door_right", "harrier_gun_door_left", "harrier_turner"}},
-            {.kind = Kind::Moves, .count = 105, .meshes = {"workshop_arms", "workshop_arms_wide", "arm_pod", "arm_pod_door", "arm_seekers", "arm_swarm", "arm_torpedo", "arm_pulse", "arm_lance", "arm_scatter", "arm_scatter_barrel", "arm_rail", "arm_rail_barrel", "arm_beam", "lancer_more", "bulwark_more"}},
+            {.kind = Kind::Moves, .count = 200, .meshes = {"arm_jack_base", "arm_jack_lower", "arm_jack_upper", "arm_jack_cylinder", "arm_jack_rod", "arm_jack_table", "arm_jack_swivel", "arm_jack_rack", "shrike_gun", "shrike_laser_door_right", "shrike_laser_door_left", "shrike_missile_door_right", "shrike_missile_door_left", "gyrfalcon_laser_door_right", "gyrfalcon_laser_door_left", "gyrfalcon_missile_door_right", "gyrfalcon_missile_door_left", "gyrfalcon_gun_door_right", "gyrfalcon_gun_door_left", "buzzard_laser_door_right", "buzzard_laser_door_left", "buzzard_missile_door_right", "buzzard_missile_door_left", "buzzard_gun_door_right", "buzzard_gun_door_left", "harrier_laser_door_right", "harrier_laser_door_left", "harrier_missile_door_right", "harrier_missile_door_left", "harrier_gun_door_right", "harrier_gun_door_left", "harrier_turner", "lancer_blade_right", "lancer_blade_left"}},
+            {.kind = Kind::Moves, .count = 105, .meshes = {"workshop_arms", "workshop_arms_wide", "arm_pod", "arm_pod_door", "arm_seekers", "arm_swarm", "arm_torpedo", "arm_pulse", "arm_lance", "arm_scatter", "arm_scatter_barrel", "arm_rail", "arm_rail_barrel", "arm_beam", "bulwark_more"}},
             {.kind = Kind::Moves, .count = 5, .meshes = {"cockpit", "cockpit_shrike", "cockpit_gyrfalcon", "cockpit_buzzard", "cockpit_harrier"}},
             {.kind = Kind::Moves, .count = 11, .meshes = {"cockpit_stick", "cockpit_throttle", "fighter_open", "stick_shrike", "throttle_shrike", "stick_gyrfalcon", "throttle_gyrfalcon", "stick_buzzard", "throttle_buzzard", "stick_harrier", "throttle_harrier"}},
             {.kind = Kind::Moves, .count = 8, .meshes = {"caracara", "osprey", "goshawk", "petrel"}},
             {.kind = Kind::Moves, .count = 64, .meshes = {"corvette_turret", "osprey_turret", "goshawk_turret", "petrel_turret"}},
             {.kind = Kind::Moves, .count = 4 * kBigPieces, .meshes = large},
             {.kind = Kind::Moves, .count = 2, .meshes = {"workshop"}},
-            {.kind = Kind::Moves, .count = 4, .meshes = {"harrier", "harrier_dead"}},
-            {.kind = Kind::Moves, .count = 4, .meshes = {"shrike", "shrike_dead"}},
-            {.kind = Kind::Moves, .count = 4, .meshes = {"gyrfalcon", "gyrfalcon_dead"}},
+            {.kind = Kind::Moves, .count = 4, .meshes = {"harrier"}},
+            {.kind = Kind::Moves, .count = 4, .meshes = {"shrike"}},
+            {.kind = Kind::Moves, .count = 4, .meshes = {"gyrfalcon"}},
             {.kind = Kind::Moves, .count = 2, .meshes = {"great_mouth"}},
             {.kind = Kind::Moves, .count = 4, .meshes = {"shielder"}},
-            {.kind = Kind::Moves, .count = 8, .meshes = {"gyrfalcon_glass", "shrike_glass", "buzzard_glass", "harrier_glass"}},
-            {.kind = Kind::Moves, .count = 8, .meshes = {"gyrfalcon_cabin", "shrike_cabin", "buzzard_cabin", "harrier_cabin"}},
-            {.kind = Kind::Moves, .count = 4, .meshes = {"buzzard", "buzzard_dead"}}};
+            {.kind = Kind::Moves, .count = 14, .meshes = {"gyrfalcon_glass", "shrike_glass", "buzzard_glass", "harrier_glass", "lancer_glass"}},
+            {.kind = Kind::Moves, .count = 14, .meshes = {"gyrfalcon_cabin", "shrike_cabin", "buzzard_cabin", "harrier_cabin", "lancer_cabin"}},
+            {.kind = Kind::Moves, .count = 4, .meshes = {"buzzard"}},
+            {.kind = Kind::Moves, .count = 10, .meshes = {"lancer"}}};
 }
 
 // Three berths. The nest is the largest place, with 366,000 triangles and twice 14,000 for its lights; the stations around Kestrel have 833,000 with 1,206,000 vertices (more than a third of all this, and none of them arrives); how much a structure takes differs from card to card (31 bytes for a triangle on an RTX 3080, 100 on the processor), so there is room for the most.
@@ -283,8 +294,9 @@ glm::vec3 FightShown::any_way() { return vec3(chance_ball(chance_)); }
 void FightShown::begin(Stage& stage, Sounds& sounds, const Fight& fight, const dvec3& origin)
 {
     goes(stage), hunters_go(stage), signs_go(stage), lane_now_.clear(), lanes_drop(stage);
-    for (const auto& [run, all] : {std::pair{kShipsRun, &ships_}, {kTurretsRun, &turrets_}, {kReactorsRun, &reactors_}, {kDishesRun, &dishes_}, {kWatchRun, &watch_}, {kPiecesRun, &pieces_}, {kCapitalsRun, &capitals_}, {kMountedRun, &on_capitals_}, {kBigPiecesRun, &big_pieces_}, {kMissilesRun, &missiles_}})
+    for (const auto& [run, all] : {std::pair{kShipsRun, &ships_}, {kTurretsRun, &turrets_}, {kReactorsRun, &reactors_}, {kDishesRun, &dishes_}, {kWatchRun, &watch_}, {kPiecesRun, &pieces_}, {kCapitalsRun, &capitals_}, {kMountedRun, &on_capitals_}, {kBigPiecesRun, &big_pieces_}, {kMissilesRun, &missiles_}, {kGlassRun, &glass_}, {kCabinRun, &cabins_}, {kMountsRun, &fires_}})
         for (const auto& [id, h] : *all) stage.remove(run, h, true);
+    for (size_t l = 0; l < std::size(kLarge); ++l) for (const auto& [id, h] : large_ones_[l]) stage.remove(kLarge[l].run, h, true);
     while (!mounted_.empty()) mounts_go(stage, mounted_.begin()->first);
     for (const auto& [id, e] : endings_) { if (e.ship) stage.remove(e.run, e.ship, true); if (e.more) stage.remove(kMounts6Run, e.more, true); if (e.sits) stage.remove(kCabinRun, e.sits, true); }
     for (const Handle h : lamps_) lamp_remove(stage.lamps(), h);
@@ -655,7 +667,10 @@ void FightShown::mounts_show(Stage& stage, Sounds& sounds, const FightView& v, u
     Mounted& m = mounted_[id];
     m.aim = glm::normalize(glm::mix(m.aim, glm::inverse(lean(v, ship)) * mounts_aim(ship), 1 - std::exp(-v.dt / 0.045f)));
     const bool shop = v.workshop && in_workshop(*v.workshop) && id == v.player;
-    m.shut = uses(ship, Ability::ThickBow) && ship.ability > 0.35f ? std::min(1.0f, m.shut + v.dt / 0.28f) : std::max(0.0f, m.shut - v.dt / 0.35f);
+    if (ship.kind == ShipKind::Lancer) {                    // its bow opens as its lamp grows, and falls shut when that is out
+        const float wide = glm::smoothstep(0.0f, 1.0f, std::min(1.0f, ship.glow / static_cast<float>(kLancerShows)));
+        m.shut = wide > m.shut ? std::min(wide, m.shut + v.dt / 0.30f) : std::max(wide, m.shut - v.dt / 0.55f);
+    } else m.shut = uses(ship, Ability::ThickBow) && ship.ability > 0.35f ? std::min(1.0f, m.shut + v.dt / 0.28f) : std::max(0.0f, m.shut - v.dt / 0.35f);
     if (ship.kind == ShipKind::Harrier) {                   // how hard its drums push: as much as its turning changes, and all they can while it snaps round
         constexpr float kMost = 1.1f;                       // rad/s: about as fast as it turns when nothing snaps
         const vec3 wants = glm::clamp((ship.spin - m.spin) / (0.10f * kMost) / 4.0f, vec3(-1), vec3(1)) + 0.35f * ship.spin / kMost;
@@ -770,25 +785,25 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
     }
 
     follow(stage, kShipsRun, ships_, v.now.ships, mesh_of, [&](const Ship& s) -> std::optional<glm::mat4> {
-        if (!flies(s.kind) || capital(s.kind) || is_watch(s) || seat_of(s.kind).own || !poses[s.id].there || (s.id == v.player && v.first_person)) return std::nullopt;
+        if (!flies(s.kind) || capital(s.kind) || is_watch(s) || seat_of(s.kind).cabin || !poses[s.id].there || (s.id == v.player && v.first_person)) return std::nullopt;
         Pose p = poses[s.id];
         p.facing = p.facing * lean(v, s);
         return matrix(p);
     });
-    // One whose engines have both gone out is another mesh, without any fire in them.
-    struct Large { ShipKind kind; uint32_t run; const char *whole, *dead; };
-    constexpr Large kLarge[] = {{ShipKind::Harrier, kHarrierRun, "harrier", "harrier_dead"}, {ShipKind::Shrike, kShrikeRun, "shrike", "shrike_dead"}, {ShipKind::Gyrfalcon, kGyrfalconRun, "gyrfalcon", "gyrfalcon_dead"}, {ShipKind::Buzzard, kBuzzardRun, "buzzard", "buzzard_dead"}};
-    for (size_t l = 0; l < std::size(kLarge); ++l) for (const bool dead : {false, true})
-        follow(stage, kLarge[l].run, large_ones_[l][dead], v.now.ships, [&](const Ship&) { return dead ? kLarge[l].dead : kLarge[l].whole; }, [&](const Ship& s) -> std::optional<glm::mat4> {
-            if (s.kind != kLarge[l].kind || !poses[s.id].there || (s.parts[0] <= 0 && s.parts[1] <= 0) != dead || (s.id == v.player && v.first_person && !seat_of(s.kind).own)) return std::nullopt;
-            Pose p = poses[s.id];
-            p.facing = p.facing * lean(v, s);
-            return matrix(p);
-        });
+    // What burns in their engines is a thing of its own: when both have gone out it goes, and the ship stays as it is.
+    const auto stands = [&](const Ship& s) -> std::optional<glm::mat4> {
+        if (!poses[s.id].there || (s.id == v.player && v.first_person && !seat_of(s.kind).own)) return std::nullopt;
+        Pose p = poses[s.id];
+        p.facing = p.facing * lean(v, s);
+        return matrix(p);
+    };
+    for (size_t l = 0; l < std::size(kLarge); ++l)
+        follow(stage, kLarge[l].run, large_ones_[l], v.now.ships, [&](const Ship&) { return kLarge[l].whole; }, [&](const Ship& s) { return s.kind == kLarge[l].kind ? stands(s) : std::nullopt; });
+    follow(stage, kMountsRun, fires_, v.now.ships, [](const Ship& s) { return large_of(s.kind)->fire; }, [&](const Ship& s) { return large_of(s.kind) && (s.parts[0] > 0 || s.parts[1] > 0) ? stands(s) : std::nullopt; });
     // What of a ship is made of glass, and the lamps on its hull: they light the plates around them, and that is what tells its shape where no sun gets to.
     // Who sits behind that glass is seen from outside only: from his seat one sees the room (cockpit_show), and the same ship around it.
     const auto behind_glass = [&](const Ship& s) -> std::optional<glm::mat4> {
-        if (!seat_of(s.kind).own || !poses[s.id].there || (s.id == v.player && v.first_person)) return std::nullopt;
+        if (!seat_of(s.kind).cabin || !poses[s.id].there || (s.id == v.player && v.first_person)) return std::nullopt;
         Pose p = poses[s.id];
         p.facing = p.facing * lean(v, s);
         return matrix(p);
@@ -998,17 +1013,24 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
     std::erase_if(loads_, [&](const auto& h) { return !loading.contains(h.first) && (sound_stop(sounds, h.second), true); });
 
     // book-begin: lancer-lamp
-    // A Lancer shows that he is about to shoot: a lamp in his bow that grows for more than a second, and a howl that climbs with it.
+    // A Lancer shows that he is about to shoot: his bow opens (mounts.cpp), and the light between its blades grows for more than a second, with a howl that climbs.
     std::set<uint32_t> howling;
     for (const Ship& ship : v.now.ships) {
         if (ship.glow <= 0) continue;
         const auto p = poses.find(ship.id);
         if (p == poses.end()) continue;
         const float share = std::min(1.0f, ship.glow / static_cast<float>(kLancerShows));
-        const vec3 at = p->second.place + p->second.facing * lean(v, ship) * vec3(0, 0, -9.6f), light = vec3(1.0f, 0.86f, 0.62f);
-        effect_show(fx, {.look = Look::Dot, .place = at, .light = (12 + 130 * share * share) * light, .size = 0.7f + 1.5f * share});
-        effect_show(fx, {.look = Look::Dot, .place = at, .light = 2.2f * share * light, .size = 5 + 9 * share});
-        wanted.push_back({.place = at, .radius = 0.4f, .light = 2600 * share * share * light});
+        const glm::quat stands = p->second.facing * lean(v, ship);
+        const auto there = [&](const vec3& own) { return p->second.place + stands * own; };
+        const vec3 at = there({0, -0.12f, -8.6f}), ahead = stands * vec3(0, 0, -1), light = vec3(1.0f, 0.80f, 0.52f);
+        // From far away he is a star that grows: as large on the screen at 1300 metres as at 600, or nobody would see it before a planet.
+        const float metres = glm::distance(at, eye), away = glm::smoothstep(60.0f, 600.0f, metres);
+        for (const float y : {0.50f, -0.12f, -0.74f}) effect_show(fx, {.look = Look::Dot, .place = there({0, y, -8.0f + 0.34f * y}), .light = (5 + (22 + 110 * away) * share * share) * light, .size = 0.26f + (0.34f + 0.0028f * away * metres) * share});
+        for (const float side : {-1.0f, 1.0f}) effect_show(fx, {.look = Look::Streak, .place = at, .other = at + v.right * (side * 0.045f * metres * away * share), .light = (0.2f + 1.5f * share) * away * light, .size = 0.0011f * metres * away + 0.01f});
+        // The halo is a warning for whoever is far away. From close by there is the bow itself to see, and nothing may lie over that.
+        effect_show(fx, {.look = Look::Dot, .place = at, .light = (0.10f + 1.6f * away) * share * light, .size = 1.6f + (1.4f + 0.014f * away * metres) * share});
+        wanted.push_back({.place = at, .radius = 0.22f, .light = 70 * share * share * light});                 // what one sees on the inner sides of its blades, and through its gills
+        wanted.push_back({.place = there({0, -0.3f, -10.6f}), .radius = 0.35f, .light = 2600 * share * share * light, .ahead = ahead, .cone = 50, .edge = 25});     // and on whoever is meant
         howling.insert(ship.id);
         Handle& sound = howls_[ship.id];
         const SoundPlace from = {.at = p->second.place};

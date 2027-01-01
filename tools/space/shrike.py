@@ -1,7 +1,7 @@
 """The heavy fighter, 28 m: two armoured prongs, the seat deep in the notch between them, and below it a gun that slides out as far as the prongs reach. Four engines, and between them an open back in which one sees what
 feeds the gun.
   blender --background --factory-startup --python tools/space/shrike.py -- assets/models/space
-writes shrike.gltf and .bin: `shrike`, `shrike_dead`, `shrike_glass`, and what moves: doors, shutters, plates, the gun. Its laser and the jacks below its weapons are in gyrfalcon.gltf. Where all that is stands once more in
+writes shrike.gltf and .bin: `shrike`, `shrike_fire` in its engines, `shrike_glass`, and what moves: doors, shutters, plates, the gun. Its laser and the jacks below its weapons are in gyrfalcon.gltf. Where all that is stands once more in
 src/scenes/space/mounts.cpp; its lamps: assets/game/hulls/lamps.txt. Philipp, 2026-12-31: "We can keep both of these ships", after "Hardpoints have to make sense"; and on the first Gyrfalcon that was one skin with things
 sunk into it: "Much better". So it is made the same way (flowing.py, fittings.py, plated.py), with the shape it had.
 Metres, nose along -z. Engines at (+-4.35 +- 0.78, -0.10, 12.95)."""

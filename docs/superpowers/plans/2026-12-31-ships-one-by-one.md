@@ -16,7 +16,8 @@ Follows item 6 of `2026-12-30-the-climb.md`. Philipp, 2026-12-31, on the Gyrfalc
    - (done on 2026-12-31 with the Shrike and the Gyrfalcon: `Seat` in `cockpit.h`, `seat_of(kind)`; the Buzzard needs a row, `buzzard_cabin` out of `hull_kit.finish(inside=)`, and its meshes in the runs) **cockpits as a table**: `cockpit.h` has one set of numbers (eyes, five screens, radar, warnings, the box on the hood, stick, throttle, lamps); each ship gets a row, and `hud_cockpit.cpp` asks for that of the ship one sits in. `fighter_open` stays for the Sparrow only.
 2. **Shrike and Gyrfalcon**: done on 2026-12-31, before the Buzzard, since he saw their weapons hang in the open from the seat.
 3. **Harrier**: done on 2027-01-01 (`harrier.py`, `cockpit_harrier.py`; "The exterior is very good", "You can keep adding onto the exterior though", "Also give me a playable version").
-4. New bodies and rooms for Lancer, Marabou, Bulwark, Petrel, Goshawk; the Sparrow keeps its body, which he likes, and gets its own hull around the seat checked.
+4. **Lancer**: done on 2027-01-01 (`lancer.py`). A raider whom nobody of ours flies has glass and a pilot, but no room seen from inside, until one can be bought.
+5. New bodies for Marabou, Bulwark, Petrel, Goshawk, and rooms for those that one flies; the Sparrow keeps its body, which he likes, and gets its own hull around the seat checked.
 
 ## Later: the large ones that are still flown by hand
 

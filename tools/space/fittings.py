@@ -113,9 +113,12 @@ def octagons(x, y):
 
 
 def tube_of(octagon, line, stuff=STEEL):
-    """An eight-sided tube, open at both ends, whose outline is (z, half a width, half a height, corner), out and in again."""
+    """An eight-sided tube, open at both ends, whose outline is (z, half a width, half a height, corner), out and in again: what it runs along on its way back along the ship is the outside."""
     r = [[(x, y, z) for x, y in octagon(w, h, c)] for z, w, h, c in line]
-    return body([p for q in r for p in q], [(8 * a + i, 8 * a + (i + 1) % 8, 8 * (a + 1) + (i + 1) % 8, 8 * (a + 1) + i) for a in range(len(r) - 1) for i in range(8)], stuff, outward=False)
+    flat = octagon(*max(line, key=lambda q: q[1])[1:])
+    clockwise = sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(flat, flat[1:] + flat[:1])) < 0          # seen from behind, where z comes from
+    f = [(8 * a + i, 8 * a + (i + 1) % 8, 8 * (a + 1) + (i + 1) % 8, 8 * (a + 1) + i) for a in range(len(r) - 1) for i in range(8)]
+    return body([p for q in r for p in q], [q[::-1] for q in f] if clockwise else f, stuff, outward=False)
 
 
 def bulkhead(section, floor, z, door=0.0):

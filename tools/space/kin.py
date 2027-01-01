@@ -2,8 +2,8 @@
 
     python3 tools/space/kin.py assets/models/space [--check]
 
-Reads fighter, skua and marabou, and writes kin.gltf, kin.bin and kin/*.png: `sparrow`, the worn fighter that everybody begins with; `lancer`, a Skua with a lamp in its bow and two more boosters; `bulwark`, a Marabou
-behind a plate (what has been added to them are meshes of their own, `lancer_more` and `bulwark_more`, since all ships of a run have five materials); `gnat`, six metres. Afterwards: tools/space/hulls.py assets only=lancer only=gnat only=bulwark. Needs numpy and PIL. The same input gives the same files.
+Reads fighter, skua and marabou, and writes kin.gltf, kin.bin and kin/*.png: `sparrow`, the worn fighter that everybody begins with; `bulwark`, a Marabou
+behind a plate (what has been added to them are a mesh of its own, `bulwark_more`, since all ships of a run have five materials); `gnat`, six metres. Afterwards: tools/space/hulls.py assets only=gnat only=bulwark. Needs numpy and PIL. The same input gives the same files.
 """
 import json
 import math
@@ -279,28 +279,6 @@ def bulwark():
     return m
 
 
-def lancer():
-    """What makes a Lancer of a Skua: a lamp as wide as a man in the bow, in a ring with a hood; a booster above each engine; a keel for the straight run."""
-    m = Mesh()
-    m.add("steel", tube((0, 0.0, -9.0), (0, 0.0, -9.75), 0.78, 0.92, 24, caps=False), 0.4)
-    m.add("steel", [f[::-1] for f in tube((0, 0.0, -9.2), (0, 0.0, -9.75), 0.62, 0.80, 24, caps=False)], 0.4)
-    ring = [np.array([math.cos(t), math.sin(t), 0]) for t in np.linspace(0, 2 * math.pi, 24, endpoint=False)]
-    m.add("steel", [[0.92 * a + (0, 0, -9.75), 0.80 * a + (0, 0, -9.75), 0.80 * b + (0, 0, -9.75), 0.92 * b + (0, 0, -9.75)] for a, b in zip(ring, ring[1:] + ring[:1])], 0.4)
-    m.add("lamp", outward([[0.62 * r + (0, 0, -9.3) for r in ring]], np.array([0, 0, 0.0])), 0.4)
-    m.add("plate", outward(lofted([(-9.4, [(-0.7, 0.80), (0.7, 0.80), (0.55, 1.15), (-0.55, 1.15)]), (-6.4, [(-0.45, 0.85), (0.45, 0.85), (0.3, 1.45), (-0.3, 1.45)]), (-5.6, [(-0.3, 0.9), (0.3, 0.9), (0.2, 1.2), (-0.2, 1.2)])]), np.array([0, 1.0, -7.4])), 0.2)
-    for s in (1, -1):
-        turn = (lambda f: f) if s == 1 else mirrored
-        x = 2.3
-        m.add("plate", turn(outward(lofted([(z, [(x - w, 1.25 - 0.5 * h), (x + w, 1.25 - 0.5 * h), (x + 0.75 * w, 1.25 + 0.8 * h), (x - 0.75 * w, 1.25 + 0.8 * h)]) for z, w, h in ((-0.6, 0.18, 0.2), (0.6, 0.48, 0.6), (5.4, 0.52, 0.66), (6.6, 0.42, 0.52))]), np.array([x, 1.3, 3.0]))), 0.2)
-        m.add("steel", turn(tube((x, 1.32, 6.5), (x, 1.32, 7.6), 0.36, 0.46, 18, caps=False)), 0.5)
-        m.add("steel", turn([f[::-1] for f in tube((x, 1.32, 6.6), (x, 1.32, 7.6), 0.30, 0.42, 18, caps=False)]), 0.5)
-        m.add("fire", turn(outward([[np.array([x + 0.33 * math.cos(t), 1.32 + 0.33 * math.sin(t), 6.9]) for t in np.linspace(0, 2 * math.pi, 18, endpoint=False)]], np.array([x, 1.3, 0.0]))), 0.5)
-        m.add("accent", turn(plate([(x - 0.40, 1.79, 1.2), (x - 0.40, 1.79, 4.8), (x + 0.40, 1.79, 4.8), (x + 0.40, 1.79, 1.2)], 0.03)), 0.2)
-    m.add("dark glass", outward(box((-0.22, -0.98, -7.9), (0.22, -0.72, -7.3)), np.array([0, -0.85, -7.6])), 0.4)           # an eye below the chin
-    m.add("plate", outward(lofted([(-5.0, [(-0.05, -1.1), (0.05, -1.1), (0.05, -0.8), (-0.05, -0.8)]), (1.0, [(-0.07, -2.3), (0.07, -2.3), (0.12, -0.9), (-0.12, -0.9)]), (5.0, [(-0.05, -2.5), (0.05, -2.5), (0.10, -0.9), (-0.10, -0.9)])]), np.array([0, -1.5, 0.5])), 0.2)
-    return m
-
-
 def gnat():
     """Six metres: a seat before an engine, two guns beside the knees, four stubs with jets. Welded from what was there."""
     m = Mesh()
@@ -334,7 +312,6 @@ LIDS = ("lid_right_outer", "lid_right_inner", "lid_left_outer", "lid_left_inner"
 
 def build():
     pictures = {}
-    pictures["kin/lancer_base.png"] = striped("skua", (0.95, 0.62, 0.10), 0.80)
     pictures["kin/front_base.png"], pictures["kin/front_orm.png"], pictures["kin/front_normal.png"] = shot_at()
     pictures["kin/bulwark_base.png"] = striped("marabou", (0.62, 0.10, 0.06), 0.62)
     g = {"asset": {"version": "2.0", "generator": "tools/space/kin.py"}, "scene": 0, "scenes": [{"nodes": []}], "nodes": [], "meshes": [], "materials": [], "samplers": [{"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497}],
@@ -432,7 +409,7 @@ def build():
                                        "TEXCOORD_0": accessor(np.array(uv, np.float32), "VEC2", 34962)}, "indices": accessor(np.array(idx, np.uint32), "SCALAR", 34963), "material": materials[name]})
         return out
 
-    for name, prims in (("sparrow", lambda: parts_of("fighter", "sparrow_", None)), *((f"sparrow_{lid}", lambda lid=lid: parts_of("fighter", "sparrow_", None, f"fighter_{lid}")) for lid in LIDS), ("lancer", lambda: parts_of("skua", "kin/lancer_base.png", None)), ("lancer_more", lambda: primitives(lancer(), extra)),
+    for name, prims in (("sparrow", lambda: parts_of("fighter", "sparrow_", None)), *((f"sparrow_{lid}", lambda lid=lid: parts_of("fighter", "sparrow_", None, f"fighter_{lid}")) for lid in LIDS),
                         ("bulwark", lambda: parts_of("marabou", "kin/bulwark_base.png", None)), ("bulwark_more", lambda: primitives(bulwark(), extra)), ("gnat", lambda: primitives(gnat(), extra))):
         g["meshes"].append({"name": name, "primitives": prims()})
         g["nodes"].append({"name": name, "mesh": len(g["meshes"]) - 1})

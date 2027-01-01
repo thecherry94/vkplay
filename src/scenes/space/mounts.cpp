@@ -31,6 +31,10 @@ constexpr Hole kHarrierLaser = {{5.0635f, 1.2410f, -6.0001f}, {0.24191f, 0.97026
 // The drums ahead of its shoulders, which throw its bow around: where each lies, how far it is rolled outwards with its block, and how far it turns when he pulls as hard as he can (degrees).
 constexpr vec3 kDrum = {4.28f, -0.22f, -9.62f};
 constexpr float kDrumRolled = 14, kDrumPitch = 62, kDrumRoll = 40, kDrumYaw = 46;
+// The bow of a Lancer (tools/space/lancer.py): each blade turns outwards around a line that leans as it does, pushed by two rams from the beam of the gun; between them three mouths above each other, of which two shoot.
+constexpr float kBladeLeans = 0.34f, kBladeOpens = 13, kBladeRam = 1.12f;        // metres back for each metre up; degrees; how large the rams are, which are those of a jack
+constexpr vec3 kBladeHinge = {1.34f, 0, -1.25f}, kRamStands[] = {{0.31f, 0.31f, -3.6146f}, {0.31f, -0.37f, -3.8458f}}, kRamPushes[] = {{0.6939f, 0.3047f, -4.8289f}, {0.6939f, -0.3753f, -5.0601f}};
+constexpr float kLancerMouths[] = {0.50f, -0.74f}, kLancerMouth = -7.95f;
 // The gun of a Shrike lies below the seat, behind two shutters, and slides straight ahead; it jumps back when it fires. Two plates along the walls of the notch shut before it (key B).
 constexpr vec3 kShrikeGun = {0, -0.66f, -5.47f}, kShrikePlate = {1.93f, 0, -12.0f};
 constexpr float kShrikeSlides = 2.5f, kShrikeJumps = 0.7f, kShrikeMouth = 3.2f, kShutters = 0.40f, kPlateRests = 3.4f;
@@ -230,13 +234,29 @@ Mounts mounts_of(ShipKind kind, uint8_t side, float armed, const vec3& aim, floa
         return m;
     }
     if (kind == ShipKind::Shrike || kind == ShipKind::Gyrfalcon || kind == ShipKind::Buzzard || kind == ShipKind::Harrier) return holes_of(kind, armed, aim, kick, has, each, shut, pulls);
+    // book-begin: blades
+    if (kind == ShipKind::Lancer) {                         // shut: how far its bow is open. Weapons out: a finger wide, so that one sees who means it
+        const float open = 0.07f * between(0, 1, armed) + 0.93f * shut;
+        for (const int s : {1, 0}) {
+            const vec3 side = {s ? 1.0f : -1.0f, 1, 1}, hinge = kBladeHinge * side;
+            const glm::mat4 blade = turned(hinge, -side.x * kBladeOpens * open, glm::normalize(vec3(0, 1, kBladeLeans)));
+            add(s ? "lancer_blade_right" : "lancer_blade_left", 3, blade);
+            for (const int i : {0, 1}) {                    // a cylinder that stands, a rod that is pushed
+                const vec3 from = kRamStands[i] * side, to = vec3(blade * glm::vec4(kRamPushes[i] * side - hinge, 1));
+                add("arm_jack_cylinder", 3, larger(glm::translate(none, from) * facing_to(glm::normalize(to - from)), kBladeRam)), add("arm_jack_rod", 3, larger(glm::translate(none, to) * facing_to(glm::normalize(from - to)), kBladeRam));
+            }
+            m.guns[s] = m.lasers[s] = {0, kLancerMouths[s], kLancerMouth + kBladeLeans * kLancerMouths[s]};
+        }
+        m.barrels = 2;
+        return m;
+    }
+    // book-end: blades
     const auto laser = std::min<size_t>(static_cast<size_t>(has.guns[0].gun), 2), gun_kind = std::clamp<size_t>(static_cast<size_t>(has.guns[1].gun), 3, 5) - 3;       // the numbers in the lists above
     if (is_heavy(kind) || side != 0) {
         const Barrels b = barrels_of(kind);
         const vec3 back = {0, 0, b.slides * (1 - between(0.30f, 0.88f, armed) - over + 0.06f * kick)};
         add(b.mesh, 1, glm::translate(none, back));
-        if (kind == ShipKind::Lancer) add("lancer_more", 6, none);              // what is not on every Skua, and every Marabou
-        if (kind == ShipKind::Bulwark) add("bulwark_more", 6, none);
+        if (kind == ShipKind::Bulwark) add("bulwark_more", 6, none);            // what is not on every Marabou
         for (const int s : {0, 1}) m.guns[s] = m.lasers[s] = b.mouth * vec3(s ? 1 : -1, 1, 1) + back;
         m.barrels = 2;
         return m;

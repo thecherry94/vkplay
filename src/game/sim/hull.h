@@ -61,7 +61,7 @@ constexpr size_t kMostMounts = 32;
 // Lines of `ship x y z  x y z`: the place, and which way is out. Says what is wrong, or nothing; then `out` is whole.
 std::string mounts_read(std::string_view text, std::array<std::vector<HullMount>, kPartShips>& out);
 
-constexpr size_t kWreckHulls = 7;       // hulls that break into pieces, by wreck_hull
+constexpr size_t kWreckHulls = 8;       // hulls that break into pieces, by wreck_hull
 // One for each kind of ship. The same ones as long as nobody loads others.
 struct Hulls {
     std::array<std::shared_ptr<const HullShape>, kPartShips> of;

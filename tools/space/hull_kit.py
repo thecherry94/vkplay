@@ -133,16 +133,16 @@ def lamps_written(folder, name, lamps):
         f.write("\n".join([*head, *old, *new]) + "\n")
 
 
-def finish(name, what, hull, parts, bays, skin=None, size=4096, twins=None, glass=None, lamps=(), solid=None, single=(), inside=None):
+def finish(name, what, hull, parts, bays, skin=None, size=4096, twins=None, glass=None, lamps=(), solid=None, single=(), inside=None, closed=()):
     """hull: its things; parts: name -> things, each in its own frame. bays: (frame, how wide, how long) of the holes on its right side and in its middle: hulls.py measures the shape with all of them shut.
     twins: (what lies on its right side, what lies in its middle, which triangles share nothing): then the left side shares the sheet of the right one, and `hull` is all of it together. glass: panes that one looks through, a
     mesh of their own. lamps: for lamps.txt. solid: what is torn to pieces instead of the hull, if that is not closed. single: like bays, for holes that only one side has.
+    closed: what moves by itself and belongs to its shape while it rests, as it lies then: measured with the hull.
     inside: whoever sits behind the glass and what is around him, as one sees it from outside: a mesh of its own, since from his own seat one sees cockpit_<name>.py's room in its place."""
     folder = sys.argv[sys.argv.index("--") + 1]
     file, out = File(), Materials()
     for k, w in what.items():
         out.stuff(k, (f"{name} {w[0]}", *w[1:]), "hull", "hull")
-    out.stuff("dead", ("dead fire", (0.03, 0.028, 0.026), 0, 0.9, None, 1, None), "hull", "hull")
     for t in [*hull, *(o for p in parts.values() for o in p)]:
         t.data.validate()
     sheet = None
@@ -167,8 +167,9 @@ def finish(name, what, hull, parts, bays, skin=None, size=4096, twins=None, glas
             return primitives_of(file, things, [], out.numbers, what, limit=limit)
         return [sheet.primitive(file, n, out.numbers["skin"])] + primitives_of(file, things, [], out.numbers, {k: w for k, w in what.items() if k not in painted_ or n and k == LINE}, limit=limit)
     all_ = made("", hull, 40 if skin else 20)
-    file.mesh(name, all_)
-    file.mesh(f"{name}_dead", [{**p, "material": out.numbers["dead"]} if p["material"] == out.numbers[FIRE] else p for p in all_])
+    burns = lambda p: p["material"] == out.numbers[FIRE]       # what burns in its engines is a mesh of its own: without it they are dead, and the card keeps the ship only once
+    file.mesh(name, [p for p in all_ if not burns(p)])
+    file.mesh(f"{name}_fire", [p for p in all_ if burns(p)])
     for n, things in parts.items():
         file.mesh(n if n.startswith("arm_") else f"{name}_{n}", made(n, things, 40 if skin else 20))
     burnt = {SHELL: ("burnt shell", tuple(0.32 * c for c in what[SHELL][1]), 0, 1.0, "lacquer", 5.0, None), "bay": ("burnt machinery", (0.050, 0.047, 0.045), 0.3, 0.95, "machinery", 3.0, None)}
@@ -188,7 +189,7 @@ def finish(name, what, hull, parts, bays, skin=None, size=4096, twins=None, glas
     if lamps:
         lamps_written(folder, name, lamps)
     shut = [moved(box((0, -0.03, 0), (w, 0.08, l), SHELL), m) for m, w, l in bays]
-    file.mesh(f"{name}_covers", primitives_of(file, both(shut) + [moved(box((0, -0.03, 0), (w, 0.08, l), SHELL), m) for m, w, l in single], [], out.numbers, what, limit=20))
+    file.mesh(f"{name}_covers", primitives_of(file, both(shut) + [moved(box((0, -0.03, 0), (w, 0.08, l), SHELL), m) for m, w, l in single] + list(closed), [], out.numbers, what, limit=20))
     for m, w, l in [*bays, *single]:
         print("BAY", " ".join(f"{x:.4f}" for x in m.translation), "|", " ".join(f"{x:.5f}" for x in m.col[1][:3]), "|", w, l)
     write(file, out, folder, name, f"{name}.py")

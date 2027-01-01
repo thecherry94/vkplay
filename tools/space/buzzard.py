@@ -1,7 +1,7 @@
 """The flying tank, 28 m and nearly as wide: the slowest of all fighters, and the one that stays. A high hull with a sloped face, the seat at its left, and at its right a gun that folds out of the roof; engines in two pods as
 large as cars, on thick arms, each with a laser on its back and missiles in its belly. Around it launchers for splinters, as tanks have them for smoke.
   blender --background --factory-startup --python tools/space/buzzard.py -- assets/models/space
-writes buzzard.gltf and .bin: `buzzard`, `buzzard_dead`, `buzzard_glass`, and its doors. `buzzard_cabin` is who sits there. Its laser and the jacks below its weapons are in gyrfalcon.gltf; its lamps: assets/game/hulls/lamps.txt. Philipp, 2026-12-31, about the
+writes buzzard.gltf and .bin: `buzzard`, `buzzard_fire` in its engines, `buzzard_glass`, and its doors. `buzzard_cabin` is who sits there. Its laser and the jacks below its weapons are in gyrfalcon.gltf; its lamps: assets/game/hulls/lamps.txt. Philipp, 2026-12-31, about the
 first draft of this shape: "Yes yes much better. We can keep both of these ships". Made as the other two are (flowing.py, fittings.py, plated.py).
 Its middle is not alike on both sides, everything farther out than SAME is. Metres, nose along -z. Engines at (+-9.96, 0.45 +- 0.56, 12.95) and (0, -0.42, 14.6)."""
 import os

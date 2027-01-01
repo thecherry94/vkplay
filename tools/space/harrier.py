@@ -1,7 +1,7 @@
 """The Watch's fighter, 27 m: a high hull between four blocks. Each of the two ahead holds a drum that turns in a fork and throws the bow around, each of the two behind an engine, and a girder one can look through carries both. That
 is what it is for: point the nose first, then shoot everything at once. Its large gun lies in the belly and looks where the bow does, a laser lies on each shoulder, missiles lie below the engines.
   blender --background --factory-startup --python tools/space/harrier.py -- assets/models/space
-writes harrier.gltf and .bin: `harrier`, `harrier_dead`, `harrier_glass`, its doors, and `harrier_turner`, one of the drums. `harrier_cabin` is who sits there. Its laser and the jacks below its weapons are in gyrfalcon.gltf; its lamps: assets/game/hulls/lamps.txt.
+writes harrier.gltf and .bin: `harrier`, `harrier_fire` in its engines, `harrier_glass`, its doors, and `harrier_turner`, one of the drums. `harrier_cabin` is who sits there. Its laser and the jacks below its weapons are in gyrfalcon.gltf; its lamps: assets/game/hulls/lamps.txt.
 Made as the Shrike, the Gyrfalcon and the Buzzard are (flowing.py, fittings.py, plated.py). Both sides are alike. Metres, nose along -z. Engines at (+-7.50, -1.40, 14.1), drums at (+-4.28, -0.22, -9.62), rolled by 14 degrees."""
 import os
 import sys

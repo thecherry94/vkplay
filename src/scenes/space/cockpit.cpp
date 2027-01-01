@@ -46,11 +46,20 @@ constexpr Seat kHarrier = {
     .lamps = {{{0, 0.40f, 0.04f}, {0, -1, 0.10f}, 50, 0.85f * vec3(0.94f, 0.96f, 1.0f)}, {{-0.95f, -0.05f, 0.85f}, {0.1f, -1, -0.15f}, 62, 0.32f * vec3(0.92f, 0.95f, 1.0f)}, {{0.95f, -0.05f, 0.85f}, {-0.1f, -1, -0.15f}, 62, 0.32f * vec3(0.92f, 0.95f, 1.0f)},
               {{0, -0.62f, -0.52f}, {0, -1, -0.30f}, 75, 0.22f * vec3(0.34f, 0.56f, 1.0f)}}};
 
+// Nobody of ours has ever sat in a Lancer: it has no room of its own to be seen from inside, but there is glass, and somebody behind it.
+constexpr Seat lancer_seat()
+{
+    Seat s = kSparrow;
+    s.glass = "lancer_glass", s.cabin = "lancer_cabin", s.eyes = {0, 3.47, 1.25};
+    return s;
+}
+constexpr Seat kLancer = lancer_seat();
+
 }   // namespace
 
 const Seat& seat_of(ShipKind kind)
 {
-    return kind == ShipKind::Shrike ? kShrike : kind == ShipKind::Gyrfalcon ? kGyrfalcon : kind == ShipKind::Buzzard ? kBuzzard : kind == ShipKind::Harrier ? kHarrier : kSparrow;
+    return kind == ShipKind::Shrike ? kShrike : kind == ShipKind::Gyrfalcon ? kGyrfalcon : kind == ShipKind::Buzzard ? kBuzzard : kind == ShipKind::Harrier ? kHarrier : kind == ShipKind::Lancer ? kLancer : kSparrow;
 }
 
 // book-begin: screens

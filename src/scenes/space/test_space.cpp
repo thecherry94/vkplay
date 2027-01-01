@@ -167,6 +167,49 @@ void lasers_of_a_harrier()
     expect(mounts_aim(ship) == ship.guns[1].aim, "the gun turns although the laser does not");
 }
 
+// The bow of a Lancer: shut, a finger wide, open; both rams hold on to both of their ends, nothing jumps, and what it shoots comes out between the blades and never through them.
+void bow_of_a_lancer()
+{
+    ModelData model;
+    expect(model_load(VKPLAY_SOURCE_ASSETS "/models/space/lancer.gltf", model), "the Lancer opens");
+    std::vector<glm::vec3> blade;
+    for (const NodeData& n : model.nodes) {
+        if (n.name != "lancer_blade_right") continue;
+        const MeshRange& mesh = model.meshes[n.mesh];
+        for (uint32_t k = 0; k < mesh.primitive_count; ++k) {
+            const Primitive& p = model.primitives[mesh.first_primitive + k];
+            for (uint32_t i = 0; i < p.index_count; ++i) blade.push_back(model.vertices[p.first_vertex + model.indices[p.first_index + i]].position);
+        }
+    }
+    expect(blade.size() > 3000, "a blade with all that is on it");
+    // How far the blade at the right is from the middle of the ship, ahead of the mouths.
+    const auto gap = [&](const Mounts& m) {
+        float least = 9;
+        for (const glm::vec3& p : blade) if (const glm::vec3 q = glm::vec3(m.parts[0].at * glm::vec4(p, 1)); q.z < -8.4f) least = std::min(least, q.x);
+        return least;
+    };
+    const Mounts shut = mounts_of(ShipKind::Lancer, 1, 0, {0, 0, -1}), armed = mounts_of(ShipKind::Lancer, 1, 1, {0, 0, -1}), open = mounts_of(ShipKind::Lancer, 1, 1, {0, 0, -1}, 0, {}, nullptr, 1);
+    std::printf("the bow of a Lancer: %.0f cm beside the middle while it is shut, %.0f with its weapons out, %.0f when it shoots\n", static_cast<double>(100 * gap(shut)), static_cast<double>(100 * gap(armed)), static_cast<double>(100 * gap(open)));
+    expect(gap(shut) >= -0.001f && gap(shut) < 0.05f && gap(armed) > 0.08f && gap(armed) < 0.25f && gap(open) > 1.2f, "shut, a finger wide, open");
+    expect(open.count == 10 && open.barrels == 2 && open.lasers[0].x == 0 && open.lasers[0].y > open.lasers[1].y + 1, "two mouths above each other, in the middle");
+    Mounts before = shut;
+    float worst = 0, least = 9, most = 0;
+    for (int i = 0; i <= 60; ++i) {
+        const Mounts now = mounts_of(ShipKind::Lancer, 1, 1, {0, 0, -1}, 0, {}, nullptr, static_cast<float>(i) / 60);
+        expect(std::string(now.parts[0].mesh) == "lancer_blade_right" && std::string(now.parts[5].mesh) == "lancer_blade_left", "one at each side");
+        for (const int s : {0, 5}) for (const int k : {1, 3}) {
+            const glm::mat4 &stands = now.parts[static_cast<size_t>(s + k)].at, &pushes = now.parts[static_cast<size_t>(s + k + 1)].at;
+            const float size = glm::length(glm::vec3(stands[2])), apart = glm::distance(glm::vec3(stands[3]), glm::vec3(pushes[3])) / size;
+            least = std::min(least, apart), most = std::max(most, apart);
+            expect(glm::dot(glm::normalize(glm::vec3(stands[2])), glm::normalize(glm::vec3(pushes[2]))) < -0.9999f, "cylinder and rod look at each other");
+        }
+        if (i > 0) worst = std::max(worst, std::abs(gap(now) - gap(before)));
+        before = now;
+    }
+    expect(least > 0.86f && most < 0.86f + 0.84f - 0.03f, "the rams are long enough, and not too long");
+    expect(worst < 0.06f, "nothing jumps");
+}
+
 // All ships that are built this way keep their weapons in holes below two doors. Every weapon that fits there, in every position between in and out and with every aim: nothing goes through a door, nothing through the wall of its hole,
 // and shut, all of it lies below the skin. Philipp, 2026-12-31: "Where would it retract to? Hardpoints have to make sense."
 void holes_clear(ShipKind kind)
@@ -467,9 +510,10 @@ void outlines()
 {
     Hulls hulls;
     expect(hulls_load(VKPLAY_SOURCE_ASSETS "/game/hulls", hulls).empty(), "shapes and parts");
-    for (const auto& [kind, wide, high] : {std::tuple{ShipKind::Fighter, 14.3f, 18.1f}, {ShipKind::Light, 13.7f, 18.0f}, {ShipKind::Heavy, 22.2f, 34.8f}}) {
+    for (size_t k = 0; k < kShipKinds; ++k) expect(stands_upright(hulls.parts[k]) == (k == static_cast<size_t>(ShipKind::Lancer)), "one of them stands upright");
+    for (const auto& [kind, wide, high] : {std::tuple{ShipKind::Fighter, 14.3f, 18.1f}, {ShipKind::Light, 13.7f, 18.0f}, {ShipKind::Heavy, 22.2f, 34.8f}, {ShipKind::Lancer, 7.3f, 18.6f}}) {
         const auto k = static_cast<size_t>(kind);
-        const ShipOutline o = outline_of(*hulls.of[k]);
+        const ShipOutline o = outline_of(*hulls.of[k], stands_upright(hulls.parts[k]));
         expect(std::abs(o.high.x - o.low.x - wide) < 1.3f && std::abs(o.high.y - o.low.y - high) < 1.6f, "as large as the ship");
         std::map<std::pair<int, int>, int> ends;
         for (const glm::vec4& l : o.lines) for (const glm::vec2 p : {glm::vec2(l.x, l.y), glm::vec2(l.z, l.w)}) ++ends[{static_cast<int>(std::lround(p.x * 500)), static_cast<int>(std::lround(p.y * 500))}];
@@ -478,14 +522,16 @@ void outlines()
         expect(loose <= 4, "the lines close");             // rounding may tear one apart
         // From inside, a line to the left crosses the outline an odd number of times.
         for (size_t i = 0; i < hulls.parts[k].size(); ++i) {
-            const glm::vec3 p = hulls.parts[k][i].place;
+            const glm::vec2 p = o.seen(hulls.parts[k][i].place);
             int crossed = 0;
-            for (const glm::vec4& l : o.lines) if ((l.y < p.z) != (l.w < p.z) && l.x + (p.z - l.y) / (l.w - l.y) * (l.z - l.x) < p.x) ++crossed;
+            for (const glm::vec4& l : o.lines) if ((l.y < p.y) != (l.w < p.y) && l.x + (p.y - l.y) / (l.w - l.y) * (l.z - l.x) < p.x) ++crossed;
             expect(crossed % 2 == 1, part_name(hulls.parts[k], i).c_str());
         }
     }
     const ShipParts& f = hulls.parts[0];
     expect(part_name(f, 0) == "left engine" && part_name(f, 1) == "right engine" && part_name(f, 4) == "gun" && part_name(hulls.parts[1], 2) == "middle engine", "names");
+    const ShipParts& upright = hulls.parts[static_cast<size_t>(ShipKind::Lancer)];
+    expect(part_name(upright, 0) == "upper engine" && part_name(upright, 1) == "lower engine", "above each other");
 }
 
 void following()
@@ -1068,6 +1114,7 @@ int main(int argc, char** argv)
     outlines();
     arrivals();
     lasers_of_a_harrier();
+    bow_of_a_lancer();
     holes_clear(ShipKind::Shrike), holes_clear(ShipKind::Gyrfalcon), holes_clear(ShipKind::Buzzard), holes_clear(ShipKind::Harrier);
     nothing_clips(VKPLAY_SOURCE_ASSETS "/models/space/fighter/fighter.gltf");
     helping();

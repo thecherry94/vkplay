@@ -15,4 +15,4 @@ void ship_cut(World& world, const Ship& ship, std::vector<Event>& events);
 // Once in a step.
 void wrecks_step(World& world, const RockGrid& rocks, const Tuning& tuning, std::vector<Event>& events);
 glm::dvec3 wreck_at(const Wreck& wreck);                 // the middle of this piece, wherever it hangs
-int wreck_hull(ShipKind kind, uint8_t side);             // which hull its pieces come from: 0 fighter, 1 skua, 2 marabou, 3 shrike, 4 gyrfalcon, 5 buzzard, 6 harrier
+int wreck_hull(ShipKind kind, uint8_t side);             // which hull its pieces come from: 0 fighter, 1 skua, 2 marabou, 3 shrike, 4 gyrfalcon, 5 buzzard, 6 harrier, 7 lancer

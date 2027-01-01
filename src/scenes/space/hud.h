@@ -77,13 +77,13 @@ struct HudFacts {
     };
     std::vector<Other> others;
     std::vector<glm::vec3> passers;          // whoever only passes: on the radar, and nowhere else
-    struct Body {                           // a ship from above, with what it is made of
+    struct Body {                           // a ship from above, or from the side (ShipOutline), with what it is made of
         const ShipOutline* outline = nullptr;       // nullptr: it is not shown
         std::string title, note;
         float shield = 1, hull = 1;
         struct Part {
             std::string name;
-            glm::vec2 at = {};              // x and z, metres
+            glm::vec2 at = {};              // in the outline, metres
             float radius = 1, whole = 1;
         };
         std::vector<Part> parts;
