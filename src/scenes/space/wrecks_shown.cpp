@@ -40,7 +40,7 @@ void FightShown::wrecks_show(Stage& stage, const FightView& v, std::vector<FreeL
         const float away = glm::distance(eye, to({})), large = capital(w.kind) ? 2.6f : std::max(w.size / 18, 0.6f);
         if (w.whole) {
             // The ship as it was, but nothing in it shines any more.
-            const bool watch = w.kind == ShipKind::Fighter && w.side != kOurs, harrier = w.kind == ShipKind::Harrier, bow = w.kind == ShipKind::Shrike, falcon = w.kind == ShipKind::Gyrfalcon, tank = w.kind == ShipKind::Buzzard, lancer = w.kind == ShipKind::Lancer, gnat = w.kind == ShipKind::Gnat;
+            const bool watch = w.kind == ShipKind::Fighter && w.side != kOurs, harrier = w.kind == ShipKind::Harrier, bow = w.kind == ShipKind::Shrike, falcon = w.kind == ShipKind::Gyrfalcon, tank = w.kind == ShipKind::Buzzard, lancer = w.kind == ShipKind::Lancer, gnat = is_gnat(w.kind);
             const uint32_t run = watch ? kWatchRun : harrier ? kHarrierRun : bow ? kShrikeRun : falcon ? kGyrfalconRun : tank ? kBuzzardRun : lancer ? kLancerRun : gnat ? kGnatRun : kShipsRun;
             if (!e.ship) e.run = run, e.ship = stage.spawn(run, stage.mesh(watch ? "cutter" : harrier ? "harrier" : bow ? "shrike" : falcon ? "gyrfalcon" : tank ? "buzzard" : lancer ? "lancer" : ship_mesh(w.kind, w.side)), at, true);
             else stage.move(e.run, e.ship, at);

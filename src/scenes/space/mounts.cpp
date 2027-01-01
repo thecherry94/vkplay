@@ -181,9 +181,10 @@ Mounts holes_of(ShipKind kind, float armed, const vec3& aim, float kick, const A
     // book-end: lance
     const auto shining = std::min<size_t>(static_cast<size_t>(has.guns[0].gun), 2), thrown = std::clamp<size_t>(static_cast<size_t>(has.guns[1].gun), 3, 5) - 3;
     // book-begin: small-holes
-    if (kind == ShipKind::Gnat) {
+    if (is_gnat(kind)) {
+        const bool own = kind == ShipKind::GnatOwn;      // the same doors in other paint
         const float up = -0.215f + 0.455f * comes(shine), out = -0.165f + 0.405f * comes(throw_);
-        const glm::mat4 f = doors(kGnatLaser, false, "gnat_laser_door_right", "gnat_laser_door_left", kDoorsTurn, shine), g = doors(kGnatGun, false, "gnat_gun_door_right", "gnat_gun_door_left", kDoorsTurn, throw_);
+        const glm::mat4 f = doors(kGnatLaser, false, own ? "gnat_own_laser_door_right" : "gnat_laser_door_right", own ? "gnat_own_laser_door_left" : "gnat_laser_door_left", kDoorsTurn, shine), g = doors(kGnatGun, false, own ? "gnat_own_gun_door_right" : "gnat_gun_door_right", own ? "gnat_own_gun_door_left" : "gnat_gun_door_left", kDoorsTurn, throw_);
         const vec3 at = vec3(f * glm::vec4(0, up, 0, 1)), stands = vec3(g * glm::vec4(0, out, 0.10f, 1));
         const vec3 looks = glm::normalize(glm::mix(vec3(0, 0, -1), over_skin(way_of(has.guns[0], shine), vec3(f[1]), -0.10f, 0.35f), between(0.62f, 0.90f, shine))), points = over_skin(way_of(has.guns[1], throw_), vec3(g[1]), -0.05f, 0.20f);
         jack(add, f, kGnatLaser, {kGnatJacks, 1}, {0, up, 0}, &looks);
@@ -278,7 +279,7 @@ Mounts mounts_of(ShipKind kind, uint8_t side, float armed, const vec3& aim, floa
     const auto add = [&](const char* mesh, uint32_t materials, const glm::mat4& at) { m.parts[static_cast<size_t>(m.count++)] = {mesh, materials, at}; };
     const float over = 0.035f * std::sin(3.14159265f * between(0.86f, 1.0f, armed));       // barrels stop a little too far out: one sees that they are heavy
     const glm::mat4 none(1);
-    if (kind == ShipKind::Shrike || kind == ShipKind::Gyrfalcon || kind == ShipKind::Buzzard || kind == ShipKind::Harrier || kind == ShipKind::Lancer || kind == ShipKind::Gnat) return holes_of(kind, armed, aim, kick, has, each, shut, pulls);
+    if (kind == ShipKind::Shrike || kind == ShipKind::Gyrfalcon || kind == ShipKind::Buzzard || kind == ShipKind::Harrier || kind == ShipKind::Lancer || is_gnat(kind)) return holes_of(kind, armed, aim, kick, has, each, shut, pulls);
     const auto laser = std::min<size_t>(static_cast<size_t>(has.guns[0].gun), 2), gun_kind = std::clamp<size_t>(static_cast<size_t>(has.guns[1].gun), 3, 5) - 3;       // the numbers in the lists above
     if (is_heavy(kind) || side != 0) {
         const Barrels b = barrels_of(kind);

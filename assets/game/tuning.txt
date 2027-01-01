@@ -773,6 +773,28 @@ gnat.heat_room 1
 gnat.missiles 0
 gnat.flares 0
 
+# The same little ship with somebody in it who owns it: quicker to turn than a Sparrow and much weaker in all else. No missiles: there is no hatch for them.
+gnat_own.length 7.4
+gnat_own.speed 180
+gnat_own.boost 370
+gnat_own.burst 1800
+gnat_own.full_after 1
+gnat_own.sideways 95
+gnat_own.grip 300
+gnat_own.turning 104
+gnat_own.rolling 200
+gnat_own.mass 0.35
+gnat_own.shield 52
+gnat_own.hull 48
+gnat_own.shield_back 0.12
+gnat_own.laser 12
+gnat_own.gun 1.7
+gnat_own.store 80
+gnat_own.store_back 11
+gnat_own.heat_room 0.9
+gnat_own.missiles 0
+gnat_own.flares 3
+
 bulwark.length 35
 bulwark.speed 115
 bulwark.boost 210

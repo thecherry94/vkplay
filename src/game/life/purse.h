@@ -25,9 +25,9 @@ struct OwnShip {
     ShipKind kind;
     const char *name, *what, *how, *text;           // how: to fly it, in a few words
     const char *does, *ability;                     // what the key B does: its name, and in words
-    double price, hold, hold_more, tank;            // credits; tonnes, and more with each larger hold
+    double price, hold, hold_more, tank;            // credits, 0: no yard sells it; tonnes, and more with each larger hold
 };
-constexpr size_t kOwnShips = 5;
+constexpr size_t kOwnShips = 6;
 extern const OwnShip kOwn[kOwnShips];
 struct Parked {
     bool his = false;

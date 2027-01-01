@@ -52,12 +52,12 @@ A dark ship before a dark sky cannot be seen, and that was the next thing Philip
 
 ## In our code
 
-{{file: src/game/raiders.h}} says who comes. Places and sizes of guns are in `assets/game/hulls/guns.txt`, weapons in `tuning.txt` (`size.*`, `fixed.*`, `dazzle.*`, `bow.*`, `fight.*`). Three of the ships are written by `tools/space/kin.py`: the Sparrow is our fighter with other paint, the Bulwark the Marabou with more on it. The Lancer was a Skua in that way until January 2027 and has [a body of its own](40-every-weapon-its-own-door.md) now. `kin.gltf` names the files of those
+{{file: src/game/raiders.h}} says who comes. Places and sizes of guns are in `assets/game/hulls/guns.txt`, weapons in `tuning.txt` (`size.*`, `fixed.*`, `dazzle.*`, `bow.*`, `fight.*`). Two of the ships are written by `tools/space/kin.py`: the Sparrow is our fighter with other paint, the Bulwark the Marabou with more on it. The Lancer was a Skua in that way until January 2027 and the Gnat a few tubes; [both](40-every-weapon-its-own-door.md) have [bodies of their own](41-a-seat-beside-the-engine.md) now. `kin.gltf` names the files of those
 ships instead of copying them: 280,000 triangles in a file of one megabyte.
 
 ## Checking it
 
-`game_guns`, `game_raiders`, `game_practice`. `check_fight practice=1 skill=0.8` flies the fights of the workshop alone, in the Sparrow as one gets it, and says what everybody did meanwhile. A pilot who flies well wins against three beginners 96 times of 100 and needs 165 seconds, against six Gnats always, in 92 seconds, and against a Bulwark with a Skua about one time in five. On a real trip, with
+`game_guns`, `game_raiders`, `game_practice`. `check_fight practice=1 skill=0.8` flies the fights of the workshop alone, in the Sparrow as one gets it, and says what everybody did meanwhile. A pilot who flies well wins against three beginners 96 times of 100 and needs 165 seconds, against six Gnats always, in 83 seconds, and against a Bulwark with a Skua about one time in five. On a real trip, with
 a wingman, it is 100, 93 and 78 of 100 for beginners, experienced ones and the best.
 
 ## What went wrong

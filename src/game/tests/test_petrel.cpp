@@ -53,8 +53,8 @@ void bought_and_boarded()
     v.hand({.opens = true}, 6);
     v.hand({.bay = static_cast<int>(Bay::Ships)}, 0.5);
     const WorkshopSeen seen = workshop_seen(v.j);
-    CHECK(seen.title == "Sparrow" && seen.offers.size() == kOwnShips + 1 && seen.bars.size() == 6 && seen.places.empty(), "%s", seen.title.c_str());
-    v.hand({.offer = static_cast<int>(kOwnShips)}, 0.1);
+    CHECK(seen.title == "Sparrow" && seen.offers.size() == kOwnShips && seen.bars.size() == 6 && seen.places.empty(), "%s", seen.title.c_str());
+    v.hand({.offer = static_cast<int>(kOwnShips) - 1}, 0.1);           // the last row: of the fighters one is not for sale
     CHECK(workshop_seen(v.j).button == "Buy, 9,000 now", "%s", workshop_seen(v.j).button.c_str());
     v.hand({.takes = true}, 0.1);
     CHECK(v.j.purse.corvette && v.j.purse.credits == 2000 && v.j.purse.owes == 39000 && !v.j.purse.flies, "%.0f left, %.0f owed", v.j.purse.credits, v.j.purse.owes);

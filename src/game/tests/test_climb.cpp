@@ -12,7 +12,7 @@ namespace {
 
 Tuning g_tuning;
 System g_system;
-constexpr int kHarrier = 1, kGyrfalcon = 2, kShrike = 3, kBuzzard = 4;
+constexpr int kHarrier = 1, kGyrfalcon = 2, kShrike = 3, kBuzzard = 4, kGnat = 5;
 
 struct Visit {
     Journey j;
@@ -156,6 +156,40 @@ void shrike()
     CHECK(b.me()->arms.guns[1].gun == Gun::Rail && b.me()->arms.guns[1].size == 2, "another gun on its roof");
 }
 
+// The smallest one. Nobody sells it, so only who has it finds it in the list; and as it has no hatch for missiles, the workshop never comes to one.
+void gnat()
+{
+    const auto row = [](const WorkshopSeen& seen, const char* name) { return static_cast<int>(std::ranges::find(seen.offers, name, &WorkshopRow::title) - seen.offers.begin()); };
+    Visit v;
+    v.hall(Bay::Ships);
+    const WorkshopSeen sold = workshop_seen(v.j);
+    CHECK(row(sold, "Gnat") == static_cast<int>(sold.offers.size()) && row(sold, "Petrel") == kGnat, "%zu rows for somebody who has none", sold.offers.size());
+    Visit w;
+    w.j.purse.parked[kGnat] = {.his = true, .arms = arms_built(ShipKind::GnatOwn)}, fighter_takes(w.j.purse, kGnat), fight_boards(w.j.fight, ShipKind::GnatOwn);
+    w.hall(Bay::Ships);
+    const WorkshopSeen seen = workshop_seen(w.j);
+    CHECK(seen.title == "Gnat" && row(seen, "Gnat") == kGnat && row(seen, "Petrel") == kGnat + 1 && seen.offers[kGnat].his && w.j.workshop.offer == kGnat && w.j.workshop.ship == ShipKind::GnatOwn, "his own: %s", seen.title.c_str());
+    w.hand({.bay = static_cast<int>(Bay::Laser)});
+    CHECK(workshop_seen(w.j).places.size() == std::size(kFitted) - 2, "%zu places", workshop_seen(w.j).places.size());
+    for (const int way : {1, -1})
+        for (size_t i = 0; i < 2 * std::size(kFitted); ++i) {
+            w.hand({.moves = way});
+            const int bay = w.j.workshop.bay;
+            CHECK(bay != static_cast<int>(Bay::Missiles) && bay != static_cast<int>(Bay::Racks), "at %s", kBayNames[bay]);
+        }
+    w.hand({.bay = static_cast<int>(Bay::Missiles)});
+    CHECK(w.j.workshop.bay != static_cast<int>(Bay::Missiles), "nor by its name");
+    w.j.purse.credits = 9000, w.hand({.bay = static_cast<int>(Bay::Gun)}), w.hand({.enters = true}), w.hand({.offer = 1}), w.hand({.takes = true});
+    CHECK(w.me()->arms.guns[1].gun == Gun::Scatter && w.me()->missiles == 0, "another gun, and still no missiles");
+    w.hand({.bay = static_cast<int>(Bay::Hold)}), w.hand({.enters = true}), w.hand({.takes = true});
+    CHECK(hold_room(w.j.purse) == 3, "%.0f t", hold_room(w.j.purse));
+    // Into the Sparrow, which was his first, and back; and the next evening all of it is there again.
+    w.hand({.bay = static_cast<int>(Bay::Ships)}), w.hand({.offer = 0}), w.hand({.takes = true});
+    CHECK(w.me()->kind == ShipKind::Sparrow && owns(w.j.purse, kGnat), "the other one waits");
+    w.hand({.offer = kGnat}), w.hand({.takes = true});
+    CHECK(w.me()->kind == ShipKind::GnatOwn && w.me()->arms.guns[1].gun == Gun::Scatter, "with its scatter gun");
+}
+
 void lost()
 {
     Purse p;
@@ -191,6 +225,6 @@ void tried()
 int main()
 {
     if (const std::string no = tuning_load(VKPLAY_SOURCE_ASSETS "/game/tuning.txt", g_tuning) + hulls_load(VKPLAY_SOURCE_ASSETS "/game/hulls", g_tuning.hulls) + system_load(VKPLAY_SOURCE_ASSETS "/game/system.txt", g_system); !no.empty()) return std::printf("%s\n", no.c_str()), 1;
-    bought(), lost(), shrike(), tried(), every_station(kHarrier), every_station(kGyrfalcon), every_station(kShrike), every_station(kBuzzard);
+    bought(), lost(), shrike(), tried(), every_station(kHarrier), every_station(kGyrfalcon), every_station(kShrike), every_station(kBuzzard), gnat(), every_station(kGnat);
     return all_checked("the climb");
 }

@@ -198,6 +198,8 @@ def finish(name, what, hull, parts, bays, skin=None, size=4096, twins=None, glas
         file.mesh(f"{name}_cabin", primitives_of(file, inside, [], out.numbers, what, needs=INSIDE))
     if lamps:
         lamps_written(folder, name, lamps)
+        for other in also:
+            lamps_written(folder, f"{name}_{other}", lamps)
     shut = [moved(box((0, -0.03, 0), (w, 0.08, l), SHELL), m) for m, w, l in bays]
     file.mesh(f"{name}_covers", primitives_of(file, both(shut) + [moved(box((0, -0.03, 0), (w, 0.08, l), SHELL), m) for m, w, l in single] + list(closed), [], out.numbers, what, limit=20))
     for m, w, l in [*bays, *single]:

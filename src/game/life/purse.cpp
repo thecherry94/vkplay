@@ -34,6 +34,9 @@ const OwnShip kOwn[kOwnShips] = {
      "Armoured bow", "For 4 seconds plates close before the bow. Hits from ahead do a third. No burst and no boost meanwhile.", 36000, 20, 10, 6},
     {ShipKind::Buzzard, "Buzzard", "FLYING TANK", "Let them come, and shoot in all directions.", "The thickest shield and hull you can fly alone. A large laser on each engine, and on the roof a large gun that turns with your pointer. They empty the store faster than it fills, so choose what you fire. It cannot run from anybody.",
      "Splinters", "A wave of splinters to all sides stops every missile within 220 metres and tears small ships apart. It takes a third of your weapons' energy.", 42000, 24, 12, 7},
+    // Nobody sells it yet: whoever has one has it from somewhere else (`--set gnat=1`, or one day a career that begins with it).
+    {ShipKind::GnatOwn, "Gnat", "SMALL FIGHTER", "Stay close, keep turning, and do not get hit.", "The smallest thing with a gun. You sit beside its one engine. One laser and one gun, no missiles, and two tonnes of room. Old, mended more than once, and it turns faster than a Sparrow.",
+     "", "", 0, 2, 1, 3},
 };
 ShipKind flown_kind(const Purse& p) { return p.flies ? ShipKind::Petrel : kOwn[p.fighter].kind; }
 double hold_of(const Purse& p, size_t which) { return kOwn[which].hold + kOwn[which].hold_more * (which == p.fighter ? p.holds : p.parked[which].holds); }

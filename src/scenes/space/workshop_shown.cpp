@@ -65,6 +65,17 @@ WorkshopLook workshop_look(int bay, ShipKind kind)
         default: return {{13.2f, 4.9f, -17.6f}, {0, 0.1f, -0.6f}, 60};
         }
     }
+    if (is_gnat(kind)) {
+        switch (static_cast<Bay>(bay)) {
+        case Bay::Laser: return {{-5.4f, 2.9f, -4.8f}, {-1.9f, 0.7f, -0.8f}, 34};
+        case Bay::Gun: return {{5.2f, 2.6f, -4.8f}, {1.7f, 0.3f, -0.9f}, 34};
+        case Bay::Engines: return {{-4.4f, 2.0f, 8.2f}, {-0.9f, 0.1f, 2.6f}, 40};
+        case Bay::Shields: return {{-3.4f, 4.0f, 3.4f}, {-0.9f, 0.9f, 0.2f}, 40};
+        case Bay::Tank: return {{3.2f, 3.4f, 4.4f}, {0.8f, 0.2f, 1.2f}, 40};
+        case Bay::Hold: return {{2.6f, 1.0f, 7.4f}, {0.5f, 0.0f, 2.0f}, 40};
+        default: return {{6.2f, 2.9f, -8.2f}, {0, 0.0f, -0.3f}, 46};
+        }
+    }
     switch (static_cast<Bay>(bay)) {
     case Bay::Laser: return {{-7.0f, 3.5f, -6.2f}, {-2.15f, 1.05f, -0.2f}, 34};
     case Bay::Gun: return {{-5.3f, -1.75f, -6.3f}, {0.0f, -1.2f, -2.75f}, 34};
@@ -95,11 +106,15 @@ const ShopSlot kGyrfalconSlots[kShopSlotsMany] = {{static_cast<int>(Bay::Laser),
 const ShopSlot kBuzzardSlots[kShopSlotsMany] = {{static_cast<int>(Bay::Laser), {{9.96f, 2.05f, 3.6f}, {-9.96f, 2.05f, 3.6f}}, 2}, {static_cast<int>(Bay::Gun), {{3.06f, 4.0f, -2.6f}, {}}, 1}, {static_cast<int>(Bay::Missiles), {{9.96f, -1.15f, 5.4f}, {-9.96f, -1.15f, 5.4f}}, 2},
     {static_cast<int>(Bay::Engines), {{9.96f, 0.5f, 12.6f}, {-9.96f, 0.5f, 12.6f}}, 2}, {static_cast<int>(Bay::Shields), {{0, 3.3f, 6.4f}, {}}, 1}, {static_cast<int>(Bay::Racks), {{9.96f, -1.15f, 7.6f}, {-9.96f, -1.15f, 7.6f}}, 2},
     {static_cast<int>(Bay::Tank), {{-3.3f, 4.0f, 1.0f}, {}}, 1}, {static_cast<int>(Bay::Hold), {{0, -2.7f, 4.6f}, {}}, 1}};
+// No hatch for missiles and no racks: those two are never asked for (has_bay).
+const ShopSlot kGnatSlots[kShopSlotsMany] = {{static_cast<int>(Bay::Laser), {{-2.02f, 0.88f, -0.42f}, {}}, 1}, {static_cast<int>(Bay::Gun), {{1.80f, 0.35f, -0.29f}, {}}, 1}, {static_cast<int>(Bay::Missiles), {{}, {}}, 1},
+    {static_cast<int>(Bay::Engines), {{-1.08f, 0.9f, 2.9f}, {}}, 1}, {static_cast<int>(Bay::Shields), {{-1.0f, 1.15f, -0.9f}, {}}, 1}, {static_cast<int>(Bay::Racks), {{}, {}}, 1},
+    {static_cast<int>(Bay::Tank), {{0.84f, 0.45f, 1.3f}, {}}, 1}, {static_cast<int>(Bay::Hold), {{0.60f, 0.1f, 2.3f}, {}}, 1}};
 }
-const ShopSlot* shop_slots(ShipKind kind) { return kind == ShipKind::Harrier ? kHarrierSlots : kind == ShipKind::Shrike ? kShrikeSlots : kind == ShipKind::Gyrfalcon ? kGyrfalconSlots : kind == ShipKind::Buzzard ? kBuzzardSlots : kSlots; }
+const ShopSlot* shop_slots(ShipKind kind) { return kind == ShipKind::Harrier ? kHarrierSlots : kind == ShipKind::Shrike ? kShrikeSlots : kind == ShipKind::Gyrfalcon ? kGyrfalconSlots : kind == ShipKind::Buzzard ? kBuzzardSlots : is_gnat(kind) ? kGnatSlots : kSlots; }
 WorkshopLook workshop_wants(const Workshop& w)
 {
-    if (room_of(w.bay) == ShopRoom::Fit && !w.inside) return w.ship == ShipKind::Harrier || w.ship == ShipKind::Shrike || w.ship == ShipKind::Gyrfalcon || w.ship == ShipKind::Buzzard ? WorkshopLook{{7.8f, 3.0f, -20.0f}, {2.6f, 0.2f, -1.0f}, 64} : WorkshopLook{{8.6f, 1.3f, -16.0f}, {0.6f, -0.1f, -1.0f}, 58};
+    if (room_of(w.bay) == ShopRoom::Fit && !w.inside) return w.ship == ShipKind::Harrier || w.ship == ShipKind::Shrike || w.ship == ShipKind::Gyrfalcon || w.ship == ShipKind::Buzzard ? WorkshopLook{{7.8f, 3.0f, -20.0f}, {2.6f, 0.2f, -1.0f}, 64} : is_gnat(w.ship) ? WorkshopLook{{4.6f, 1.6f, -8.6f}, {0.4f, 0.0f, -0.5f}, 52} : WorkshopLook{{8.6f, 1.3f, -16.0f}, {0.6f, -0.1f, -1.0f}, 58};
     return workshop_look(w.bay, w.ship);
 }
 constexpr float kAside = 0.17f;      // of the height of the picture

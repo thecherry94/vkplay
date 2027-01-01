@@ -98,7 +98,7 @@ void camera_for(ChaseCamera& c, ShipKind kind)
 {
     const bool large = capital(kind);
     const bool broad = kind == ShipKind::Harrier || kind == ShipKind::Shrike || kind == ShipKind::Gyrfalcon || kind == ShipKind::Buzzard;
-    c.behind = large ? 158 : kind == ShipKind::Shrike ? 52 : kind == ShipKind::Gyrfalcon || kind == ShipKind::Buzzard ? 56 : broad ? 50 : kind == ShipKind::Lancer ? 42 : 34, c.above = large ? 37 : broad ? 13 : kind == ShipKind::Lancer ? 12 : 8.5, c.eyes = large ? glm::dvec3(0, 20.5, -11) : seat_of(kind).eyes;       // over the roof of the bridge, or in the seat
+    c.behind = large ? 158 : kind == ShipKind::Shrike ? 52 : kind == ShipKind::Gyrfalcon || kind == ShipKind::Buzzard ? 56 : broad ? 50 : kind == ShipKind::Lancer ? 42 : is_gnat(kind) ? 21 : 34, c.above = large ? 37 : broad ? 13 : kind == ShipKind::Lancer ? 12 : is_gnat(kind) ? 5.6 : 8.5, c.eyes = large ? glm::dvec3(0, 20.5, -11) : seat_of(kind).eyes;       // over the roof of the bridge, or in the seat
 }
 
 void chase_begin(ChaseCamera& c, const glm::dvec3& ship, const glm::dquat& facing, bool first_person)

@@ -51,6 +51,9 @@ void workshop_step(Journey& journey, WorkshopHand& hand);
 glm::dvec3 workshop_place(const Workshop& workshop, const glm::dvec3& up);
 constexpr double kBelow = 52;                               // metres from the pad to the hall
 float workshop_dark(const Workshop& workshop);
+bool has_bay(const Purse& purse, int bay);                  // whether the fighter that stands there has such a place: not every one has a hatch for missiles
+// In the list of ships there are those that the yard sells, whatever else is his, and the corvette last. Which one of kOwn a row is; kOwnShips: the corvette.
+size_t ship_in_row(const Purse& purse, int row);
 
 // All that is said on the screen there.
 struct WorkshopBar {

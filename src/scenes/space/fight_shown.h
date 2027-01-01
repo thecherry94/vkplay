@@ -183,7 +183,7 @@ private:
     GreatBeam::State great_was_ = GreatBeam::State::Rests;
     void night_show(Stage& stage, Sounds& sounds, const FightView& v, std::vector<FreeLamp>& wanted);        // night_shown.cpp
     Followers glass_, cabins_;             // the panes of those that one can look into, and who sits behind them
-    Followers large_ones_[6], fires_;           // Harriers, Shrikes, Gyrfalcons, Buzzards, Lancers and Gnats, and what burns in their engines until the last of them has gone out
+    Followers large_ones_[7], fires_;           // Harriers, Shrikes, Gyrfalcons, Buzzards, Lancers and Gnats, and what burns in their engines until the last of them has gone out
     void bow_shows(Stage& stage, Sounds& sounds, const FightView& v, uint32_t id, const glm::mat4& at, const glm::vec3& mouth, std::vector<FreeLamp>& wanted);
     void bow_shell_shows(Stage& stage, const FightView& v, const Shot& s, const glm::vec3& at, float age, std::vector<FreeLamp>& wanted);
     std::map<uint32_t, float> bow_loads_;                   // by ship: how far its gun had loaded in the last picture
