@@ -111,14 +111,14 @@ rm -f "$work/turns.log"
 expect "a killed run still has the card" "podman stop vkplay-on-the-card" "!show.sh" -- VKPLAY_ENGINE=podman LEFT_OVER=1 $wayland "$dev" show
 flock "$work/run/vkplay-gpu.lock" sleep 3 &
 sleep 0.5
-expect "the card is taken" "waiting" "show.sh" -- VKPLAY_ENGINE=podman $wayland "$dev" show
+expect "the card is taken" "Waiting" "show.sh" -- VKPLAY_ENGINE=podman $wayland "$dev" show
 # Three stand in line behind somebody, 2 seconds each, and nobody waits longer than 4 for the one before. So the
 # last gets the card only if its patience is not used up by the whole line.
 flock "$work/run/vkplay-gpu.lock" sleep 2 &
 mkdir -p "$work/run/vkplay-gpu.line" && : > "$work/run/vkplay-gpu.line/1.999999999"    # was killed while it waited
 for turn in first second third; do
     sleep 0.4
-    expect "in line: $turn" "waiting" "RUN" -- VKPLAY_ENGINE=podman VKPLAY_WAIT=4 TURN=$turn $wayland "$dev" gpu true &
+    expect "in line: $turn" "Waiting" "RUN" -- VKPLAY_ENGINE=podman VKPLAY_WAIT=4 TURN=$turn $wayland "$dev" gpu true &
 done
 wait
 [ "$(uniq "$work/turns.log" 2> /dev/null | tr '\n' ' ')" = "first second third " ] || { echo "FAIL the order of the line: $(cat "$work/turns.log")"; failures=$((failures + 1)); }
@@ -126,6 +126,10 @@ wait
 expect "the card brings the processor along" "--cpu-shares 4096" -- VKPLAY_ENGINE=docker $wayland "$dev" gpu true
 expect "podman may not promise that" "!--cpu-shares" -- VKPLAY_ENGINE=podman $wayland "$dev" gpu true
 expect "a shell does not get the card" "!nvidia.com" "lvp_icd" -- VKPLAY_ENGINE=podman $wayland "$dev" shell ls
+# Docker adds as much swap as memory unless it is told not to; that froze the computer once.
+expect "nothing swaps" "--memory 4g --memory-swap 4g" -- VKPLAY_ENGINE=docker VKPLAY_OPTIONS="--memory 4g" "$dev" shell ls
+expect "nothing swaps without a limit of its own" "--memory-swap" -- VKPLAY_ENGINE=docker "$dev" shell ls
+expect "whoever plays has no limit" "!--memory" "show.sh" -- VKPLAY_ENGINE=docker $wayland "$dev" show
 expect "description out of date" "nvidia-ctk cdi generate" "!show.sh" -- VKPLAY_ENGINE=podman READY=126 $wayland "$dev" show
 expect "no Vulkan driver inside" "nvidia_icd" "!show.sh" -- VKPLAY_ENGINE=podman READY=10 $wayland "$dev" show
 
