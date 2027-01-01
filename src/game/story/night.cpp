@@ -162,7 +162,7 @@ void night_begins(Journey& j, uint64_t seed, Act from)
     Ship& me = *world_find(f.world, f.player);
     me.place = n.middle + dvec3(330, 70, 640),               // behind and beside her: all of her lies before him
     me.facing = looks(kHers), me.speed = kHers * 60.0, me.throttle = 0.35f, me.hull = me.shield = 1, me.armed = 0, me.made = 1.3f;       // fresh from the yard
-    me.arms = arms_built(ShipKind::Harrier), me.missiles = missiles_full(f.tuning, me, 0), me.flares = static_cast<uint32_t>(f.tuning.ships[static_cast<size_t>(ShipKind::Harrier)].flares), me.burst_more = 1;
+    me.arms = arms_built(ShipKind::Harrier), me.missiles = missiles_full(f.tuning, me, 0), me.flares = static_cast<uint32_t>(f.tuning.ships[static_cast<size_t>(ShipKind::Harrier)].flares), me.burst_more = 1, me.fitted = {};
     const dvec3 my = me.place;
     for (size_t i = 0; i < n.wing.size(); ++i) {
         Ship& w = world_add(f.world, f.tuning, ShipKind::Fighter, kOurs, my + dvec3(i ? 70 : -60, i ? 12 : -8, i ? 60 : 45), looks(kHers));

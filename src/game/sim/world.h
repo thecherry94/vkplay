@@ -147,6 +147,11 @@ struct GunNow {                         // of one mount
 };
 constexpr uint8_t kArmsOfEach = 3;
 
+struct Fitted {                         // what the parts that a pilot has chosen make of his ship (life/fitting.h). Everybody else flies as built
+    float agile = 1, fills = 1;         // times: how fast it turns and speeds up; how fast the store of its guns fills
+    float coils = 0;                    // the share of its shield that comes back in a second on top of the usual
+    bool operator==(const Fitted&) const = default;
+};
 struct Ship {
     uint32_t id = 0;                    // never given out twice
     ShipKind kind = ShipKind::Fighter;
@@ -178,6 +183,7 @@ struct Ship {
     uint32_t lock_on = 0;               // whom its missiles look at, and for how many seconds already
     float lock = 0;
     Arms arms;
+    Fitted fitted;
     std::array<GunNow, kMostGuns> guns; // by Arms::guns
     float missile_wait = 0, flare_wait = 0;     // seconds until the next one
     uint32_t missiles = 0, flares = 0;  // how many are left

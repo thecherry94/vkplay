@@ -368,7 +368,7 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
     if (me->hull <= 0) j.ride.track.reset(), j.carried.tube = -1, j.drive = {.goal = j.drive.goal}, j.docking = {};        // no air left on the way: nothing carries him any more, and the fight below does the rest
     ShipInput input = input_cleaned(player);
     if (input.burst && !me->burst_held && burst_forbidden(j)) input.burst = false;
-    me->burst_more = burst_more(j.purse), me->arms = arms_of(j.purse);
+    purse_fits(j.purse, j.fight.tuning, *me);
     if (in_workshop(j.workshop) && !workshop_here(j)) j.workshop = {};
     j.fight.weapons_in = weapons_held(j);
     fuel_step(j);
