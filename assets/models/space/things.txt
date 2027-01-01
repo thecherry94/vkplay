@@ -27,4 +27,5 @@ place cockpit_shrike.gltf 0 0 0
 place cockpit_gyrfalcon.gltf 0 0 0
 place cockpit_buzzard.gltf 0 0 0
 place cockpit_harrier.gltf 0 0 0
+place cockpit_gnat.gltf 0 0 0
 place giants.gltf 0 0 0 without=meridian,stranger
