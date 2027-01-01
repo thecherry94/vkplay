@@ -23,13 +23,32 @@ void check_result(VkResult result)
 
 }   // namespace
 
-namespace { ImFont* g_faces[3] = {}; }
+namespace {
+constexpr size_t kFaces = static_cast<size_t>(UiFace::kCount);
+ImFont* g_faces[kFaces] = {};
+constexpr const char* kFaceFiles[kFaces] = {"Rajdhani-Medium", "Rajdhani-SemiBold", "Rajdhani-Bold", "SairaExpanded-ExtraLight", "SairaSemiExpanded-Light", "SairaSemiExpanded-Medium", "SairaSemiExpanded-SemiBold", "Saira-Regular", "Saira-Medium",
+                                             "ArchivoExpanded-Medium", "ArchivoSemiExpanded-SemiBold", "ArchivoSemiExpanded-Bold", "ArchivoSemiExpanded-ExtraLight", "Archivo-Thin", "Archivo-Light", "Archivo-Regular", "Archivo-Medium"};
+}   // namespace
 ImFont* ui_face(UiFace face)
 {
     ImFont* const is = g_faces[static_cast<size_t>(face)];
     return is ? is : ImGui::GetFont();
 }
-float ui_face_scale() { return g_faces[0] ? 1.276f : 1.12f; }
+UiFaceMeasures ui_face_measures(UiFace face)
+{
+    if (!g_faces[static_cast<size_t>(face)]) return {};
+    return face <= UiFace::Bold ? UiFaceMeasures{1.276f, 0.930f, 0.640f} : face <= UiFace::SairaMedium ? UiFaceMeasures{1.574f, 1.135f, 0.688f} : UiFaceMeasures{1.088f, 0.878f, 0.686f};
+}
+float ui_face_scale() { return ui_face_measures(UiFace::Medium).size; }
+void ui_faces_load(const std::filesystem::path& folder)
+{
+    for (size_t i = 0; i < kFaces; ++i) {
+        const std::filesystem::path file = folder / (std::string(kFaceFiles[i]) + ".ttf");
+        std::error_code error;
+        g_faces[i] = std::filesystem::exists(file, error) ? ImGui::GetIO().Fonts->AddFontFromFileTTF(path_text(file).c_str(), 24) : nullptr;
+        if (!g_faces[i]) log_warn("the letters of '{}' are not there: the displays use others", path_text(file));
+    }
+}
 
 bool ui_create(Gpu& gpu, GLFWwindow* window, bool with_input, Ui& out)
 {
@@ -39,15 +58,9 @@ bool ui_create(Gpu& gpu, GLFWwindow* window, bool with_input, Ui& out)
     io.IniFilename = nullptr;   // no imgui.ini: the layout is fixed
     io.LogFilename = nullptr;
     ImGui::StyleColorsDark();
-    // Three weights of one typeface. The first font stays the default one, for the panel.
+    // The first font stays the default one, for the panel.
     io.Fonts->AddFontDefault();
-    constexpr const char* kFiles[] = {"Rajdhani-Medium.ttf", "Rajdhani-SemiBold.ttf", "Rajdhani-Bold.ttf"};
-    for (size_t i = 0; i < std::size(kFiles); ++i) {
-        const std::filesystem::path file = executable_dir() / "fonts" / kFiles[i];
-        std::error_code error;
-        g_faces[i] = std::filesystem::exists(file, error) ? io.Fonts->AddFontFromFileTTF(path_text(file).c_str(), 24) : nullptr;
-        if (!g_faces[i]) log_warn("the letters of '{}' are not there: the displays use others", path_text(file));
-    }
+    ui_faces_load(executable_dir() / "fonts");
 
     out.with_input = with_input;
     if (with_input) {

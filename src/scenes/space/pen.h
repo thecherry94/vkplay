@@ -1,10 +1,12 @@
-// The look of everything a pilot reads: glass panels with two corners off, thin lines of light, amber for whatever is chosen. Philipp chose it on 2026-12-29 among three drafts
-// (docs/superpowers/research/ui-2026-12-29). hud.cpp and hud_screens.cpp say what is written and where.
+// What everything a pilot reads is drawn with. The upper half is the old one way to look, glass with two corners off, and goes when nothing uses it any more; the lower half is the kit of the three looks (look.h).
+// hud*.cpp say what is written and where.
 //
 // Everything is counted in shares of the picture's height, so it looks alike at 1080 and at 1440 lines.
 #pragma once
 
 #include "base/ui.h"
+#include "scenes/space/holo.h"
+#include "scenes/space/look.h"
 
 #include <imgui.h>
 
@@ -64,6 +66,37 @@ struct Pen {
     // Where the power goes: three columns with four cells each and their names below. size: of all of it, pixels; lit: 0 to 1, brighter while one changes it.
     void powers(glm::vec2 from, glm::vec2 size, const float (&units)[3], float letters, float lit, int to);
     void icon(glm::vec2 middle, float r, char what, ImU32 c);                              // h: a load, p: a person, r: raiders, n: a nest, s: something without papers, w: a ware, f: a fitting, g: a guest, l: the way out
+
+    // ---- The kit of the looks. Places are pixels. Words: m is the middle of the height of their capitals, at their beginning (align 0), middle or end (1).
+    ImTextureID out_of_focus = {};          // the picture behind, ui_backdrop(); none: only dark
+    void write(glm::vec2 m, const Letters& type, ImU32 c, const std::string& words, float align = 0);
+    void figures(glm::vec2 m, const Letters& type, ImU32 c, const std::string& number, float align = 1);     // every figure as wide as a zero, so that columns stand straight
+    float wide(const std::string& words, const Letters& type) const;
+    std::vector<std::string> lines(const std::string& words, const Letters& type, float room) const;
+    float paragraph(glm::vec2 from, const Letters& type, ImU32 c, const std::string& words, float room, float step = 1.40f);       // from: of its first line; returns where the next one would be
+
+    void behind();                                                      // a whole screen: the picture out of focus, and dark
+    void behind(glm::vec2 a, glm::vec2 b, float soft);                  // only there, and it ends softly over so many pixels: whatever lies beside it stays sharp
+    void air(glm::vec2 a, glm::vec2 b, float share = 1);                // in flight: dark enough below words that they can be read before a planet; it has no edge
+    void hair(glm::vec2 from, float to, bool strong = false);           // a line across a screen, or between two rows
+
+    enum class Row : uint8_t { Plain, Open, Chosen, Lit };              // Open: the place one came from; Chosen: the one the keys move; Lit: the pointer is on it
+    void row(glm::vec2 a, glm::vec2 b, Row is);
+    static ImU32 ink(Row is, ImU32 plain);                              // of words on it
+    float group(glm::vec2 from, float to, const std::string& words, const std::string& right = {});        // the heading over some rows; returns where the first of them begins
+    void press(glm::vec2 a, glm::vec2 b, const std::string& words, const char* key, bool lit = false, bool can = true);       // the one button of a screen. can: false, it is there and does nothing yet
+    float tap(glm::vec2 m, const std::string& key, float size = 1);     // a key of the keyboard; returns where it ends
+    float hint(glm::vec2 m, std::initializer_list<const char*> keys, const std::string& does);       // keys and what they do; returns where the next one begins
+
+    void emblem(glm::vec2 m, float size, std::string_view name, ImU32 c);       // one of emblems(), `size` pixels wide
+    void holo(const HoloPicture& picture, glm::vec2 m, float size, ImU32 c);
+    void meter(glm::vec2 a, float wide, float share, ImU32 c, float added = 0);                // a straight limit: a bar, a scale or ticks; added: so much more the chosen thing would take
+    void dial(glm::vec2 m, float r, float share, ImU32 c, float added = 0, float warns = 0.9f);       // a round one, open below; warns: from there on it is red
+    struct Limit { std::string name; float now = 0, with = 0, most = 1; std::string unit, note; };
+    void limit(glm::vec2 a, glm::vec2 b, const Limit& is);              // a budget of the ship, with its name and numbers, as the look shows it
+    struct Against { std::string name, value, than; float better = 0; };      // better: -1 to 1, 0 the same; than: "33 % more"
+    void against(glm::vec2 a, float wide, const Against& is);           // one line of a comparison with his own part
+    void ring(glm::vec2 m, glm::vec2 r, float share, ImU32 c, int half = 0);            // a shield around a thing, lying in perspective; half: 1 the far one, -1 the near one, 0 both
 };
 
 // While it lives, what is drawn with this pen lands on a surface in the world instead of on the picture: place says where a pixel of the drawing lies.
@@ -75,6 +108,7 @@ struct Onto {
     ~Onto();
     Onto(const Onto&) = delete;
 };
+std::vector<std::string_view> emblems();
 struct HudFacts;
 void hud_workshop(const HudFacts& facts, Pen& pen);       // hud_workshop.cpp
 // A pane that floats in the cockpit. corner: of what is going to be drawn, pixels; to: where that corner shall be, in shares of the picture's height as the eyes see it looking ahead; side: 1 left, -1 right.

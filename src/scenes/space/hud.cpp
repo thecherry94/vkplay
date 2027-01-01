@@ -665,6 +665,7 @@ void bodies(const HudFacts& f, Pen& pen)
 static void draw(const HudFacts& f, ImDrawList& list, glm::vec2 size)
 {
     Pen pen{list, size, camera_projection(f.fov_y, size.x / size.y) * f.view};
+    pen.out_of_focus = f.blurred;
     const glm::vec2 middle = size * 0.5f;
     // With the power gone the lines come back in flickers.
     if (f.dead > 0.02f && std::sin(47 * f.since_begin) + std::sin(29 * f.since_begin + 1) < 3.2f * f.dead - 1.2f) return;

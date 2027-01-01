@@ -56,6 +56,7 @@ add_library(vkplay_base STATIC
     local_tone.cpp
     load_warnings.cpp
     frame_stamps.cpp
+    kept_settings.cpp
     log.cpp
     mesh_data.cpp
     mesh_gpu.cpp
@@ -122,6 +123,7 @@ add_library(vkplay_base STATIC
     tangents.cpp
     tonemap.cpp
     ui.cpp
+    ui_on_cpu.cpp
     upload.cpp
     upload_plan.cpp
     upscaler.cpp
@@ -169,6 +171,9 @@ target_link_libraries(test_drive PRIVATE vkplay_base)
 add_test(NAME gpu_drive COMMAND test_drive ${TEST_OUT})
 set_tests_properties(gpu_drive PROPERTIES ENVIRONMENT "DISABLE_VULKAN_OBS_CAPTURE=1" WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 
+add_executable(test_kept_settings tests/test_kept_settings.cpp)
+target_link_libraries(test_kept_settings PRIVATE vkplay_base)
+add_test(NAME kept_settings COMMAND test_kept_settings)
 add_executable(test_sharpness tests/test_sharpness.cpp)
 target_link_libraries(test_sharpness PRIVATE vkplay_base)
 add_test(NAME sharpness COMMAND test_sharpness)
