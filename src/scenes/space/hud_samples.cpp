@@ -15,10 +15,10 @@ namespace {
 // Every part of the kit once: what one looks at after a change to pen_kit.cpp or to a look.
 void kit(Pen& pen, HoloSource* holo)
 {
-    const Look& l = look();
+    const DisplayLook& l = look();
     const auto at = [&](float x, float y) { return vec2(x, y) * pen.unit(1.0f / 1440); };
     pen.behind();
-    pen.write(at(120, 166), l.type.heading, l.title, "Workshop"), pen.hair(at(120, 232), at(2440, 0).x, true);
+    pen.head({"Workshop", "Harrier", "at Kestrel", "kestrel", {{"Credits", "12,480"}, {"Hold", "4 / 16 t"}}});
     float y = pen.group(at(120, 280), at(760, 0).x, "Weapons", "Size");
     constexpr Pen::Row kIs[] = {Pen::Row::Open, Pen::Row::Plain, Pen::Row::Lit, Pen::Row::Chosen};
     constexpr const char* kNames[] = {"Shoulder lasers", "Belly gun", "Missiles", "Lance"};

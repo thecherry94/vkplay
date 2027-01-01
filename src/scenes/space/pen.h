@@ -83,6 +83,10 @@ struct Pen {
     enum class Row : uint8_t { Plain, Open, Chosen, Lit };              // Open: the place one came from; Chosen: the one the keys move; Lit: the pointer is on it
     void row(glm::vec2 a, glm::vec2 b, Row is);
     static ImU32 ink(Row is, ImU32 plain);                              // of words on it
+    // The head of every screen: the way back, its name, whose it is, and at the right what one always wants to know (money, room in the hold). Returns where the screen begins below it, pixels. Its sides are kSide.
+    struct Head { std::string name, about, note; std::string_view sign; std::vector<std::pair<std::string, std::string>> has; bool back = true, lit = false; };
+    float head(const Head& is);
+    static constexpr float kSide = 120.0f / 1440, kFoot = 1364.0f / 1440;      // where screens begin and end at left and right, and the line of keys at their foot, in shares of the height
     float group(glm::vec2 from, float to, const std::string& words, const std::string& right = {});        // the heading over some rows; returns where the first of them begins
     void press(glm::vec2 a, glm::vec2 b, const std::string& words, const char* key, bool lit = false, bool can = true);       // the one button of a screen. can: false, it is there and does nothing yet
     float tap(glm::vec2 m, const std::string& key, float size = 1);     // a key of the keyboard; returns where it ends
@@ -108,6 +112,8 @@ struct Onto {
     ~Onto();
     Onto(const Onto&) = delete;
 };
+// Where "Esc back" stands in the look that is in use: from, to, pixels. hud_screens.cpp asks it for clicks.
+std::pair<glm::vec2, glm::vec2> way_back_at(glm::vec2 size);
 std::vector<std::string_view> emblems();
 struct HudFacts;
 void hud_workshop(const HudFacts& facts, Pen& pen);       // hud_workshop.cpp

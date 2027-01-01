@@ -190,7 +190,7 @@ void Pen::hair(vec2 from, float to, bool strong) { const float h = std::max(1.0f
 // book-begin: row
 void Pen::row(vec2 a, vec2 b, Row is)
 {
-    const Look& l = look();
+    const DisplayLook& l = look();
     const auto band = [&](ImU32 from, ImU32 to) { list.AddRectFilledMultiColor(at(a), at(b), from, to, to, from); };
     if (l.kind == LookKind::Ember && is == Row::Plain) band(faded(l.lit, 0.17f), faded(l.lit, 0.06f));
     if (is == Row::Lit) band(faded(l.lit, 0.20f), faded(l.lit, 0.08f));
@@ -208,9 +208,52 @@ void Pen::row(vec2 a, vec2 b, Row is)
 ImU32 Pen::ink(Row is, ImU32 plain) { return is == Row::Chosen ? look().on_chosen : is == Row::Open ? look().on_open : plain; }
 // book-end: row
 
+// book-begin: head
+std::pair<vec2, vec2> way_back_at(vec2 size)
+{
+    const float y = look().kind == LookKind::Ice ? 82.0f : look().kind == LookKind::Ember ? 89.0f : 104.0f, unit = size.y / 1440;
+    return {vec2(Pen::kSide * 1440 - 20, y - 40) * unit, vec2(Pen::kSide * 1440 + 170, y + 40) * unit};
+}
+float Pen::head(const Head& is)
+{
+    const DisplayLook& l = look();
+    const auto p = [&](float x, float y) { return vec2(x, y) * unit(px(1)); };
+    const float side = kSide * 1440, y = (way_back_at(size).first.y + way_back_at(size).second.y) * 0.5f, right = size.x - p(side, 0).x;
+    float x = p(side, 0).x;
+    if (is.back) {
+        const float cap = tap({x, y}, "Esc");
+        write({cap + unit(px(14)), y}, l.type.sentence, is.lit ? l.title : l.text, "back");
+    }
+    vec2 title = {x, y};
+    if (l.kind == LookKind::Ice) title.y = is.back ? p(0, 166).y : p(0, 130).y;
+    else if (is.back) title.x = p(l.kind == LookKind::Ember ? 300.0f : 380.0f, 0).x;
+    write(title, l.type.heading, l.title, is.name);
+    x = title.x + wide(is.name, l.type.heading) + unit(px(l.kind == LookKind::Ice ? 84 : 46));
+    if (!is.sign.empty()) emblem({x + unit(px(26)), title.y}, unit(px(l.kind == LookKind::Ice ? 74 : 50)), is.sign, l.lit), x += unit(px(l.kind == LookKind::Ice ? 92 : 68));
+    if (l.kind == LookKind::Ice && !is.note.empty()) write({x, title.y - unit(px(20))}, l.type.name, l.value, is.about), write({x, title.y + unit(px(24))}, l.type.label, l.label, is.note);
+    else write({x, title.y + unit(px(l.kind == LookKind::Ice ? 0 : 8))}, l.type.sentence, l.kind == LookKind::Ice ? l.value : l.label, is.note.empty() ? is.about : is.about + ", " + is.note);
+    // At the right, the first of them outermost.
+    x = right;
+    for (const auto& [label, value] : is.has) {
+        const bool under = l.kind == LookKind::Signal;
+        write({x, title.y + unit(px(under ? 50 : -44))}, l.type.group, l.label, label, 1);
+        figures({x, title.y + unit(px(under ? -6 : 6))}, l.type.figure, l.value, value);
+        x -= std::max(wide(label, l.type.group), wide(value, l.type.figure)) + unit(px(86));
+    }
+    const float line_ = p(0, l.kind == LookKind::Ice ? (is.back ? 232.0f : 200.0f) : l.kind == LookKind::Ember ? 156.0f : 196.0f).y, left = p(side, 0).x;
+    if (l.kind == LookKind::Signal) {                                       // the crosses of its grid instead of a line
+        for (const float at_ : {left, title.x, size.x * 0.5f, right}) line({at_ - unit(px(9)), line_}, {at_ + unit(px(9)), line_}, l.quiet), line({at_, line_ - unit(px(9))}, {at_, line_ + unit(px(9))}, l.quiet);
+        return line_ + unit(px(50));
+    }
+    hair({left, line_}, right, true);
+    if (l.kind == LookKind::Ember) for (int i = 0; left + unit(px(16)) * static_cast<float>(i) <= right; ++i) list.AddRectFilled({left + unit(px(16)) * static_cast<float>(i), line_}, {left + unit(px(16)) * static_cast<float>(i) + thin(), line_ + unit(px(i % 10 == 0 ? 11.0f : 6.0f))}, l.line);
+    return line_ + unit(px(48));
+}
+// book-end: head
+
 float Pen::group(vec2 from, float to, const std::string& words, const std::string& right)
 {
-    const Look& l = look();
+    const DisplayLook& l = look();
     write(from, l.type.group, l.label, words);
     if (!right.empty()) write({to, from.y}, l.kind == LookKind::Ember ? l.type.group : l.type.label, l.label, right, 1);
     const float y = from.y + unit(px(l.kind == LookKind::Ice ? 30 : 32));
@@ -221,7 +264,7 @@ float Pen::group(vec2 from, float to, const std::string& words, const std::strin
 
 void Pen::press(vec2 a, vec2 b, const std::string& words, const char* key, bool lit, bool can)
 {
-    const Look& l = look();
+    const DisplayLook& l = look();
     const float k = unit(px(l.kind == LookKind::Ice ? 26 : 22));
     ImVec2 shape[6] = {at(a), {b.x, a.y}, {b.x, b.y}, {a.x, b.y}};
     int many = 4;
@@ -251,7 +294,7 @@ void Pen::press(vec2 a, vec2 b, const std::string& words, const char* key, bool 
 }
 float Pen::tap(vec2 m, const std::string& key, float scale)
 {
-    const Look& l = look();
+    const DisplayLook& l = look();
     Letters t = l.type.key;
     t.high *= scale;
     const float cap = std::max(wide(key, t) + unit(px(22 * scale)), unit(px(42 * scale))), h = unit(px(21 * scale)), edge = l.kind == LookKind::Ember ? 5.0f : l.kind == LookKind::Signal ? 3.0f : 0.0f;
@@ -312,7 +355,7 @@ void Pen::holo(const HoloPicture& p, vec2 m, float wide_, ImU32 c)
 // book-begin: limits
 void Pen::meter(vec2 a, float w, float share, ImU32 c, float added)
 {
-    const Look& l = look();
+    const DisplayLook& l = look();
     share = std::clamp(share, 0.0f, 1.0f), added = std::clamp(added, 0.0f, 1 - share);
     if (l.kind == LookKind::Ice) {                                       // a bar of light
         const float h = unit(px(8));
@@ -334,7 +377,7 @@ void Pen::meter(vec2 a, float w, float share, ImU32 c, float added)
 }
 void Pen::dial(vec2 m, float r, float share, ImU32 c, float added, float warns)
 {
-    const Look& l = look();
+    const DisplayLook& l = look();
     // From lower left over the top to lower right: three quarters of a round.
     const auto turn = [](float t) { return -0.375f + 0.75f * t; };
     const auto arc = [&](float r0, float from, float to, ImU32 colour, float thick) {
@@ -356,7 +399,7 @@ void Pen::dial(vec2 m, float r, float share, ImU32 c, float added, float warns)
 }
 void Pen::limit(vec2 a, vec2 b, const Limit& is)
 {
-    const Look& l = look();
+    const DisplayLook& l = look();
     const float most = std::max(is.most, 1e-3f), now = is.now / most, add = (is.with - is.now) / most;
     const bool close = is.with > 0.9f * most;
     const std::string has = std::format("{:.0f}", is.with), of = std::format("of {:.0f}{}{}", is.most, is.unit.empty() ? "" : " ", is.unit);
@@ -401,7 +444,7 @@ void Pen::limit(vec2 a, vec2 b, const Limit& is)
 
 void Pen::against(vec2 a, float w, const Against& is)
 {
-    const Look& l = look();
+    const DisplayLook& l = look();
     const bool good = is.better > 0, same = is.better == 0;
     const float right = a.x + w, x = a.x + w * 0.60f, much = std::min(std::abs(is.better), 1.0f);
     write(a, l.type.sentence, l.text, is.name);
@@ -429,7 +472,7 @@ void Pen::against(vec2 a, float w, const Against& is)
 // book-begin: ring
 void Pen::ring(vec2 m, vec2 r, float share, ImU32 c, int half)
 {
-    const Look& l = look();
+    const DisplayLook& l = look();
     share = std::clamp(share, 0.0f, 1.0f);
     const int many = l.kind == LookKind::Signal ? 120 : 50;
     const float fill = l.kind == LookKind::Signal ? 1.02f : 0.72f, thick = unit(px(l.kind == LookKind::Ice ? 10 : 7));

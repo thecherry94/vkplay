@@ -156,7 +156,7 @@ void hud_cards(Pen& pen, const std::vector<Card>& cards, int chosen, int under, 
 }
 // book-end: cards
 
-bool on_way_back(glm::vec2 size, glm::vec2 pointer) { return within(pointer, (kWayBack - glm::vec2(0.015f, 0.030f)) * size.y, (kWayBack + glm::vec2(0.145f, 0.030f)) * size.y); }
+bool on_way_back(glm::vec2 size, glm::vec2 pointer) { const auto [from, to] = way_back_at(size); return within(pointer, from, to); }
 float hud_way_back(Pen& pen, bool lit)
 {
     const float end = pen.key(kWayBack * pen.size.y, "Esc", 0.0240f) + pen.unit(0.010f);

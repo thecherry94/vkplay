@@ -4,7 +4,7 @@
 //   Ember   brass and amber, lit from behind; limits are round gauges; the chosen row solid amber
 //   Signal  white and grey, one orange for what is chosen; one very large number on a screen
 //
-// A screen never names a colour or a typeface: it says what something means (Look::value, Look::danger) and what part it plays (Look::Type::heading), and leaves the drawing to Pen (pen.h). A new look is a row here
+// A screen never names a colour or a typeface: it says what something means (DisplayLook::value, danger) and what part it plays (DisplayLook::Type::heading), and leaves the drawing to Pen (pen.h). A new look is a row here
 // and a case in those few functions of Pen that ask for the kind.
 #pragma once
 
@@ -26,7 +26,7 @@ struct Letters {
     bool capitals = false;
 };
 
-struct Look {
+struct DisplayLook {
     LookKind kind;
     const char* name;
 
@@ -48,7 +48,7 @@ struct Look {
     struct Type { Letters heading, name, number, figure, huge, sentence, label, group, button, key; } type;
 };
 
-const Look& look_of(LookKind kind);
-const Look& look();                     // the one in use
+const DisplayLook& look_of(LookKind kind);
+const DisplayLook& look();                     // the one in use
 void look_use(LookKind kind);
 LookKind look_next(LookKind kind);      // the one after it, round and round

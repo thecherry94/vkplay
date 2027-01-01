@@ -87,7 +87,7 @@ private:
     std::array<double, 6> kept_ = {};
     float keep_in_ = 5;
     int saving_ = -1;
-    KeptSettings kept_;                 // what he has chosen on his own screen, apart from his pilot
+    KeptSettings settings_;                 // what he has chosen on his own screen, apart from his pilot
     int look_said_ = -1;                // --set look
     void things_come_and_go();
     void sky(const SceneView& view);
@@ -285,8 +285,8 @@ bool SpaceScene::create(Gpu& gpu, const SceneInit& init)
         else is_new_ = true, first_night_ = init.interactive || night_said_ > 0, log_info("a new pilot, who will be kept in '{}'", path_text(save_file_));
         if (!says.empty()) log_warn("{}", says);
     }
-    if (init.interactive && saving_ > 0) kept_ = kept_settings_read(init.assets.parent_path() / "saves" / "settings.txt");
-    look_use(static_cast<LookKind>(look_said_ >= 0 ? look_said_ : kept_.number("look", 0, static_cast<int>(LookKind::kCount) - 1)));
+    if (init.interactive && saving_ > 0) settings_ = kept_settings_read(init.assets.parent_path() / "saves" / "settings.txt");
+    look_use(static_cast<LookKind>(look_said_ >= 0 ? look_said_ : settings_.number("look", 0, static_cast<int>(LookKind::kCount) - 1)));
     has_sound_ = loud_ > 0 && sound_open(sounds_, init.assets / "sounds", init.interactive);
     return true;
 }
@@ -1117,7 +1117,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     if (controls.pressed.test('F')) weapons_out_ = !weapons_out_;
     if (controls.pressed.test('M')) {       // how all displays look
         look_use(look_next(look().kind));
-        kept_.keep("look", std::to_string(static_cast<int>(look().kind)));
+        settings_.keep("look", std::to_string(static_cast<int>(look().kind)));
         says_ = std::string("Displays: ") + look().name, says_for_ = 2.5f;
         log_info("{}", says_);
     }

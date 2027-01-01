@@ -7,7 +7,7 @@ namespace {
 constexpr ImU32 rgb(uint32_t c, float share = 1) { return IM_COL32(c >> 16 & 255, c >> 8 & 255, c & 255, static_cast<int>(share * 255 + 0.5f)); }
 
 // book-begin: looks
-constexpr std::array<Look, static_cast<size_t>(LookKind::kCount)> kLooks = {{
+constexpr std::array<DisplayLook, static_cast<size_t>(LookKind::kCount)> kLooks = {{
     {.kind = LookKind::Ice, .name = "Ice",
      .title = rgb(0xFFFFFF), .value = rgb(0xDFF6FF), .text = rgb(0xB9E9FF), .label = rgb(0x93CDE8), .quiet = rgb(0x93CDE8, 0.62f),
      .lit = rgb(0x7FD8FF), .line = rgb(0x7FD8FF, 0.27f), .hair = rgb(0x7FD8FF, 0.13f),
@@ -42,7 +42,7 @@ LookKind g_kind = LookKind::Ice;
 
 }   // namespace
 
-const Look& look_of(LookKind kind) { return kLooks[static_cast<size_t>(kind) % kLooks.size()]; }
-const Look& look() { return look_of(g_kind); }
+const DisplayLook& look_of(LookKind kind) { return kLooks[static_cast<size_t>(kind) % kLooks.size()]; }
+const DisplayLook& look() { return look_of(g_kind); }
 void look_use(LookKind kind) { g_kind = look_of(kind).kind; }
 LookKind look_next(LookKind kind) { return static_cast<LookKind>((static_cast<size_t>(kind) + 1) % kLooks.size()); }
