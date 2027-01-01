@@ -51,3 +51,12 @@ distance one flies at, and no second round of polish for its own sake. What belo
 - trenches filled with parts that go from somewhere to somewhere: pipes with clamps, flanges, pumps, tanks;
 - thrusters, lamps, grilles and lids sunk in, true to size, at places that make sense, none over an edge; words only on calm plates;
 - wreckage, hull, parts and lamps as for all others, and the limits of time.
+
+## Stations
+
+Philipp, 2027-01-01, with the new displays and hulls beside it: "Now that the workshop is pretty sophisticated looking will the station follow? It is rather simplistic." What he sees: one mosaic of grey plates with orange squares on everything, at one scale, so that nothing has a size and nothing is made of anything. The rules above hold, and:
+
+- What good stations do and ours do not stands in `docs/superpowers/plans/2026-12-30-corvettes-workshop-harbour-look.md`: a few very large shapes; each kind of part made of its own stuff; windows in decks of 3 m, in rows that follow a street; light from many small lamps, almost black between them.
+- A station is built out of bays that repeat: a frame every 20 to 60 m, between two frames always the same few kinds of fields (a wall of homes, tanks, radiators, a dock, glass with green behind it). The eye reads the count, and with it the size.
+- Plates on a hull of a kilometre are 6 to 20 m large, and far away only the frames and the light are seen. Detail of the size of a person only where one comes close: docks, pads, doors.
+- For size there is always a fighter of 26 m, a freighter of 90 m and something with people in the picture.

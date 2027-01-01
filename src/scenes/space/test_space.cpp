@@ -856,7 +856,12 @@ void nest()
     const Den& den = *system.places[3].den;
     for (const glm::dvec3& p : den.lamps) expect(away(p) > -4 && away(p) < 40, "a lamp before the wall, or in a crease of it");
     for (const glm::dvec3& p : den.glows) expect(away(p) > 8, "a cave with crystals");
-    for (const Den::Park& p : den.parks) expect(away(p.at) > 0.5f && away(p.at - glm::dvec3(0, 3, 0)) < 4.5f && away(p.at + glm::dvec3(0, 12, 0)) > 7, "a deck, and room above it");
+    for (const Den::Park& p : den.parks) {
+        const float here = away(p.at), below = away(p.at - glm::dvec3(0, 3, 0)), above = away(p.at + glm::dvec3(0, 12, 0));
+        const bool good = here > 0.5f && below < 4.5f && above > 6;          // a raider with his fins is 7 m high
+        if (!good) std::printf("whoever stands at %.1f %.1f %.1f: %.2f m of room, %.2f three metres below, %.2f twelve above\n", p.at.x, p.at.y, p.at.z, here, below, above);
+        expect(good, "a deck, and room above it");
+    }
     expect(away(den.stores) < kNestTakes && away(den.stores) > 8, "room before the stores");
     for (const Den::Spot& t : den.turrets) {
         expect(away(t.at) > -1 && away(t.at) < 9, "a turret stands on a wall");

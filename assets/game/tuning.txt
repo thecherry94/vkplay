@@ -80,7 +80,7 @@ turret.turning 42
 turret.rolling 1
 turret.mass 1000
 turret.shield 26
-turret.hull 34
+turret.hull 40
 turret.shield_back 0
 turret.laser 0
 turret.gun 1.4

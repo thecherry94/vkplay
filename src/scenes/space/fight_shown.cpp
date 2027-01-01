@@ -192,7 +192,7 @@ std::vector<ThingsScript::Run> fight_runs()
     for (const char* ship : {"caracara", "goshawk", "meridian"}) for (int i = 0; i < kBigPieces; ++i) large.push_back("wreck_" + std::string(ship) + "_" + std::to_string(i));
     // As many rocks as there are, and no more: each place takes its time in every frame, whether somebody is there or not. Until 2026-12-31 there were twice as many, for another round with other rocks; now those wait (rocks_come).
     return {{.kind = Kind::Rests, .count = kMostRocks, .meshes = rocks},
-            {.kind = Kind::Moves, .count = 2 * kPiecesOfPlace, .meshes = {}, .parts = 32},                 // Kestrel turns; it arrives in pieces, and each takes a place
+            {.kind = Kind::Moves, .count = 3 * kPiecesOfPlace, .meshes = {}, .parts = 32},                 // Kestrel turns, and so does its harbour; they arrive in pieces, and each takes a place. In the first night the giants as well
             {.kind = Kind::Moves, .count = kMostShips + 16, .meshes = {"fighter", "skua", "marabou", "sparrow", "gnat", "bulwark"}},
             {.kind = Kind::Moves, .count = kMostWreckage, .meshes = pieces},
             {.kind = Kind::Moves, .count = kMostMissiles, .meshes = {"missile"}},
