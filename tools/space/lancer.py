@@ -1,14 +1,16 @@
-"""The raider that comes from far away, straight and fast, shoots once and is gone: 18 m, high and narrow. Its bow is two blades of armour with a gun of coils between them; while that loads they swing apart, and whoever is meant
-sees a slit of light that gets wider. Behind it is all engine, and bare: who has let it pass has its weak side before him.
+"""The raider that comes from far away, straight and fast, shoots once and is gone: 18 m, high and narrow. Ahead it is one closed hull of armour that ends in a solid beak with a forged edge. Every weapon lies flush in it, in a compartment of its
+own: on the crest a long one with two doors, out of which the lance rises; in each flank one whose single door swings up, for a gun. Behind, it is all engine, and bare: who has let it pass has its weak side before him.
   blender --background --factory-startup --python tools/space/lancer.py -- assets/models/space
-writes lancer.gltf and .bin: `lancer`, `lancer_fire` in its engines, `lancer_glass`, `lancer_cabin` with its pilot, and the blades, `lancer_blade_right` and `_left`. Each turns around an axis that leans as the blade does (HINGE, LEAN), pushed by
-two rams; the same numbers stand in mounts.cpp. Made as our own ships are (flowing.py, fittings.py, plated.py), its lamps are in assets/game/hulls/lamps.txt. Metres, nose along -z. Engines at (0, 1.85, 8.2), (0, 0.05, 7.6) and (0, -1.75, 7.0)."""
+writes lancer.gltf and .bin: `lancer`, `lancer_fire` in its engines, `lancer_glass`, `lancer_cabin` with its pilot, `lancer_lance` and its doors. Where these are stands once more in mounts.cpp. Made as our own ships are (flowing.py,
+fittings.py, plated.py), its lamps are in assets/game/hulls/lamps.txt. Metres, nose along -z. Engines at (0, 1.85, 8.2), (0, 0.05, 7.6) and (0, -1.75, 7.0).
+Philipp, 2027-01-01, about its first bow, two blades that swung apart: "It looks like a pistachio that won't open properly"; about a lance in a house on top of the hull: "Remember, retractable weapon compartments just like in ED"."""
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hull_kit import *
-from detail import Skin, antenna, clipped, grip, lens, ram, round_, slab_on
+from detail import Skin, antenna, clipped, grip, lens, ram, round_, screws, slab_on
+from facets import hole, rim
 from fittings import *
 from shapes import copy
 import cabin
@@ -27,93 +29,53 @@ right, middle = [], []
 two = lambda made: [q for a in made for q in (a, mirrored(a))]
 T = lambda *p: Matrix.Translation(p)
 
-# ---- the blades: a shell each, open to the inside, that leans: its chin is ahead of its crown
-LEAN = 0.34
-HINGE, OPENS = Vector((1.34, 0.0, -1.25)), 13.0
-AXIS = Vector((0, 1, LEAN)).normalized()
+# ---- one closed hull, from the tip of its beak to the engines. All of it leans: its chin is ahead of its crown
+LEAN = 0.34                                     # metres back for each metre up
 rake = lambda k: Matrix(((1, 0, 0, 0), (0, 1, 0, 0), (0, k, 1, 0), (0, 0, 0, 1)))
-def half(w, yt, yb, thick=0.24):
-    i = max(w - thick, 0.05)
-    return [(0.022, yt), (0.42 * w + 0.02, yt - 0.05), (w, 0.30 * yt), (w, 0.38 * yb), (0.42 * w + 0.02, yb + 0.05), (0.022, yb), (0.022, yb + 0.36), (i, 0.34 * yb), (i, 0.26 * yt), (0.022, yt - 0.36)]
-BOW = ((-9.9, 0.10, 0.95, -1.30), (-8.3, 0.50, 1.75, -1.75), (-4.4, 1.12, 2.95, -2.60), (-1.42, 1.50, 3.28, -2.98))
-at_bow = lambda z, k: float(np.interp(z, [r[0] for r in BOW], [r[k] for r in BOW]))
-blade = moved(shell(bent([(z, half(w, yt, yb)) for z, w, yt, yb in BOW], 0.12), SHELL, 0.5, 0.045), rake(LEAN))
-GILLS = ((0.66, -6.3, -3.3), (-0.02, -7.0, -3.0), (-0.70, -6.9, -3.6))
-cut(blade, [moved(loft([[(x, y + a, z + b) for a, z, b in ((-0.095, z0 + 0.12, 0), (0.095, z0, 0), (0.095, z1 - 0.12, 0), (-0.095, z1, 0))] for x in (0.1, 2.5)], "bay"), rake(LEAN)) for y, z0, z1 in GILLS])
-b = bmesh.new()
-b.from_mesh(blade.data)
-b.normal_update()
-for f in b.faces:
-    m = f.calc_center_median()
-    z, n = m.z - LEAN * m.y, f.normal
-    deep = at_bow(z, 1) - 0.115 > m.x and (n.x < -0.25 or abs(n.y) > 0.5 and m.x < at_bow(z, 1) * 0.9 and (at_bow(z, 3) + 0.25 < m.y < at_bow(z, 2) - 0.25))
-    f.material_index = NUMBER[DARK if deep else SHELL]
-b.to_mesh(blade.data)
-b.free()
-blade = tagged(blade, "blade")
-skin_of_blade = Skin([blade])
-def outside(y, z):
-    """A place on the outer side of the blade, z counted along its lean."""
-    return skin_of_blade.hit((20, y, z + LEAN * y), (-1, 0, 0), (0, 0, 1))
-def inside_of(y, z):
-    return skin_of_blade.hit((0.0, y, z + LEAN * y), (1, 0, 0), (0, 0, 1))
-with_blade = []
-for z in (-7.6, -6.55, -2.75, -2.0):                                    # ribs on its inner side
-    i = at_bow(z, 1) - 0.24
-    line = [(0.10 * i + 0.03, at_bow(z, 2) - 0.50), (i - 0.015, 0.26 * at_bow(z, 2)), (i - 0.015, 0.34 * at_bow(z, 3)), (0.10 * i + 0.03, at_bow(z, 3) + 0.50)]
-    for p, q in zip(line, line[1:]):
-        p, q = Vector((p[0], p[1], z + LEAN * p[1])), Vector((q[0], q[1], z + LEAN * q[1]))
-        with_blade.append(pipe([tuple(p), tuple(q)], 0.035, STEEL, 8))
-for y, z, w, l in ((0.33, -6.4, 0.30, 0.9), (-0.36, -6.35, 0.30, 0.9), (0.32, -3.45, 0.34, 0.9), (-0.36, -3.5, 0.34, 0.9), (0.33, -7.95, 0.36, 0.5), (-0.55, -7.95, 0.40, 0.5)):      # plates against the heat, a finger before it
-    m = inside_of(y, z)
-    with_blade += [moved(box((0, 0.028, 0), (w, 0.016, l), STEEL, 0.006), m)] + [moved(box((a * (w / 2 - 0.05), 0.012, b_ * (l / 2 - 0.06)), (0.04, 0.03, 0.04), DARK), m) for a in (-1, 1) for b_ in (-1, 1)]
-for y in (0.52, -0.86):                                                 # what feeds them, along the whole blade
-    line = [inside_of(y, z) for z in np.linspace(-8.2, -2.0, 9)]
-    with_blade.append(pipe([tuple(m @ Vector((0, 0.045, 0))) for m in line], 0.030, DARK, 8))
-for y, z0, z1 in GILLS:                                                 # a frame around each gill
-    for dy, e in ((0.118, 0.10), (-0.118, 0.0)):
-        line = [outside(y + dy, z).translation + 0.004 * Vector((1, 0, 0)) for z in np.linspace(z0 + 0.02, z1 - 0.02, 7)]
-        with_blade.append(pipe([tuple(p) for p in line], 0.020, STEEL, 8))
-edge = [Vector((0.030, y, z)) for y, z in [(0.86, -9.82 + LEAN * 0.86), (-1.20, -9.84 - LEAN * 1.20)]]
-with_blade.append(pipe([tuple(p) for p in edge], 0.032, STEEL, 8))
-slabs = []                                                              # armour bolted onto it, in two sheets
-for y, z, w, l in ((1.10, -3.15, 0.85, 1.7), (-1.28, -3.35, 0.60, 1.9)):
-    m = outside(y, z)
-    slabs.append(tagged(slab_on(m, clipped(round_([(-w / 2, -l / 2), (w / 2, -l / 2), (w / 2, l / 2), (-w / 2, l / 2)]), 0.12), 0.050, SHELL, 0.020), "blade"))
-    for a in (-1, 1):
-        for b_ in np.linspace(-l / 2 + 0.15, l / 2 - 0.15, 3):
-            with_blade.append(moved(lathe([(0, 0.018), (0.026, 0.018), (0.031, 0.008), (0.040, 0.006), (0.040, -0.004), (0, -0.004)][::-1], 6, (0, 0, 0), STEEL), m @ T(a * (w / 2 - 0.10), 0.050, float(b_)) @ Matrix.Rotation(-math.pi / 2, 4, "X")))
-with_blade += slabs
-# where its two rams push: an eye on a plate; the same places in mounts.cpp
-PUSH = [(y, -4.95) for y in (0.31, -0.37)]
-pushes = []
-for y, z in PUSH:
-    m = inside_of(y, z)
-    with_blade += [moved(box((0, 0.012, 0), (0.24, 0.03, 0.30), STEEL, 0.01), m), moved(box((0.055, 0.07, 0), (0.030, 0.13, 0.13), STEEL, 0.01), m), moved(box((-0.055, 0.07, 0), (0.030, 0.13, 0.13), STEEL, 0.01), m)]
-    pushes.append(m @ Vector((0, 0.10, 0)))
-
-# ---- between them the gun: a beam from the body, three bundles of coils on it, and what the light comes out of
-gun = [moved(box((0, -0.12, -4.35), (0.24, 1.75, 5.1), LOWER, 0.05), rake(LEAN)), moved(box((0, -0.12, -3.6), (0.34, 2.3, 2.6), MACHINE, 0.06), rake(LEAN))]
-COILS = (0.50, -0.12, -0.74)
-for y in COILS:
-    at = T(0, y, LEAN * y)
-    gun += [moved(lathe([(0, -7.9), (0.150, -7.9), (0.185, -7.75), (0.185, -7.15), (0.150, -7.05), (0.135, -7.05), (0.135, -1.6), (0, -1.6)], 28, (0, 0, 0), STEEL), at), moved(lathe([(0, -7.915), (0.11, -7.935), (0.12, -7.90), (0, -7.88)][::-1], 24, (0, 0, 0), GLASS), at)]
-    for i, z in enumerate(np.arange(-6.85, -2.2, 0.36)):
-        r = float(np.interp(z, [-6.9, -5.6, -2.2], [0.215, 0.285, 0.300]))
-        gun.append(moved(lathe([(0.13, z), (r - 0.015, z + 0.005), (r, z + 0.03), (r, z + 0.17), (r - 0.015, z + 0.195), (0.13, z + 0.20)], 28, (0, 0, 0), "copper" if i % 2 else MACHINE), at))
-    gun += [moved(pipe([(s_ * 0.16, 0.16, -6.9), (s_ * 0.25, 0.235, -5.5), (s_ * 0.25, 0.25, -2.0)], 0.018, DARK, 8), at) for s_ in (1, -1)]
-gun += [moved(box((0, -0.12, z), (0.52, 1.86, 0.10), STEEL, 0.02), rake(LEAN)) for z in (-5.72, -4.28, -2.84)]
-middle += gun
-
-# ---- the body behind them: flat sides, sloped above and below
-SMALL = [(0, 2.02), (0.34, 1.98), (0.96, 0.82), (0.96, -0.82), (0.34, -1.70), (0, -1.74)]                   # what of it lies inside the blades
-ROWS = [(-2.25, SMALL), (-1.37, SMALL), (-1.28, [(0, 3.14), (0.90, 3.09), (1.52, 1.46), (1.52, -1.22), (0.60, -2.80), (0, -2.85)]), (1.4, [(0, 3.22), (0.94, 3.17), (1.68, 1.52), (1.68, -1.25), (0.66, -2.92), (0, -2.97)]), (4.3, [(0, 2.78), (0.68, 2.73), (1.30, 1.30), (1.30, -1.10), (0.55, -2.52), (0, -2.57)])]
-many, LINES = rows_through(bent(ROWS, 0.14), 0.5)
-b = cage(many)
-painted_faces(b, SHADE)
-rounded_creases(b, 0.06, 6, 3)
+hard = lambda rows, step=0.6: rows_through(bent(rows, 0.03), step)[0]
+# z, half of its crest, half of its width, and how high: crest, upper edge, lower edge, keel
+ROWS = ((-8.95, 0.15, 0.20, -1.25, -1.42, -1.72, -2.20), (-7.60, 0.40, 0.98, 1.20, 0.02, -1.44, -2.90), (-5.0, 0.64, 1.53, 1.94, 0.72, -1.30, -3.04), (-1.2, 0.74, 1.70, 3.02, 1.38, -1.26, -3.06), (1.6, 0.80, 1.70, 3.20, 1.52, -1.25, -3.02), (4.3, 0.68, 1.30, 2.76, 1.30, -1.10, -2.56))
+b = cage(hard([(z, [(0, t), (a, t), (w, m), (w, n), (0.60 * a + 0.05, bo), (0, bo)]) for z, a, w, t, m, n, bo in ROWS], 0.5))
+painted_faces(b, lambda k, m, n: LOWER if k >= 3 else SHELL)
+rounded_creases(b, 0.045, 6, 3)
 hull = tagged(moved(thing(b), rake(LEAN)), "hull")
 whole_hull = copy(hull)
+RIDGE = [Vector((0, t, z + LEAN * t)) for z, t in ((-6.75, 1.44), (-7.60, 1.20), (-8.28, -0.02), (-8.95, -1.25), (-9.02, -1.75), (-8.90, -2.26), (-8.1, -2.66), (-7.2, -2.94))]
+def edge_bar():
+    """What meets others first: a forged bar over the ridge of the beak, from its brow to its chin."""
+    e, rings = bmesh.new(), []
+    for i, p in enumerate(RIDGE):
+        out, w = (p - Vector((0, -1.0, -6.4))).normalized(), 0.20 if i in (0, len(RIDGE) - 1) else 0.30
+        rings.append([e.verts.new(p + Vector((s * w, 0, 0)) + h * out) for s, h in ((-1, -0.30), (-0.84, 0.085), (0.84, 0.085), (1, -0.30))])
+    for q, r in zip(rings, rings[1:]):
+        for k in range(4):
+            e.faces.new((q[k], q[(k + 1) % 4], r[(k + 1) % 4], r[k]))
+    e.faces.new(rings[0]), e.faces.new(rings[-1][::-1])
+    bmesh.ops.recalc_face_normals(e, faces=e.faces)
+    bmesh.ops.bevel(e, geom=[q for q in e.edges if q.calc_face_angle(0) > math.radians(30)], offset=0.030, segments=2, profile=0.5, affect="EDGES")
+    t = thing(e)
+    for q in t.data.polygons:
+        q.material_index = NUMBER[SHADE]
+    return tagged(t, "bar")
+bar_ = edge_bar()
+middle.append(bar_)
+skin_of_bar = Skin([bar_])
+for y in (-1.45, -0.95, -0.45, 0.05, 0.55):                              # what holds it
+    for x in (-0.14, 0.14):
+        m = skin_of_bar.hit((x, y, -20), (0, 0, 1), (0, 1, 0))
+        middle.append(moved(lathe([(0, 0.022), (0.030, 0.022), (0.038, 0.012), (0.052, 0.008), (0.052, -0.006), (0, -0.006)][::-1], 6, (0, 0, 0), STEEL), m @ Matrix.Rotation(-math.pi / 2, 4, "X")))
+# ---- the compartments: where each lies on the skin (x across, y out, z back), how wide, long and deep
+def lying(m, out=0.010):
+    y = Vector(m.col[1][:3])
+    return frame_at(m.translation + out * y, y)
+skin_of_hull = Skin([whole_hull])
+LW, LL, LD, GW, GL, GD = 0.84, 3.55, 0.98, 0.86, 3.20, 0.82
+LANCE = lying(skin_of_hull.hit((0, 20, -2.30), (0, -1, 0), (0, 0, 1)))
+m = skin_of_hull.hit((20, -0.22, -3.20), (-1, 0, 0), (0, 0, 1))
+out = Vector(m.col[1][:3])
+back = Vector((0, -1, 0)).cross(out).normalized()
+down = out.cross(back)
+GUNS = Matrix.Translation(m.translation + 0.010 * out) @ Matrix((down, out, back)).transposed().to_4x4()          # x down, y out, z back
 
 # ---- hips: what turns it, and where its heat goes
 HIP = ((-1.1, 1.95, 0.22, 0.44, 0.50), (0.7, 2.42, 0.12, 0.92, 1.18), (4.1, 2.50, 0.02, 0.92, 1.18), (6.0, 2.34, -0.02, 0.60, 0.68))
@@ -169,7 +131,6 @@ f.sink("hull", slots(high_side(2.6), 2, 0.12, 1.5, 0.30, 0.11, 0.1))
 EMBER = (7.6, 5.2, 3.0)
 for where, x, z, below, strong in (("hip", 2.35, -0.55, False, 0.9), ("hip", 2.45, 1.75, False, 1.0), ("hip", 2.4, 0.1, True, 1.0), ("hull", 0.35, -0.2, True, 1.0), ("hull", 0.35, 2.4, True, 1.0)):
     f.lamp(where, x, z, below, strong, EMBER)
-right += f.things
 one = Fitted(hood=hood)
 one.sink("hood", louvres(one.skin["hood"].down(0, 3.55), 0.74, 1.3, 0.105, 0.17, 0.6)), one.sink("hood", louvres(one.skin["hood"].down(0, 5.25), 0.55, 0.9, 0.105, 0.17, 0.6))
 middle += one.things + antenna(one.skin["hood"].down(-0.34, 4.45), 0.7) + antenna(one.skin["hood"].down(0.30, 4.55), 0.45)
@@ -177,19 +138,12 @@ m = one.skin["hood"].down(0, 2.62)
 middle += small_lamp(m)
 at, way = lamp_of(m)
 lamps.append((tuple(at), tuple(way), 62, EMBER))
-lamps += f.lamps
-keel = Skin([hull])
 middle += [t for z in (2.9, 3.7) for t in grip(one.skin["hood"].hit((20, 3.55, z), (-1, 0, 0), (0, 0, 1)), 0.34, 0.06)]
-# the hinges: three barrels along the axis on which each blade turns, on brackets of the body
-for y in (1.75, 0.1, -1.55):
-    p = HINGE + AXIS * (y / AXIS.y)
-    turn_ = AXIS.to_track_quat("Z", "Y").to_matrix().to_4x4()
-    m = T(*p) @ turn_
-    right += [moved(lathe([(0, -0.26), (0.085, -0.26), (0.100, -0.24), (0.100, 0.24), (0.085, 0.26), (0, 0.26)][::-1], 24, (0, 0, 0), STEEL), m), moved(lathe([(0, -0.31), (0.045, -0.31), (0.045, 0.31), (0, 0.31)][::-1], 12, (0, 0, 0), DARK), m), box(tuple(p + Vector((-0.19, 0, 0.16))), (0.30, 0.32, 0.30), LOWER, 0.03)]
-# what the rams stand on: an eye at the side of the gun's beam
-STAND = [(y, -3.72) for y, _ in PUSH]
-for y, z in STAND:
-    right += [box((0.21, y, z + LEAN * y), (0.12, 0.22, 0.34), STEEL, 0.015), box((0.29, y + 0.055, z + LEAN * y), (0.13, 0.030, 0.13), STEEL, 0.01), box((0.29, y - 0.055, z + LEAN * y), (0.13, 0.030, 0.13), STEEL, 0.01)]
+flank = lambda y, z: on["hull"].hit((20, y, z + LEAN * y), (-1, 0, 0), (0, 0, 1))
+f.sink("hull", jets(flank(-0.95, -6.75), 0.44)), f.sink("hull", slots(flank(-0.55, -5.62), 3, 0.10, 0.80, 0.25, 0.11, 0.0)), f.sink("hull", workings(flank(-2.10, -4.1), 0.62, 1.45, 0.26, 11)), f.sink("hull", louvres(flank(-2.15, -6.2), 0.50, 1.0, 0.100, 0.15, 0.6))
+f.lamp("hull", 0.50, -5.05, False, 0.8, EMBER)
+right += f.things
+lamps += f.lamps
 # between body and hip: what feeds both
 for dy, r, stuff in ((0.42, 0.065, STEEL), (0.22, 0.045, "copper"), (-0.50, 0.075, MACHINE)):
     right.append(pipe([(1.3, dy + 0.2, 4.15), (1.45, dy + 0.1, 4.7), (1.75, dy * 0.8, 5.25), (2.1, dy * 0.6, 5.5)], r, stuff, 12))
@@ -224,14 +178,39 @@ middle += [box((0, y, z + LEAN * y), (2.3, 0.14, 0.18), LOWER, 0.03) for y in (2
 right += [box((1.17, 2.62, 6.12 + LEAN * 2.62), (0.05, 0.10, 0.26), RED, 0.012), box((2.98, 0.12, 5.35), (0.04, 0.08, 0.34), RED, 0.012)]
 
 # ---- the holes
-f.cut({"hull": [seat_hole]})
+f.cut({"hull": [seat_hole, hole(LANCE, LW, LL, LD), hole(GUNS, GW, GL, GD), mirrored(hole(GUNS, GW, GL, GD))]})
 one.cut()
 hull_half = right_half(hull)
-middle += [hood, crown, coaming]
-right += [hull_half, hip]
+middle += [hood, crown, coaming, *rim(LANCE, LW, LL)]
+right += [hull_half, hip, *rim(GUNS, GW, GL)]
 
-# book-begin: blades-clear
-# Nothing may be in the way of the blades, shut, open and on the way.
+# ---------------------------------------------------------------- what moves, each around a place of its own
+def lance():
+    """Two prongs with the light between them, and eight coils behind: 3.2 m. It turns on a fork close to its rear end, which so stays clear of its compartment."""
+    out = [box((0, s_ * 0.125, -1.12), (0.19, 0.065, 1.05), STEEL, 0.018) for s_ in (1, -1)] + [box((0, s_ * 0.140, -1.54), (0.24, 0.070, 0.18), DARK, 0.015) for s_ in (1, -1)]
+    out += [box((0, 0, -0.60), (0.34, 0.34, 0.14), STEEL, 0.03), box((0, 0, 0.45), (0.24, 0.24, 2.0), DARK, 0.03), box((0, 0, 1.35), (0.40, 0.36, 0.44), STEEL, 0.04)]
+    for i in range(8):
+        out.append(moved(loft([[(x, y, z) for x, y in chamfered(0.215 * k, 0.195 * k, 0.07)] for z, k in ((0, 0.9), (0.02, 1), (0.14, 1), (0.16, 0.9))], "copper" if i % 2 == 0 else DARK), T(0, 0, -0.48 + 0.205 * i)))
+    out += [pipe([(s_ * 0.18, 0.15, -0.55), (s_ * 0.222, 0.16, -0.35), (s_ * 0.222, 0.16, 1.2)], 0.015, DARK, 6) for s_ in (1, -1)]
+    return [moved(t, T(0, 0, -0.80)) for t in out]
+def leaf(wide, long_, ways, clasps=True):
+    """A door, shut, in a frame on its hinge; it lies along x towards ways. Outside it is the hull, inside ribs."""
+    w, l = wide - 0.020, long_ - 0.024
+    out = [tagged(moved(box((0, 0, 0), (w, 0.046, l), SHELL, 0.010), T(ways * (w / 2 + 0.010), -0.014, 0)), "door")]
+    many = max(3, round(l / 0.55))
+    out += [box((ways * (w / 2 + 0.01), -0.054, z), (w * 0.84, 0.036, 0.06), STEEL, 0.008) for z in np.linspace(-l / 2 + 0.18, l / 2 - 0.18, many)] + [box((ways * x, -0.054, 0), (0.045, 0.030, l * 0.92), STEEL, 0.006) for x in (0.16 * w + 0.05, 0.86 * w)]
+    return out + [moved(lathe([(0, -0.13), (0.032, -0.13), (0.032, 0.13), (0, 0.13)][::-1], 12, (0, 0, 0), DARK), T(0, -0.040, z)) for z in np.linspace(-l / 2 + 0.35, l / 2 - 0.35, 4)]
+takes("gun", CANNON, 0.80, 0.34, 0.21, GW, GL, GD), takes("lance", (0.25, 0.22, 0.22, 2.44, 0.78), 1, 0.42, 0.83, LW, LL, LD)
+parts, hangs = {"lance": lance()}, {}
+for s_, n in ((1, "right"), (-1, "left")):
+    parts[f"lance_door_{n}"], hangs[f"lance_door_{n}"] = leaf(LW / 2, LL, -s_), LANCE @ T(s_ * LW / 2, 0, 0)
+GUN_DOOR = GUNS @ T(-GW / 2, 0, 0)               # on its upper edge
+MIRROR = Matrix.Scale(-1, 4, (1, 0, 0))
+parts["gun_door_right"], hangs["gun_door_right"] = leaf(GW, GL, 1), GUN_DOOR
+parts["gun_door_left"], hangs["gun_door_left"] = [moved(t, Matrix.Rotation(math.pi, 4, "Y")) for t in leaf(GW, GL, -1)], MIRROR @ GUN_DOOR @ Matrix.Scale(-1, 4, (0, 0, 1))
+
+# book-begin: lancer-clear
+# Nothing that moves may go through the ship, in, out and on the way.
 from mathutils.bvhtree import BVHTree
 def tree_of(things, m=Matrix()):
     v, q = [], []
@@ -240,14 +219,20 @@ def tree_of(things, m=Matrix()):
         v += [m @ p.co for p in t.data.vertices]
         q += [[n + i for i in p.vertices] for p in t.data.polygons]
     return BVHTree.FromPolygons(v, q)
-still = tree_of([t for t in [*gun, hip, hull_half, coaming, hood, crown]])
-swing = lambda share: T(*HINGE) @ Matrix.Rotation(math.radians(-OPENS * share), 4, AXIS) @ T(*-HINGE)
-hits = {share: len(tree_of([blade, *with_blade], swing(share)).overlap(still)) for share in (0, 0.1, 0.25, 0.5, 0.75, 1)}
-print("BLADES", hits)
-# book-end: blades-clear
-for (y, z), p in zip(STAND, pushes):
-    a = Vector((0.31, y, z + LEAN * y))
-    print("RAM", " ".join(f"{x:.4f}" for x in a), "|", " ".join(f"{x:.4f}" for x in p), "| long", " ".join(f"{(swing(s) @ p - a).length:.3f}" for s in (0, 0.5, 1)))
+around = tree_of([hull, hip, hood, coaming, bar_, *rim(LANCE, LW, LL)[:0]])
+def goes(n, share):
+    """Where it is while its compartment opens: a share from 0 to 1."""
+    if n == "lance":                            # along its compartment until it is out of it, then level
+        up = -0.42 + 0.90 * share
+        at, level = LANCE @ Vector((0, up, 0.83)), Matrix.Translation(LANCE.translation).inverted() @ LANCE
+        q = level.to_quaternion().slerp(Matrix().to_quaternion(), min(1, max(0, (share - 0.6) / 0.4)))
+        return Matrix.Translation(at) @ q.to_matrix().to_4x4()
+    return hangs[n] @ Matrix.Rotation(math.radians({"lance_door_right": -165, "lance_door_left": 165, "gun_door_right": 112}[n] * share), 4, "Z")
+for n in ("lance", "lance_door_right", "lance_door_left", "gun_door_right"):
+    print("CLEAR", n, {share: len(tree_of(parts[n] if n == "lance" else parts[n][:-4], goes(n, share)).overlap(around)) for share in (0, 0.1, 0.25, 0.5, 0.75, 1)})
+for n, m, size_ in (("lance", LANCE, (LW, LL, LD)), ("guns", GUNS, (GW, GL, GD))):
+    print("PLACE", n, " ".join(f"{x:.4f}" for x in m.translation), "| x", " ".join(f"{x:.5f}" for x in m.col[0][:3]), "| out", " ".join(f"{x:.5f}" for x in m.col[1][:3]), "|", size_)
+# book-end: lancer-clear
 
 # ---------------------------------------------------------------- its paint: old bone over soot, and red where it wants to be seen. Nobody has cleaned it
 COLOURS = {SHELL: BONE[:2], SHADE: SOOT[:2], LINE: RED_[:2], LOWER: ((0.050, 0.050, 0.050), 0.48), SEAM: ((0.028, 0.028, 0.028), 0.62)}
@@ -268,15 +253,17 @@ def its_paint(t):
     look = plated.Look(t)
     p, n = t.at, t.normal
     x, y, z = np.abs(p[:, 0]), p[:, 1], p[:, 2]
-    along = z - LEAN * y                                         # along a blade, as it leans
-    is_ = {k: t.tag == k for k in ("hull", "hip", "blade", "hood", "coaming")}
+    along = z - LEAN * y                                         # along the ship, as it leans
+    is_ = {k: t.tag == k for k in ("hull", "hip", "hood", "coaming", "bar", "door")}
     A, X, Y, Z, F = (lambda q: np.abs(q[:, 0])), (lambda q: q[:, 0]), (lambda q: q[:, 1]), (lambda q: q[:, 2]), plated.field
     V = lambda q: q[:, 2] - LEAN * q[:, 1]
     size = (0.85, 2.5)
-    for s_, seed in ((1, 11), (-1, 12)):
-        F(look, is_["blade"] & (p[:, 0] * s_ > 0), Y, V, (-3.1, 3.4, -9.95, -1.35), seed, size, [("v", -8.3), ("v", -4.4), ("v", -2.55), ("u", 0.96), ("u", -1.02)], things=0.8)
     side = np.abs(n[:, 0]) > 0.6
-    F(look, is_["hull"] & side, Y, V, (-3.0, 3.3, -2.3, 4.3), 13, size, [("v", 0.2), ("v", 2.3)]), F(look, is_["hull"] & ~side, A, V, (0, 1.7, -2.3, 4.3), 14, size, [("v", 0.2), ("v", 2.3)])
+    lines = [("v", -7.0), ("v", -5.0), ("v", -1.2), ("v", 1.6)]
+    for s_, seed in ((1, 11), (-1, 12)):
+        F(look, is_["hull"] & side & (p[:, 0] * s_ > 0), Y, V, (-3.1, 3.2, -9.0, 4.3), seed, size, lines, things=0.8)
+    F(look, is_["hull"] & ~side & (n[:, 1] > 0), X, V, (-1.7, 1.7, -9.0, 4.3), 13, size, lines), F(look, is_["hull"] & ~side & (n[:, 1] <= 0), X, V, (-1.7, 1.7, -9.0, 4.3), 14, size, [*lines, ("u", 0.0)])
+    F(look, is_["bar"], Y, X, (-3.0, 1.6, -0.4, 0.4), 20, (1.2, 2.0), things=0.0)
     for w, u, box_, seed in ((n[:, 1] > 0.5, A, (1.4, 3.5), 15), (n[:, 1] < -0.5, A, (1.4, 3.5), 16), (np.abs(n[:, 1]) <= 0.5, Y, (-1.2, 1.4), 17)):
         F(look, is_["hip"] & w, u, Z, (*box_, -1.1, 6.0), seed, (0.7, 2.0), [("v", 0.7), ("v", 4.1)])
     F(look, is_["hood"], lambda q: X(q) + 0.9 * np.maximum(3.7 - q[:, 1], 0) * np.sign(X(q)), Z, (-2.6, 2.6, CROWN, 6.2), 18, (0.7, 2.0), [("v", 2.38), ("v", 4.3), ("u", 0.60), ("u", -0.60)]), F(look, is_["coaming"], Y, Z, (1.4, 3.3, -0.34, 2.75), 19, (0.6, 1.6), things=0.4)
@@ -285,23 +272,17 @@ def its_paint(t):
         coat.put(t.is_stuff(s), (*paint, 0.15))
     shell_ = t.is_stuff(SHELL)
     coat.put(shell_, BONE), coat.put(shell_ & is_["coaming"], BLACK)
-    blade_ = shell_ & is_["blade"]
-    # The chin and the edge that meets others first are bare and burnt; a red band runs down before the hinge, and along the lower third of the blade
-    coat.put(blade_ * (1 - over(along, -9.25)), BLACK), coat.put(blade_ * over(along, -2.50) * (1 - over(along, -1.95)), RED_), coat.put(blade_ * over(along, -1.95), SOOT)
-    coat.put(blade_ * (1 - over(y, -1.62)) * (1 - over(along, -2.50)) * over(along, -9.25), SOOT)
+    body_ = shell_ & (is_["hull"] | is_["door"])
+    # Bone as far as the seat, a red band, and behind it soot; the beak is burnt by what it has flown through, and its edge is bare. The doors are dark: one sees where each weapon lies
+    coat.put(body_ * (1 - over(along, -7.35)), SOOT), coat.put(body_ * over(along, -1.12) * (1 - over(along, -0.62)), RED_), coat.put(body_ * over(along, -0.62), SOOT)
+    coat.put(shell_ & is_["door"], SOOT)
     coat.put((shell_ & is_["hip"]) * over(z, 3.55) * (1 - over(z, 4.00)), RED_), coat.put((shell_ & is_["hip"]) * over(z, 4.00), SOOT), coat.put((shell_ & is_["hip"]) * (1 - over(y, -0.62)), SOOT)
     coat.put((shell_ & is_["hood"]) * over(z, 4.9), SOOT), coat.put((shell_ & is_["hood"]) * over(z, 4.5) * (1 - over(z, 4.75)), RED_)
     return plated.finished(look, coat.colour, coat.rough, coat.metal, np.ones(len(p), np.float32), drawn(), (0.44, 0.44), (RED_[0], RED_[0]), BURNT, HANDS, worn=1.75)
 
 
-# ---------------------------------------------------------------- what moves
-parts, hangs = {}, {}
-for s, name in ((1, "right"), (-1, "left")):
-    own = T(s * HINGE.x, HINGE.y, HINGE.z)
-    parts[f"blade_{name}"] = [moved(copy(t) if s > 0 else mirrored(t), own.inverted()) for t in [blade, *with_blade]]
-    hangs[f"blade_{name}"] = own
 size = int(os.environ.get("VKPLAY_SHEET", "4096"))
 whole = [*right, *(mirrored(t) for t in right), *middle]
 block = moved(box((0, 0.05, 5.9), (2.0, 5.0, 3.0), SHELL), rake(LEAN))
-finish("lancer", WHAT, whole, parts, [], ((SHELL, SHADE, LINE, LOWER, SEAM), COLOURS, its_paint, hangs), size, twins=(right, middle, None), glass=[glass], lamps=lamps, inside=seated,
-       solid=[whole_hull, *two([copy(blade), hip]), hood, block], closed=two([copy(blade)]))
+finish("lancer", WHAT, whole, parts, [(GUNS, GW, GL)], ((SHELL, SHADE, LINE, LOWER, SEAM), COLOURS, its_paint, hangs), size, twins=(right, middle, None), glass=[glass], lamps=lamps, inside=seated,
+       solid=[whole_hull, *two([hip]), hood, block], single=[(LANCE, LW, LL)])

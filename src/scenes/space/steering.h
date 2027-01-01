@@ -45,8 +45,8 @@ struct ChaseCamera {
     glm::dvec3 felt = {};           // m/s^2 that the pilot feels, in the ship's frame; said by whoever steps it
 };
 void camera_for(ChaseCamera& camera, ShipKind kind);
-// A Lancer cannot shoot before its bow is open: whoever holds a trigger opens it first, for as long as a raider's takes (pilots/pilot.h). Other ships: nothing changes.
-void opens_first(const Ship& me, ShipInput& input);
+// The lance of a Lancer has to load before he can shoot: whoever holds a trigger loads it first, for as long as a raider does (pilots/pilot.h). Other ships: nothing changes.
+void loads_first(const Ship& me, ShipInput& input);
 void chase_begin(ChaseCamera& camera, const glm::dvec3& ship, const glm::dquat& facing, bool first_person);
 void chase_step(ChaseCamera& camera, const glm::dvec3& ship, const glm::dquat& facing, bool boosts, bool first_person, float dt, const RockGrid* walls = nullptr);
 // The same camera with that look. The weapons go on aiming as if nobody had looked around, so they are given the camera itself.

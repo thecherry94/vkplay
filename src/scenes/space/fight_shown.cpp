@@ -216,9 +216,10 @@ std::vector<ThingsScript::Run> fight_runs()
             {.kind = Kind::Moves, .count = kFleet[8] + 12, .meshes = {"ferry"}},
             {.kind = Kind::Moves, .count = kFleet[9] + 12, .meshes = {"yacht"}},
             {.kind = Kind::Moves, .count = 24, .meshes = {"osprey_armed", "goshawk_armed", "petrel_armed"}},
-            {.kind = Kind::Moves, .count = 112, .meshes = {"fighter_gun", "fighter_barrel", "fighter_cradle", "fighter_sled", "fighter_arms", "skua_gun", "marabou_gun", "harrier_fire", "shrike_fire", "gyrfalcon_fire", "buzzard_fire", "lancer_fire"}},
+            {.kind = Kind::Moves, .count = 144, .meshes = {"fighter_gun", "fighter_barrel", "fighter_cradle", "fighter_sled", "fighter_arms", "skua_gun", "marabou_gun", "harrier_fire", "shrike_fire", "gyrfalcon_fire", "buzzard_fire", "lancer_fire"}},
             {.kind = Kind::Moves, .count = 180, .meshes = {"shrike_shutter_right", "shrike_shutter_left", "shrike_plate_right", "shrike_plate_left", "sparrow_lid_right_outer", "sparrow_lid_right_inner", "sparrow_lid_left_outer", "sparrow_lid_left_inner", "sparrow_hatch_right", "sparrow_hatch_left", "fighter_hatch_right", "fighter_hatch_left", "fighter_lid_right_outer", "fighter_lid_right_inner", "fighter_lid_left_outer", "fighter_lid_left_inner", "fighter_laser"}},
-            {.kind = Kind::Moves, .count = 200, .meshes = {"arm_jack_base", "arm_jack_lower", "arm_jack_upper", "arm_jack_cylinder", "arm_jack_rod", "arm_jack_table", "arm_jack_swivel", "arm_jack_rack", "shrike_gun", "shrike_laser_door_right", "shrike_laser_door_left", "shrike_missile_door_right", "shrike_missile_door_left", "gyrfalcon_laser_door_right", "gyrfalcon_laser_door_left", "gyrfalcon_missile_door_right", "gyrfalcon_missile_door_left", "gyrfalcon_gun_door_right", "gyrfalcon_gun_door_left", "buzzard_laser_door_right", "buzzard_laser_door_left", "buzzard_missile_door_right", "buzzard_missile_door_left", "buzzard_gun_door_right", "buzzard_gun_door_left", "harrier_laser_door_right", "harrier_laser_door_left", "harrier_missile_door_right", "harrier_missile_door_left", "harrier_gun_door_right", "harrier_gun_door_left", "harrier_turner", "lancer_blade_right", "lancer_blade_left"}},
+            // A Lancer has 32 of these, and five may come at once.
+            {.kind = Kind::Moves, .count = 320, .meshes = {"arm_jack_base", "arm_jack_lower", "arm_jack_upper", "arm_jack_cylinder", "arm_jack_rod", "arm_jack_table", "arm_jack_swivel", "arm_jack_rack", "shrike_gun", "shrike_laser_door_right", "shrike_laser_door_left", "shrike_missile_door_right", "shrike_missile_door_left", "gyrfalcon_laser_door_right", "gyrfalcon_laser_door_left", "gyrfalcon_missile_door_right", "gyrfalcon_missile_door_left", "gyrfalcon_gun_door_right", "gyrfalcon_gun_door_left", "buzzard_laser_door_right", "buzzard_laser_door_left", "buzzard_missile_door_right", "buzzard_missile_door_left", "buzzard_gun_door_right", "buzzard_gun_door_left", "harrier_laser_door_right", "harrier_laser_door_left", "harrier_missile_door_right", "harrier_missile_door_left", "harrier_gun_door_right", "harrier_gun_door_left", "harrier_turner", "lancer_lance", "lancer_lance_door_right", "lancer_lance_door_left", "lancer_gun_door_right", "lancer_gun_door_left"}},
             {.kind = Kind::Moves, .count = 105, .meshes = {"workshop_arms", "workshop_arms_wide", "arm_pod", "arm_pod_door", "arm_seekers", "arm_swarm", "arm_torpedo", "arm_pulse", "arm_lance", "arm_scatter", "arm_scatter_barrel", "arm_rail", "arm_rail_barrel", "arm_beam", "bulwark_more"}},
             {.kind = Kind::Moves, .count = 5, .meshes = {"cockpit", "cockpit_shrike", "cockpit_gyrfalcon", "cockpit_buzzard", "cockpit_harrier"}},
             {.kind = Kind::Moves, .count = 11, .meshes = {"cockpit_stick", "cockpit_throttle", "fighter_open", "stick_shrike", "throttle_shrike", "stick_gyrfalcon", "throttle_gyrfalcon", "stick_buzzard", "throttle_buzzard", "stick_harrier", "throttle_harrier"}},
@@ -667,10 +668,7 @@ void FightShown::mounts_show(Stage& stage, Sounds& sounds, const FightView& v, u
     Mounted& m = mounted_[id];
     m.aim = glm::normalize(glm::mix(m.aim, glm::inverse(lean(v, ship)) * mounts_aim(ship), 1 - std::exp(-v.dt / 0.045f)));
     const bool shop = v.workshop && in_workshop(*v.workshop) && id == v.player;
-    if (ship.kind == ShipKind::Lancer) {                    // its bow opens as its lamp grows, and falls shut when that is out
-        const float wide = glm::smoothstep(0.0f, 1.0f, std::min(1.0f, ship.glow / static_cast<float>(kLancerShows)));
-        m.shut = wide > m.shut ? std::min(wide, m.shut + v.dt / 0.30f) : std::max(wide, m.shut - v.dt / 0.55f);
-    } else m.shut = uses(ship, Ability::ThickBow) && ship.ability > 0.35f ? std::min(1.0f, m.shut + v.dt / 0.28f) : std::max(0.0f, m.shut - v.dt / 0.35f);
+    m.shut = uses(ship, Ability::ThickBow) && ship.ability > 0.35f ? std::min(1.0f, m.shut + v.dt / 0.28f) : std::max(0.0f, m.shut - v.dt / 0.35f);
     if (ship.kind == ShipKind::Harrier) {                   // how hard its drums push: as much as its turning changes, and all they can while it snaps round
         constexpr float kMost = 1.1f;                       // rad/s: about as fast as it turns when nothing snaps
         const vec3 wants = glm::clamp((ship.spin - m.spin) / (0.10f * kMost) / 4.0f, vec3(-1), vec3(1)) + 0.35f * ship.spin / kMost;
@@ -678,6 +676,7 @@ void FightShown::mounts_show(Stage& stage, Sounds& sounds, const FightView& v, u
         if (!shop) drums_blow(stage, v, ship, at, m.pulls);
     }
     const Mounts mounts = shop ? mounts_of(ship.kind, ship.side, 0, {0, 0, -1}, 0, v.workshop->bay == static_cast<int>(Bay::Ships) ? ship.arms : v.workshop->shown, &v.workshop->out) : mounts_of(ship.kind, ship.side, ship.armed, m.aim, ship.kind == ShipKind::Shrike ? m.kick * m.kick * (3 - 2 * m.kick) : m.kick, ship.arms, nullptr, m.shut, m.pulls);
+    if (ship.kind == ShipKind::Lancer) m.lance = mounts.lasers[0], m.lance_looks = glm::normalize(vec3(m.aim.x, std::max(m.aim.y, -0.10f), m.aim.z));
     for (size_t k = 0; k < m.parts.size(); ++k)             // something else lies in a hatch now: it is closed, so nobody sees them come and go
         if (k >= static_cast<size_t>(mounts.count) || std::strcmp(m.meshes[k], mounts.parts[k].mesh) != 0) {
             for (const auto& [run, h] : m.parts) stage.remove(run, h, true);
@@ -1013,7 +1012,7 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
     std::erase_if(loads_, [&](const auto& h) { return !loading.contains(h.first) && (sound_stop(sounds, h.second), true); });
 
     // book-begin: lancer-lamp
-    // A Lancer shows that he is about to shoot: his bow opens (mounts.cpp), and the light between its blades grows for more than a second, with a howl that climbs.
+    // A Lancer shows that he is about to shoot: light runs through the coils of his lance to its tip, and grows there for more than a second, with a howl that climbs.
     std::set<uint32_t> howling;
     for (const Ship& ship : v.now.ships) {
         if (ship.glow <= 0) continue;
@@ -1022,15 +1021,20 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
         const float share = std::min(1.0f, ship.glow / static_cast<float>(kLancerShows));
         const glm::quat stands = p->second.facing * lean(v, ship);
         const auto there = [&](const vec3& own) { return p->second.place + stands * own; };
-        const vec3 at = there({0, -0.12f, -8.6f}), ahead = stands * vec3(0, 0, -1), light = vec3(1.0f, 0.80f, 0.52f);
+        const auto known = mounted_.find(ship.id);                   // one who is far away shows no weapons, and has his lance where it always is
+        const Mounted m = known != mounted_.end() ? known->second : Mounted{};
+        const vec3 at = there(m.lance), ahead = stands * m.lance_looks, light = vec3(1.0f, 0.80f, 0.52f);
         // From far away he is a star that grows: as large on the screen at 1300 metres as at 600, or nobody would see it before a planet.
         const float metres = glm::distance(at, eye), away = glm::smoothstep(60.0f, 600.0f, metres);
-        for (const float y : {0.50f, -0.12f, -0.74f}) effect_show(fx, {.look = Look::Dot, .place = there({0, y, -8.0f + 0.34f * y}), .light = (5 + (22 + 110 * away) * share * share) * light, .size = 0.26f + (0.34f + 0.0028f * away * metres) * share});
+        for (int i = 0; i < 4; ++i)                                  // one pair of coils after the other, from behind
+            if (const float lit = glm::smoothstep(0.18f * static_cast<float>(i), 0.18f * static_cast<float>(i) + 0.25f, share) * (1 - away); lit > 0) effect_show(fx, {.look = Look::Dot, .place = at - (2.1f - 0.41f * static_cast<float>(i)) * ahead, .light = 1.5f * lit * vec3(1, 0.45f, 0.14f), .size = 0.30f});
+        effect_show(fx, {.look = Look::Dot, .place = at - 0.45f * ahead, .light = (4 + 16 * share * share) * light, .size = 0.14f + 0.16f * share});         // between its prongs
+        effect_show(fx, {.look = Look::Dot, .place = at, .light = (5 + (22 + 130 * away) * share * share) * light, .size = 0.16f + (0.18f + 0.0085f * away * metres) * share});
         for (const float side : {-1.0f, 1.0f}) effect_show(fx, {.look = Look::Streak, .place = at, .other = at + v.right * (side * 0.045f * metres * away * share), .light = (0.2f + 1.5f * share) * away * light, .size = 0.0011f * metres * away + 0.01f});
-        // The halo is a warning for whoever is far away. From close by there is the bow itself to see, and nothing may lie over that.
-        effect_show(fx, {.look = Look::Dot, .place = at, .light = (0.10f + 1.6f * away) * share * light, .size = 1.6f + (1.4f + 0.014f * away * metres) * share});
-        wanted.push_back({.place = at, .radius = 0.22f, .light = 70 * share * share * light});                 // what one sees on the inner sides of its blades, and through its gills
-        wanted.push_back({.place = there({0, -0.3f, -10.6f}), .radius = 0.35f, .light = 2600 * share * share * light, .ahead = ahead, .cone = 50, .edge = 25});     // and on whoever is meant
+        // The halo is a warning for whoever is far away. From close by there is the ship itself to see, and nothing may lie over that.
+        effect_show(fx, {.look = Look::Dot, .place = at, .light = (0.10f + 1.1f * away) * share * light, .size = 1.0f + (0.8f + 0.034f * away * metres) * share});
+        wanted.push_back({.place = at - 0.3f * ahead, .radius = 0.16f, .light = 75 * share * share * light});            // on its crest, its doors and the glass behind it
+        wanted.push_back({.place = at + 0.8f * ahead, .radius = 0.35f, .light = 2600 * share * share * light, .ahead = ahead, .cone = 50, .edge = 25});     // and on whoever is meant
         howling.insert(ship.id);
         Handle& sound = howls_[ship.id];
         const SoundPlace from = {.at = p->second.place};

@@ -1244,7 +1244,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
             journey_.purse.arms = *wants_arms_, wants_arms_.reset();
             if (Ship* mine = world_find(fight_.world, fight_.player)) mine->arms = journey_.purse.arms, mine->missiles = missiles_full(fight_.tuning, *mine, journey_.purse.racks);
         }
-        if (const Ship* mine = world_find(fight_.world, fight_.player); mine && mine->kind == ShipKind::Lancer) input.first = first, input.second = second, opens_first(*mine, input);
+        if (const Ship* mine = world_find(fight_.world, fight_.player); mine && mine->kind == ShipKind::Lancer) input.first = first, input.second = second, loads_first(*mine, input);
         before_ = fight_.world;
         if (arena_ || (visit_ > 0 && visit_ < 12)) fight_step(fight_, input, events);
         else {

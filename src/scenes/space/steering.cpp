@@ -87,7 +87,7 @@ Aimed aim_from_pointer(const World& world, const Ship& me, const ChaseCamera& ca
 }
 // book-end: help
 
-void opens_first(const Ship& me, ShipInput& input)
+void loads_first(const Ship& me, ShipInput& input)
 {
     if (me.kind != ShipKind::Lancer) return;
     input.glows = me.armed >= 1 && (input.first || input.second);

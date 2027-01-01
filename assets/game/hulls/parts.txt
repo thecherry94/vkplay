@@ -69,8 +69,8 @@ sparrow air       0.00 0.00 -2.90  0.60 14
 sparrow sensors   0.00 -0.30 -7.60  0.60 11
 lancer  engine    0.00 1.40 5.60  1.00 16
 lancer  engine    0.00 -1.30 4.60  1.00 16
-lancer  weapon    0.00 0.35 -5.20  0.80 12
-lancer  weapon    0.00 -0.60 -5.50  0.80 12
+lancer  weapon    0.00 2.10 -2.60  0.80 12
+lancer  weapon    0.00 -0.25 -3.20  1.10 12
 lancer  generator 0.00 0.10 2.60  0.90 16
 lancer  shields   0.00 0.10 0.60  0.80 12
 lancer  sensors   0.00 1.60 0.60  0.70 10

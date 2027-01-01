@@ -168,70 +168,27 @@ void lasers_of_a_harrier()
     expect(mounts_aim(ship) == ship.guns[1].aim, "the gun turns although the laser does not");
 }
 
-// Whoever flies a Lancer himself opens its bow with the trigger, and shoots when it is open; any other ship shoots at once.
-void a_trigger_opens_first()
+// Whoever flies a Lancer himself loads its lance with the trigger, and shoots when that is done; any other ship shoots at once.
+void a_trigger_loads_first()
 {
     Ship me;
     me.kind = ShipKind::Lancer, me.armed = 1;
-    const auto asks = [&](bool first) { ShipInput in; in.first = first, opens_first(me, in); return in; };
-    expect(asks(true).glows && !asks(true).first, "the bow of a Lancer opens first");
+    const auto asks = [&](bool first) { ShipInput in; in.first = first, loads_first(me, in); return in; };
+    expect(asks(true).glows && !asks(true).first, "the lance of a Lancer loads first");
     me.glow = static_cast<float>(kLancerShows) + 0.01f;
     expect(asks(true).glows && asks(true).first, "then it shoots");
-    expect(!asks(false).glows && !asks(false).first, "let go, it falls shut");
+    expect(!asks(false).glows && !asks(false).first, "let go, it goes out");
     me.armed = 0;
-    expect(!asks(true).glows, "nothing opens while its weapons are in");
+    expect(!asks(true).glows, "nothing loads while its weapons are in");
     me = {}, me.kind = ShipKind::Harrier, me.armed = 1;
     expect(asks(true).first && !asks(true).glows, "a Harrier shoots at once");
-}
-
-// The bow of a Lancer: shut, a finger wide, open; both rams hold on to both of their ends, nothing jumps, and what it shoots comes out between the blades and never through them.
-void bow_of_a_lancer()
-{
-    ModelData model;
-    expect(model_load(VKPLAY_SOURCE_ASSETS "/models/space/lancer.gltf", model), "the Lancer opens");
-    std::vector<glm::vec3> blade;
-    for (const NodeData& n : model.nodes) {
-        if (n.name != "lancer_blade_right") continue;
-        const MeshRange& mesh = model.meshes[n.mesh];
-        for (uint32_t k = 0; k < mesh.primitive_count; ++k) {
-            const Primitive& p = model.primitives[mesh.first_primitive + k];
-            for (uint32_t i = 0; i < p.index_count; ++i) blade.push_back(model.vertices[p.first_vertex + model.indices[p.first_index + i]].position);
-        }
-    }
-    expect(blade.size() > 3000, "a blade with all that is on it");
-    // How far the blade at the right is from the middle of the ship, ahead of the mouths.
-    const auto gap = [&](const Mounts& m) {
-        float least = 9;
-        for (const glm::vec3& p : blade) if (const glm::vec3 q = glm::vec3(m.parts[0].at * glm::vec4(p, 1)); q.z < -8.4f) least = std::min(least, q.x);
-        return least;
-    };
-    const Mounts shut = mounts_of(ShipKind::Lancer, 1, 0, {0, 0, -1}), armed = mounts_of(ShipKind::Lancer, 1, 1, {0, 0, -1}), open = mounts_of(ShipKind::Lancer, 1, 1, {0, 0, -1}, 0, {}, nullptr, 1);
-    std::printf("the bow of a Lancer: %.0f cm beside the middle while it is shut, %.0f with its weapons out, %.0f when it shoots\n", static_cast<double>(100 * gap(shut)), static_cast<double>(100 * gap(armed)), static_cast<double>(100 * gap(open)));
-    expect(gap(shut) >= -0.001f && gap(shut) < 0.05f && gap(armed) > 0.08f && gap(armed) < 0.25f && gap(open) > 1.2f, "shut, a finger wide, open");
-    expect(open.count == 10 && open.barrels == 2 && open.lasers[0].x == 0 && open.lasers[0].y > open.lasers[1].y + 1, "two mouths above each other, in the middle");
-    Mounts before = shut;
-    float worst = 0, least = 9, most = 0;
-    for (int i = 0; i <= 60; ++i) {
-        const Mounts now = mounts_of(ShipKind::Lancer, 1, 1, {0, 0, -1}, 0, {}, nullptr, static_cast<float>(i) / 60);
-        expect(std::string(now.parts[0].mesh) == "lancer_blade_right" && std::string(now.parts[5].mesh) == "lancer_blade_left", "one at each side");
-        for (const int s : {0, 5}) for (const int k : {1, 3}) {
-            const glm::mat4 &stands = now.parts[static_cast<size_t>(s + k)].at, &pushes = now.parts[static_cast<size_t>(s + k + 1)].at;
-            const float size = glm::length(glm::vec3(stands[2])), apart = glm::distance(glm::vec3(stands[3]), glm::vec3(pushes[3])) / size;
-            least = std::min(least, apart), most = std::max(most, apart);
-            expect(glm::dot(glm::normalize(glm::vec3(stands[2])), glm::normalize(glm::vec3(pushes[2]))) < -0.9999f, "cylinder and rod look at each other");
-        }
-        if (i > 0) worst = std::max(worst, std::abs(gap(now) - gap(before)));
-        before = now;
-    }
-    expect(least > 0.86f && most < 0.86f + 0.84f - 0.03f, "the rams are long enough, and not too long");
-    expect(worst < 0.06f, "nothing jumps");
 }
 
 // All ships that are built this way keep their weapons in holes below two doors. Every weapon that fits there, in every position between in and out and with every aim: nothing goes through a door, nothing through the wall of its hole,
 // and shut, all of it lies below the skin. Philipp, 2026-12-31: "Where would it retract to? Hardpoints have to make sense."
 void holes_clear(ShipKind kind)
 {
-    const std::string name = kind == ShipKind::Shrike ? "shrike" : kind == ShipKind::Buzzard ? "buzzard" : kind == ShipKind::Harrier ? "harrier" : "gyrfalcon", folder = VKPLAY_SOURCE_ASSETS "/models/space/";
+    const std::string name = kind == ShipKind::Shrike ? "shrike" : kind == ShipKind::Buzzard ? "buzzard" : kind == ShipKind::Harrier ? "harrier" : kind == ShipKind::Lancer ? "lancer" : "gyrfalcon", folder = VKPLAY_SOURCE_ASSETS "/models/space/";
     std::map<std::string, std::vector<glm::vec3>> points;
     std::map<std::string, std::pair<glm::vec3, glm::vec3>> boxes;
     std::vector<std::array<glm::vec3, 3>> hull;
@@ -265,18 +222,24 @@ void holes_clear(ShipKind kind)
         }
     }
     const auto is_door = [](const std::string& mesh) { return mesh.find("_door_") != std::string::npos; };
-    const auto weapon = [](const std::string& mesh) { return mesh.starts_with("arm_") || mesh.starts_with("fighter_"); };
+    const auto weapon = [](const std::string& mesh) { return mesh.starts_with("arm_") || mesh.starts_with("fighter_") || mesh == "lancer_lance"; };
+    const bool lancer = kind == ShipKind::Lancer;
     struct Hole { glm::mat4 in; float wide, long_, floor = 0; };           // from the ship into its frame
     std::vector<Hole> holes;
     const Mounts shut = mounts_of(kind, 0, 0, {0, 0, -1}, 0, arms_built(kind));
     for (int i = 0; i < shut.count; ++i) {
         const MountPart& part = shut.parts[static_cast<size_t>(i)];
         const std::string mesh = part.mesh;
+        if (mesh.starts_with("lancer_gun_door")) {           // one door for the whole hole, which hangs on its upper edge
+            const float wide = boxes[mesh].second.x + 0.01f;
+            holes.push_back({glm::inverse(glm::translate(part.at, glm::vec3(wide / 2, 0, 0))), wide, 2 * boxes[mesh].second.z});
+            continue;
+        }
         if (!is_door(mesh) || !mesh.ends_with("right")) continue;
         const float wide = -2 * boxes[mesh].first.x, deep = 2 * boxes[mesh].second.z;
         holes.push_back({glm::inverse(glm::translate(part.at, glm::vec3(-wide / 2, 0, 0))), wide, deep});
     }
-    expect(holes.size() == (kind == ShipKind::Shrike ? 4u : 5u), "a hole for each weapon");
+    expect(holes.size() == (lancer ? 3u : kind == ShipKind::Shrike ? 4u : 5u), "a hole for each weapon");
     // book-begin: open-holes
     // Nothing of the hull lies over its floor: from outside one looks into each, in the middle and beside it.
     float shallow = 9;
@@ -305,6 +268,7 @@ void holes_clear(ShipKind kind)
         for (const bool fixed : {false, true})
             for (const glm::vec2 turns : {glm::vec2(0), glm::vec2(1, 0), glm::vec2(-1, 0), glm::vec2(0, 1), glm::vec2(0, -1), glm::vec2(0.7f, 0.7f), glm::vec2(-0.7f, 0.7f), glm::vec2(0.7f, -0.7f), glm::vec2(-0.7f, -0.7f)})
                 for (int step = 0; step <= 44; ++step) {
+                    if (lancer && (made > 0 || fixed)) continue;               // nobody gives him other weapons
                     if ((step < 34 || fixed) && turns != glm::vec2(0)) continue;                 // before that they all look ahead
                     Arms arms = arms_built(kind);
                     for (size_t slot = 0; slot < 3; ++slot) arm_put(arms, slot, made);
@@ -363,12 +327,13 @@ void holes_clear(ShipKind kind)
                 }
     std::printf("%s: %.1f cm into a door, %.1f cm into a wall; shut, all of it lies %.0f cm below the skin; %s; %s\n", name.c_str(), static_cast<double>(100 * worst_door), static_cast<double>(100 * worst_wall), static_cast<double>(-100 * highest), which.c_str(), wall.c_str());
     std::printf("%s: %d jacks, joints %.1f mm apart at most, %.0f cm of each rod in reserve, %.1f cm into a floor\n", name.c_str(), jacks, static_cast<double>(1000 * worst_joint), static_cast<double>(100 * least_rod), static_cast<double>(100 * worst_floor));
-    expect(worst_joint < 0.002f && jacks == (kind == ShipKind::Shrike ? 4 : 5), "every joint holds");
+    expect(worst_joint < 0.002f && jacks == (lancer ? 3 : kind == ShipKind::Shrike ? 4 : 5), "every joint holds");
     expect(least_rod > 0.03f, "the ram is long enough, and not too long");
     expect(worst_floor < 0.012f, "nothing goes through a floor");
     expect(worst_door < 0.012f, "nothing goes through a door");
     expect(worst_wall < 0.012f, "nothing goes through a wall");
     expect(highest < -0.09f, "it lies below its doors");
+    if (lancer) return;                                // the rules shoot out of the middle of raiders
     Hulls hulls;                                       // the rules shoot from where one sees the mouths
     expect(hulls_load(VKPLAY_SOURCE_ASSETS "/game/hulls", hulls).empty(), "shapes and parts");
     const Mounts out = mounts_of(kind, 0, 1, {0, 0, -1}, 0, arms_built(kind));
@@ -1131,9 +1096,8 @@ int main(int argc, char** argv)
     outlines();
     arrivals();
     lasers_of_a_harrier();
-    bow_of_a_lancer();
-    a_trigger_opens_first();
-    holes_clear(ShipKind::Shrike), holes_clear(ShipKind::Gyrfalcon), holes_clear(ShipKind::Buzzard), holes_clear(ShipKind::Harrier);
+    a_trigger_loads_first();
+    holes_clear(ShipKind::Shrike), holes_clear(ShipKind::Gyrfalcon), holes_clear(ShipKind::Buzzard), holes_clear(ShipKind::Harrier), holes_clear(ShipKind::Lancer);
     nothing_clips(VKPLAY_SOURCE_ASSETS "/models/space/fighter/fighter.gltf");
     helping();
     following(), looking(), what_hands_hold();

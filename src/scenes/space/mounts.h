@@ -22,7 +22,7 @@ struct Mounts {
 // Where the weapons of this ship point that turn, seen from the ship: the first that is not fixed says so. Which mount that is differs from ship to ship.
 glm::vec3 mounts_aim(const Ship& ship);
 // aim: where the weapons point, seen from the ship; a laser on a mount follows it once it is up. kick: 1 when the gun has just fired, going down to 0.
-// `arms`: what lies in the hatches of a fighter. `each`: in the workshop each hatch opens by itself; how far out lasers, gun and missiles are, instead of `armed`. shut: the plates before the bow of a Shrike (bow_shut in ability.h); of a Lancer how far its bow is open. pulls: see drum_of.
+// `arms`: what lies in the hatches of a fighter. `each`: in the workshop each hatch opens by itself; how far out lasers, gun and missiles are, instead of `armed`. shut: the plates before the bow of a Shrike (bow_shut in ability.h). pulls: see drum_of.
 Mounts mounts_of(ShipKind kind, uint8_t side, float armed, const glm::vec3& aim, float kick = 0, const Arms& arms = {}, const std::array<float, 3>* each = nullptr, float shut = 0, const glm::vec3& pulls = {});
 // Where one of the drums of a Harrier is that throw its bow around: it lies along x in there, and its mouths look along y. pulls: how hard the ship is being turned, -1 to 1: nose up, nose left, roll left.
 glm::mat4 drum_of(bool left, const glm::vec3& pulls);

@@ -184,6 +184,7 @@ private:
         glm::vec3 aim = {0, 0, -1}; // where its lasers look: they need a moment
         float kick = 0, flash = 0;  // of its guns
         float shut = 0;             // the plates before the bow of a Shrike
+        glm::vec3 lance = {0, 2.9f, -4.0f}, lance_looks = {0, 0, -1};       // of a Lancer: its tip, and where it looks, in the frame of the ship
         glm::vec3 spin = {}, pulls = {};        // of a Harrier: how it turned a moment ago, and how hard its drums push now (drum_of in mounts.h)
         bool pair = false;          // two guns that shoot together
         int barrel = 0;             // which of them has just fired

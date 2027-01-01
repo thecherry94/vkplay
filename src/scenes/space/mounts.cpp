@@ -31,10 +31,10 @@ constexpr Hole kHarrierLaser = {{5.0635f, 1.2410f, -6.0001f}, {0.24191f, 0.97026
 // The drums ahead of its shoulders, which throw its bow around: where each lies, how far it is rolled outwards with its block, and how far it turns when he pulls as hard as he can (degrees).
 constexpr vec3 kDrum = {4.28f, -0.22f, -9.62f};
 constexpr float kDrumRolled = 14, kDrumPitch = 62, kDrumRoll = 40, kDrumYaw = 46;
-// The bow of a Lancer (tools/space/lancer.py): each blade turns outwards around a line that leans as it does, pushed by two rams from the beam of the gun; between them three mouths above each other, of which two shoot.
-constexpr float kBladeLeans = 0.34f, kBladeOpens = 13, kBladeRam = 1.12f;        // metres back for each metre up; degrees; how large the rams are, which are those of a jack
-constexpr vec3 kBladeHinge = {1.34f, 0, -1.25f}, kRamStands[] = {{0.31f, 0.31f, -3.6146f}, {0.31f, -0.37f, -3.8458f}}, kRamPushes[] = {{0.6939f, 0.3047f, -4.8289f}, {0.6939f, -0.3753f, -5.0601f}};
-constexpr float kLancerMouths[] = {0.50f, -0.74f}, kLancerMouth = -7.95f;
+// What a Lancer carries (tools/space/lancer.py prints these): its lance in a long hole on the crest, below two doors; a gun in each flank, behind one door that swings up. `down`: across that hole, from its upper edge, where the door hangs.
+constexpr Hole kLancerLance = {{0, 2.4785f, -2.3025f}, {0, 0.96802f, -0.25088f}, 0.84f, 0.98f}, kLancerGun = {{1.6239f, -0.2198f, -3.2004f}, {0.99889f, 0.01519f, -0.04469f}, 0.86f, 0.82f};
+constexpr vec3 kLancerDown = {0.01518f, -0.99988f, -0.00068f};
+constexpr float kLancerJacks = 0.88f, kLancerGuns = 0.80f, kLanceMouth = 2.43f, kLanceDoors = 165, kFlankDoor = 112;       // how large jacks and guns are; metres from where the lance turns to its front; degrees
 // The gun of a Shrike lies below the seat, behind two shutters, and slides straight ahead; it jumps back when it fires. Two plates along the walls of the notch shut before it (key B).
 constexpr vec3 kShrikeGun = {0, -0.66f, -5.47f}, kShrikePlate = {1.93f, 0, -12.0f};
 constexpr float kShrikeSlides = 2.5f, kShrikeJumps = 0.7f, kShrikeMouth = 3.2f, kShutters = 0.40f, kPlateRests = 3.4f;
@@ -147,6 +147,33 @@ Mounts holes_of(ShipKind kind, float armed, const vec3& aim, float kick, const A
     };
     const auto comes = [&](float out) { return between(0.34f, 0.80f, out) + 0.035f * std::sin(3.14159265f * between(0.80f, 0.96f, out)); };         // a little too far, and back: one sees that it is heavy
     const auto way_of = [&](const GunFit& fit, float out) { return glm::normalize(glm::mix(vec3(0, 0, -1), fit.fixed ? vec3(0, 0, -1) : aim, between(0.82f, 1.0f, out))); };
+    // book-begin: lance
+    if (kind == ShipKind::Lancer) {
+        const float up = -0.42f + 0.90f * comes(shine);
+        const glm::mat4 crest = doors(kLancerLance, false, "lancer_lance_door_right", "lancer_lance_door_left", kLanceDoors, shine);
+        const vec3 hangs = {0, up, 0.83f}, at = vec3(crest * glm::vec4(hangs, 1)), to = way_of(has.guns[0], shine);
+        const vec3 level = glm::normalize(vec3(to.x, std::max(to.y, -0.10f), to.z));                                   // below it is the crest
+        const vec3 looks = glm::normalize(glm::mix(-glm::normalize(vec3(crest[2])), level, between(0.62f, 0.90f, shine)));
+        jack(add, crest, kLancerLance, {kLancerJacks, kLancerLance.wide / kLancerJacks}, hangs, &looks);
+        add("lancer_lance", 3, glm::translate(glm::mat4(1), at) * in_fork(looks, vec3(crest[1])));
+        m.lasers[0] = m.lasers[1] = at + kLanceMouth * looks, m.bays[0] = m.bays[1] = vec3(crest * glm::vec4(0, 0.30f, -0.7f, 1));
+        const float out = -0.34f + 0.96f * comes(throw_), slid = kBarrelSlides * (between(0.66f, 0.95f, throw_) + 0.035f * std::sin(3.14159265f * between(0.88f, 1.0f, throw_)) - 0.13f * kick);
+        const vec3 aims = way_of(has.guns[1], throw_);
+        for (const int s : {0, 1}) {                        // the right one first. Across it x points down, so at the left z points ahead
+            const vec3 mirror = {s ? -1.0f : 1.0f, 1, 1}, x = glm::normalize(kLancerDown * mirror), y = glm::normalize(kLancerGun.out * mirror);
+            const glm::mat4 f(glm::vec4(x, 0), glm::vec4(y, 0), glm::vec4(glm::cross(x, y), 0), glm::vec4(kLancerGun.at * mirror, 1));
+            add(s ? "lancer_gun_door_left" : "lancer_gun_door_right", 3, glm::rotate(glm::translate(f, vec3(-kLancerGun.wide / 2, 0, 0)), glm::radians(kFlankDoor * between(0, 0.40f, throw_)), vec3(0, 0, 1)));
+            const vec3 lies = {0, out, s ? -0.21f : 0.21f}, place = vec3(f * glm::vec4(lies, 1));
+            const vec3 points = glm::normalize(vec3(s ? std::min(aims.x, 0.0f) : std::max(aims.x, 0.0f), std::clamp(aims.y, -0.22f, 0.25f), aims.z));          // not into the ship, and not into the door
+            jack(add, f, kLancerGun, {kLancerJacks, kLancerGun.wide / kLancerJacks}, lies, &points);
+            const glm::mat4 stands = larger(glm::translate(glm::mat4(1), place) * in_fork(points, y), kLancerGuns);
+            add("fighter_gun", 1, stands), add("fighter_barrel", 1, stands * glm::translate(glm::mat4(1), vec3(0, 0, -slid)));
+            m.guns[s] = place + kLancerGuns * (kGunMouth + slid) * points;
+        }
+        m.barrels = 2, m.bays[2] = vec3(0, 2.9f, -3.2f);
+        return m;
+    }
+    // book-end: lance
     const auto shining = std::min<size_t>(static_cast<size_t>(has.guns[0].gun), 2), thrown = std::clamp<size_t>(static_cast<size_t>(has.guns[1].gun), 3, 5) - 3;
     const Hole& laser = shrike ? kShrikeLaser : buzzard ? kBuzzardLaser : harrier ? kHarrierLaser : kGyrfalconLaser;
     const float size = shrike ? kShrikeLasers : buzzard || harrier ? kBuzzardLasers : kGyrfalconLasers, rests = shrike || buzzard || harrier ? 0.47f : 0.46f, high = -rests + (rests + 0.75f) * comes(shine);
@@ -233,24 +260,7 @@ Mounts mounts_of(ShipKind kind, uint8_t side, float armed, const vec3& aim, floa
         m.barrels = 2;
         return m;
     }
-    if (kind == ShipKind::Shrike || kind == ShipKind::Gyrfalcon || kind == ShipKind::Buzzard || kind == ShipKind::Harrier) return holes_of(kind, armed, aim, kick, has, each, shut, pulls);
-    // book-begin: blades
-    if (kind == ShipKind::Lancer) {                         // shut: how far its bow is open. Weapons out: a finger wide, so that one sees who means it
-        const float open = 0.07f * between(0, 1, armed) + 0.93f * shut;
-        for (const int s : {1, 0}) {
-            const vec3 side = {s ? 1.0f : -1.0f, 1, 1}, hinge = kBladeHinge * side;
-            const glm::mat4 blade = turned(hinge, -side.x * kBladeOpens * open, glm::normalize(vec3(0, 1, kBladeLeans)));
-            add(s ? "lancer_blade_right" : "lancer_blade_left", 3, blade);
-            for (const int i : {0, 1}) {                    // a cylinder that stands, a rod that is pushed
-                const vec3 from = kRamStands[i] * side, to = vec3(blade * glm::vec4(kRamPushes[i] * side - hinge, 1));
-                add("arm_jack_cylinder", 3, larger(glm::translate(none, from) * facing_to(glm::normalize(to - from)), kBladeRam)), add("arm_jack_rod", 3, larger(glm::translate(none, to) * facing_to(glm::normalize(from - to)), kBladeRam));
-            }
-            m.guns[s] = m.lasers[s] = {0, kLancerMouths[s], kLancerMouth + kBladeLeans * kLancerMouths[s]};
-        }
-        m.barrels = 2;
-        return m;
-    }
-    // book-end: blades
+    if (kind == ShipKind::Shrike || kind == ShipKind::Gyrfalcon || kind == ShipKind::Buzzard || kind == ShipKind::Harrier || kind == ShipKind::Lancer) return holes_of(kind, armed, aim, kick, has, each, shut, pulls);
     const auto laser = std::min<size_t>(static_cast<size_t>(has.guns[0].gun), 2), gun_kind = std::clamp<size_t>(static_cast<size_t>(has.guns[1].gun), 3, 5) - 3;       // the numbers in the lists above
     if (is_heavy(kind) || side != 0) {
         const Barrels b = barrels_of(kind);

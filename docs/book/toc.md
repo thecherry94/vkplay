@@ -194,4 +194,4 @@
 37. [A room for each ship](10-a-game/37-a-room-for-each-ship.md)
 38. [The flying tank](10-a-game/38-the-flying-tank.md)
 39. [A ship that turns](10-a-game/39-a-ship-that-turns.md)
-40. [A bow that opens](10-a-game/40-a-bow-that-opens.md)
+40. [Every weapon its own door](10-a-game/40-every-weapon-its-own-door.md)
