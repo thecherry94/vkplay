@@ -225,14 +225,16 @@ heat() { nvidia-smi --query-gpu=clocks_event_reasons_counters.hw_thermal_slowdow
 # First come, first served. With the lock alone, a dozen programs waited, each
 # gave up after ten minutes and began anew behind the others, some for an hour.
 # A ticket is an empty file, named after the time and the process that waits.
-# VKPLAY_YIELDS=1 (tests in the background) is ended when somebody starts `show`, and has to begin again.
+# Whoever wants to play goes before everybody: what has the card then is ended, and has to begin again, unless it has said VKPLAY_KEEPS=1. On 2027-01-01 Philipp waited for somebody's pictures.
 # VKPLAY_FRONT=1 goes before all others: for the one run that a decision waits for, and only if whoever divides the work says so.
 line=${XDG_RUNTIME_DIR:-/tmp}/vkplay-gpu.line
 ticket=
 stand_in_line() {
     local first told=
     mkdir -p "$line"
-    ticket=$line/${VKPLAY_FRONT:+0}$(date +%s%N).$$
+    local first_of_all=${VKPLAY_FRONT:-}
+    [ "$command" = show ] && first_of_all=1
+    ticket=$line/${first_of_all:+0}$(date +%s%N).$$
     : > "$ticket"
     while [ -e "$ticket" ] && first=$(LC_ALL=C ls "$line" | head -n 1) && [ "$line/$first" != "$ticket" ]; do
         [ -d "/proc/${first##*.}" ] || { rm -f "$line/$first"; continue; }   # killed while it waited
@@ -278,9 +280,9 @@ on_card() {
     exec 9> "${XDG_RUNTIME_DIR:-/tmp}/vkplay-gpu.lock"
     local who=${XDG_RUNTIME_DIR:-/tmp}/vkplay-gpu.who
     if ! flock --nonblock 9; then
-        # Whoever wants to play goes before tests that run in the background and have said that they give way (VKPLAY_YIELDS=1). They begin that part anew later.
+        # Whoever wants to play goes before all that runs in the background. It begins anew later.
         if { [ "$command" = show ] || [ -n "${VKPLAY_FRONT:-}" ]; } && [ "$(head -n 1 "$who" 2> /dev/null)" = yields ]; then
-            say "dev.sh: tests in the background have the graphics card (they show no window). They give way now; a few seconds"
+            say "dev.sh: a job in the background has the graphics card. It gives way now; a few seconds"
             "$engine" stop -t 2 vkplay-on-the-card > /dev/null 2>&1 || true
         else
             say "dev.sh: another run of vkplay has the graphics card, perhaps without a window: $(tail -n 1 "$who" 2> /dev/null | cut -c1-90). Waiting up to half an hour"
@@ -288,6 +290,7 @@ on_card() {
         flock --timeout "${VKPLAY_WAIT:-1800}" 9 || { rm -f "$ticket"; fail "the graphics card is still taken (a window left open? see: $engine ps)"; }
     fi
     rm -f "$ticket"
+    [ "$command" = show ] || [ -n "${VKPLAY_KEEPS:-}" ] || VKPLAY_YIELDS=1
     printf '%s\n%s\n' "${VKPLAY_YIELDS:+yields}" "$*" > "$who"
     may_draw "$@"       # once more: waiting may have taken half an hour
     room_for_shaders
