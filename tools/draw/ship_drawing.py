@@ -168,15 +168,17 @@ def sky(seed):
     return np.clip(a, 0, 1)
 
 
-def draw(path, ship, title, idea, length, size_of="", notes=(), paints=None, view=(-52, 20), side=True, seed=0, sun=(-28, 40), fill=(0.55, 0.68, 1.0), plates=None, fov=28, shift=(0.03, 0.03)):
+def draw(path, ship, title, idea, length, size_of="", notes=(), paints=None, view=(-52, 20), side=True, seed=0, sun=(-28, 40), fill=(0.55, 0.68, 1.0), plates=None, fov=28, shift=(0.03, 0.03), eye=None, measures="", samples=110):
     """ship: all its things, both sides. view: from where, degrees around it (0 before its bow, negative at its left) and above it. sun: where the sun stands, counted from there. notes: a place on the ship and a few words.
     paints: {substance: (colour, metal, rough, shines)} instead of PAINTS. plates: how large they are, 1 as on a fighter of 26 m; else by its length. fill: the colour of the planet's faint light from the other side.
-    side: small pictures from the side, above and ahead at the lower edge. shift: moves the ship in the picture, in shares of it. seed: which sky."""
+    side: small pictures from the side, above and ahead at the lower edge. shift: moves the ship in the picture, in shares of it. seed: which sky.
+    For places that are larger than a ship: eye=((x, y, z), (x, y, z)): the camera stands at the first place and looks at the second, instead of `view` (which VKPLAY_VIEW brings back). measures: words instead of its length, width and height.
+    samples: how often each pixel is looked at."""
     global plate_scale
     draft = bool(os.environ.get("VKPLAY_DRAFT"))
     if os.environ.get("VKPLAY_VIEW"):                                # "140,20": from somewhere else, to look at the other side; written beside the picture
         view = tuple(float(q) for q in os.environ["VKPLAY_VIEW"].split(","))
-        path, side = f"{path}_{view[0]:g}", False
+        path, side, eye = f"{path}_{view[0]:g}", False, None
     place = None if draft else wait_for_a_place()                    # noqa: F841  (kept until the program ends)
     plate_scale = plates or min(max((length / 26) ** 0.6, 0.55), 4)
     for name, what in {**PAINTS, **(paints or {})}.items():
@@ -187,7 +189,9 @@ def draw(path, ship, title, idea, length, size_of="", notes=(), paints=None, vie
             bpy.data.objects.remove(o)
     low, high = np.full(3, 1e9), np.full(3, -1e9)
     for t in ship:
-        v = np.array([(t.matrix_world @ p.co)[:] for p in t.data.vertices])
+        v = np.empty(3 * len(t.data.vertices))
+        t.data.vertices.foreach_get("co", v)
+        v = v.reshape(-1, 3) @ np.array(t.matrix_world.to_3x3()).T + np.array(t.matrix_world.translation)
         low, high = np.minimum(low, v.min(axis=0)), np.maximum(high, v.max(axis=0))
     middle, reach = Vector((low + high) / 2), float(np.linalg.norm(high - low)) / 2
     world = bpy.data.worlds.new("sky")
@@ -224,7 +228,10 @@ def draw(path, ship, title, idea, length, size_of="", notes=(), paints=None, vie
     scene.cycles.device, scene.cycles.use_denoising, scene.cycles.max_bounces = "CPU", True, 5
     r.film_transparent = True
     r.image_settings.file_format, r.image_settings.color_mode, r.image_settings.color_depth = "OPEN_EXR", "RGBA", "16"
-    def look(around, up, size, samples, name, ortho=None, moved_by=(0, 0)):
+    def look(around, up, size, samples, name, ortho=None, moved_by=(0, 0), eye=None):
+        if eye:
+            d = (Vector(eye[0]) - Vector(eye[1])).normalized()
+            around, up = math.degrees(math.atan2(d.x, -d.z)), math.degrees(math.asin(d.y))
         a, e = math.radians(around), math.radians(up)
         to = Vector((math.sin(a) * math.cos(e), math.sin(e), -math.cos(a) * math.cos(e)))
         r.resolution_x, r.resolution_y, r.resolution_percentage = *size, 100
@@ -233,7 +240,7 @@ def draw(path, ship, title, idea, length, size_of="", notes=(), paints=None, vie
         if ortho:
             cam.data.ortho_scale = ortho
         away = 3.4 * reach if ortho else 1.02 * reach / math.sin(math.radians(fov) * size[1] / size[0] / 2) * 0.70
-        cam.location, cam.data.clip_end = middle + away * to, 20 * reach
+        cam.location, cam.data.clip_end = Vector(eye[0]) if eye else middle + away * to, 20 * reach
         above = Vector((0, 1, 0)) if abs(up) < 80 else Vector((-1, 0, 0))                # from above the nose looks to the right, as it does from the side
         z = to.normalized()
         x = above.cross(z).normalized()
@@ -246,7 +253,7 @@ def draw(path, ship, title, idea, length, size_of="", notes=(), paints=None, vie
         os.remove(r.filepath)
         return np.maximum(out[..., :3], 0), np.clip(out[..., 3:], 0, 1)
     size = (W // 2, H // 2) if draft else (W, H)
-    a, cover = look(*view, size, 24 if draft else 110, "main", moved_by=shift)
+    a, cover = look(*view, size, 24 if draft else samples, "main", moved_by=shift, eye=eye)
     if draft:
         a, cover = (np.repeat(np.repeat(q, 2, 0), 2, 1) for q in (a, cover))
     # what is very bright spills a little, as it does in the game's lens
@@ -265,5 +272,5 @@ def draw(path, ship, title, idea, length, size_of="", notes=(), paints=None, vie
     import json
     import subprocess
     with open(path + ".json", "w") as f:
-        json.dump({"title": title, "idea": idea, "length": length, "size": [round(float(x), 1) for x in high - low], "size_of": size_of, "notes": [w for _, w in where]}, f)
+        json.dump({"title": title, "idea": idea, "length": length, "size": [round(float(x), 1) for x in high - low], "size_of": size_of, "measures": measures, "notes": [w for _, w in where]}, f)
     subprocess.run([os.environ.get("PYTHON", "python3"), os.path.join(os.path.dirname(os.path.abspath(__file__)), "lettering.py"), path], check=True)
