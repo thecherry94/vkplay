@@ -118,7 +118,7 @@ HudFacts::Shop shop_facts(const Journey& j, const glm::mat4& view_proj)
     s.dark = j.docking.state == Docking::State::Docked ? workshop_dark(w) : 0.0f, s.on = in_workshop(w) || s.dark > 0;
     if (!in_workshop(w)) return s;
     s.ready = w.state == Workshop::State::There && w.since > kComesDown - 0.6, s.inside = w.inside, s.card = w.card, s.bay = w.bay, s.offer = w.offer;
-    s.where = j.traffic.life->posts[j.docking.post].name, s.says = w.said > 0 ? w.says : "", s.good = w.good, s.seen = workshop_seen(j);
+    s.where = j.traffic.life->posts[j.docking.post].name, s.seen = workshop_seen(j), s.says = w.said > 0 ? w.says : s.seen.warns, s.good = w.said > 0 && w.good;
     if (room_of(w.bay) != ShopRoom::Fit) return s;
     s.view_proj = view_proj;
     // The eye is where x, y and w of the picture are all 0.

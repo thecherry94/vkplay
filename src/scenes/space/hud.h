@@ -216,8 +216,6 @@ struct HudFacts {
         struct Mark { int bay = 0, many = 0; glm::vec3 place[2] = {}; float seen[2] = {1, 1}; };        // where a part of his ship is, in the ship's own frame: once, or at both sides. seen: 0 where the hull hides it
         std::vector<Mark> marks;
         glm::mat4 view_proj = glm::mat4(1);     // from that frame into the picture
-        struct Budget { std::string name; float now = 0, with = 0, most = 1; std::string unit, note; };        // as Pen::Limit: of what this ship has only so much, and what the chosen part would take of it
-        std::vector<Budget> budgets;            // energy, weight, heat. Empty as long as the game does not know them: then the numbers of the ship have their place
     } shop;
     struct Desk {                           // the screen of the station where he lies (game/life/desk.h)
         bool on = false;

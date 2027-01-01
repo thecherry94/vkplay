@@ -34,6 +34,7 @@ void powered(ShipNumbers& n, const Ship& ship)
     n.burst *= power_does(ship, power::kBurst);
     n.laser *= power_does(ship, power::kHurts), n.gun *= power_does(ship, power::kHurts);
     n.shield *= power_does(ship, power::kTough), n.shield_back *= power_does(ship, power::kBack);
+    n.turning *= ship.fitted.agile, n.rolling *= ship.fitted.agile, n.grip *= ship.fitted.agile, n.full_after /= ship.fitted.agile;
 }
 // book-end: power
 

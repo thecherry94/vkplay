@@ -44,6 +44,7 @@ struct Places {
     const Sizes& s;
     float u;                    // of this picture, for one of 1440 lines
     bool hatch;                 // he looks at a place for weapons
+    bool tight;                 // the limits of his ship stand at the foot, and take their room from the list
     bool parts;                 // the parts of his ship at the left, and what fits into one of them at the right; else the offers themselves are the list
     float top;                  // the middle of the first heading
     float foot;                 // from here on down the ship as a whole
@@ -52,10 +53,11 @@ struct Places {
     Box aims[2], button, free;  // free: what belongs to the ship
     float after = 0;            // where the words about the chosen one may begin, and where they have to end
     float low = 0;
+    float advice = 0;           // the last line of what would help, if he cannot have it
 
-    Places(const HudFacts::Shop& d, vec2 size) : kind(look().kind), s(kSizes[static_cast<size_t>(kind)]), u(size.y / 1440), hatch(is_hatch(d.bay)), parts(!d.seen.places.empty()), top(head_ends_at(size))
+    Places(const HudFacts::Shop& d, vec2 size) : kind(look().kind), s(kSizes[static_cast<size_t>(kind)]), u(size.y / 1440), hatch(is_hatch(d.bay)), tight(!d.seen.limits.empty()), parts(!d.seen.places.empty()), top(head_ends_at(size))
     {
-        const bool ice = kind == LookKind::Ice, ember = kind == LookKind::Ember, budgets = !d.budgets.empty();
+        const bool ice = kind == LookKind::Ice, ember = kind == LookKind::Ember, budgets = !d.seen.limits.empty();
         const float side = Pen::kSide * size.y;
         foot = (!parts ? 1310 : ice ? (budgets ? 1132.0f : 1184.0f) : ember ? (budgets ? 1040.0f : 1164.0f) : (budgets ? 996.0f : 1180.0f)) * u;
         left = {side, side + (parts ? s.places : s.others) * u}, right = {size.x - side - (s.pad + s.right) * u, size.x - side - s.pad * u};
@@ -75,7 +77,7 @@ struct Places {
 
         button = ice ? Box{{right.y - 520 * u, 1292 * u}, {right.y, 1384 * u}} : ember ? Box{{right.x, 1166 * u}, {right.y, 1262 * u}} : Box{{right.y - 600 * u, 1228 * u}, {right.y, 1334 * u}};
         low = ice ? (parts ? foot - 22 * u : 1262 * u) : button.from.y - 24 * u;
-        if (!d.seen.advice.empty()) low = std::min(low, button.from.y - 66 * u);
+        advice = ice && parts ? foot - 40 * u : button.from.y - 34 * u;
         const bool triggers = d.bay == static_cast<int>(Bay::Triggers);
         y = top + (ember && parts ? (triggers ? 118 : 104) * u : 0);
         if (parts) {
@@ -94,18 +96,18 @@ struct Places {
         after = y;
         free = {{left.y + 56 * u, top}, {right.x - (s.pad + 40) * u, foot - 96 * u}};
     }
-    // What stands below the name of a row: what is in a hatch, what a step brings, where a ship of his is. Signal writes what is in a hatch beside its name.
+    // What stands below the name of a row: what is in a hatch, what a step brings, where a ship of his is. Where there is little room, what is in a hatch stands beside its name.
     bool second(const WorkshopRow& row) const
     {
         if (row.sub.empty() || row.bay == static_cast<int>(Bay::Triggers)) return false;
-        if (row.bay >= 0) return kind != LookKind::Signal;
+        if (row.bay >= 0) return kind != LookKind::Signal && !tight;
         return parts ? !hatch : row.his;
     }
 };
 
 const char* sign_of(int bay)
 {
-    constexpr const char* kSigns[kBays] = {"laser", "gun", "missile", "engine", "shield", "racks", "tank", "hold", "", "", "triggers"};
+    constexpr const char* kSigns[kBays] = {"laser", "gun", "missile", "engine", "shield", "racks", "tank", "hold", "", "", "triggers", "fitting"};
     return bay >= 0 && bay < kBays ? kSigns[bay] : "";
 }
 std::string lower(std::string words) { if (!words.empty() && words[0] >= 'A' && words[0] <= 'Z') words[0] = static_cast<char>(words[0] + 32); return words; }
@@ -250,7 +252,7 @@ void list_at_left(Pen& pen, const HudFacts& f, const Places& p, int lit)
         const Box& b = p.list[i];
         const bool chosen = p.parts ? row.bay == d.bay : static_cast<int>(i) == d.offer;
         const Pen::Row is = chosen ? p.parts && d.inside ? Pen::Row::Open : Pen::Row::Chosen : lit == static_cast<int>(i) ? Pen::Row::Lit : Pen::Row::Plain;
-        if (!row.group.empty()) heading(pen, p, p.left, b.from.y, row.group, i == 0 && p.parts && sizes ? "Size" : i == 0 && !p.parts && levels ? "How hard" : i == 0 && !p.parts ? "Price" : "");
+        if (!row.group.empty()) heading(pen, p, p.left, b.from.y, row.group, p.parts && sizes && row.size > 0 ? "Size" : i == 0 && !p.parts && levels ? "How hard" : i == 0 && !p.parts ? "Price" : "");
         pen.row(b.from, b.to, is);
         if (p.kind != LookKind::Ember && !chosen) pen.hair({p.left.x, b.to.y - pen.thin()}, p.left.y);
         const float y = b.middle().y, in = (p.kind == LookKind::Signal ? 0 : 20) * p.u, strong = p.kind == LookKind::Signal ? 8 * p.u : 20 * p.u;
@@ -275,7 +277,7 @@ void list_at_left(Pen& pen, const HudFacts& f, const Places& p, int lit)
         Letters name = heavier(l.type.name, is);
         name.high = px(p.kind == LookKind::Ice ? 34 : 32);
         const bool two = p.second(row);
-        if (!two && !row.sub.empty() && is_hatch(row.bay) && p.parts) {           // in Signal beside the name, so much of it as there is room for
+        if (!two && !row.sub.empty() && is_hatch(row.bay) && p.parts) {           // beside the name, so much of it as there is room for
             const std::string what = row.sub.substr(0, row.sub.find(','));
             pen.write({end, y}, pen.fitted(what, l.type.label, end - x - pen.wide(row.title, name) - 24 * p.u, px(24)), pen.ink(is, l.label), what, 1);
             end -= pen.wide(what, l.type.label) + 20 * p.u;
@@ -297,7 +299,7 @@ void offers(Pen& pen, const HudFacts& f, const Places& p, int lit)
         const Box& b = p.offers[i];
         const bool chosen = d.inside && static_cast<int>(i) == d.offer;
         const Pen::Row is = chosen ? Pen::Row::Chosen : lit == static_cast<int>(i) ? Pen::Row::Lit : Pen::Row::Plain;
-        if (!row.group.empty() || (i == 0 && p.kind != LookKind::Ember)) heading(pen, p, p.right, b.from.y, !row.group.empty() ? row.group : hatch ? "Fits here" : "Can be built in", signal && !triggers ? "Price" : "");
+        if (!row.group.empty() || (i == 0 && p.kind != LookKind::Ember)) heading(pen, p, p.right, b.from.y, !row.group.empty() ? row.group : hatch ? "Fits here" : d.bay == static_cast<int>(Bay::Ready) ? "Fit the whole ship" : "Can be built in", signal && !triggers ? "Price" : "");
         if (is != Pen::Row::Plain) {                            // in Ember only what is chosen has a ground there: it lies on a pane already, and ends with it
             pen.list.PushClipRect(pen.at(b.from - vec2(p.kind == LookKind::Ember ? 0 : 20 * p.u, 0)), pen.at(b.to));
             pen.row(b.from, b.to, is), pen.list.PopClipRect();
@@ -315,8 +317,8 @@ void offers(Pen& pen, const HudFacts& f, const Places& p, int lit)
             for (const int button : {2, 1}) if (row.buttons & button) pen.emblem({end - 20 * p.u, y}, 44 * p.u, button == 2 ? "right button" : "left button", sign), end -= 52 * p.u;
             end -= 8 * p.u, pen.write({end, y}, l.type.label, pen.ink(is, row.buttons ? l.value : l.quiet), row.value, 1), end -= pen.wide(row.value, l.type.label) + 24 * p.u;
         } else {
-            const std::string& value = row.his && row.value.empty() ? "yours" : row.value;
-            const bool words = row.his || value == "free";
+            const std::string& value = row.value;
+            const bool words = row.his || !(value[0] == '+' || (value[0] >= '0' && value[0] <= '9'));
             Letters t = words ? l.type.sentence : heavier(l.type.number, is);
             if (!words) t.high = px(38);
             const ImU32 c = pen.ink(is, words ? l.label : row.dear ? l.quiet : l.value);
@@ -337,12 +339,13 @@ void offers(Pen& pen, const HudFacts& f, const Places& p, int lit)
 // ---------------------------------------------------------------- all about the chosen one
 
 // book-begin: shop-about
-// Written from above to below. close: 1 as the look wants it, less: lines and rows move together; no letter gets smaller. draws: false, only to know how much room it takes. Returns where it ends.
-float about(Pen& pen, const HudFacts& f, const Places& p, float close, bool draws)
+// Written from above to below. close: 1 as the look wants it, less: lines and rows move together; no letter gets smaller. numbers: so many of them at most, the most important ones. draws: false, only to know how much room it takes. Returns where it ends.
+float about(Pen& pen, const HudFacts& f, const Places& p, float close, size_t numbers, bool draws)
 {
     const DisplayLook& l = look();
     const HudFacts::Shop& d = f.shop;
-    const WorkshopSeen& seen = d.seen;
+    WorkshopSeen seen = d.seen;
+    seen.bars.resize(std::min(seen.bars.size(), numbers));
     const float u = p.u, x = p.right.x, wide = p.right.y - p.right.x, step = glm::mix(1.24f, 1.38f, close);
     const bool ice = p.kind == LookKind::Ice, ember = p.kind == LookKind::Ember, signal = p.kind == LookKind::Signal, compares = !seen.than.empty();
     const WorkshopRow* row = d.offer >= 0 && static_cast<size_t>(d.offer) < seen.offers.size() ? &seen.offers[static_cast<size_t>(d.offer)] : nullptr;
@@ -395,6 +398,7 @@ float about(Pen& pen, const HudFacts& f, const Places& p, float close, bool draw
     }
 
     paragraph(l.type.sentence, l.text, seen.text);
+    if (!seen.changes.empty()) y += 6 * u, paragraph(l.type.sentence, l.title, seen.changes);
     if (d.bay == static_cast<int>(Bay::Triggers)) y += 12 * u, paragraph(l.type.sentence, l.value, seen.how);
     if (!seen.ability.empty()) {                                // what only this ship can do
         y += glm::mix(16.0f, 30.0f, close) * u;
@@ -442,12 +446,14 @@ float about(Pen& pen, const HudFacts& f, const Places& p, float close, bool draw
 }
 // book-end: shop-about
 
+std::vector<std::string> advice_of(const Pen& pen, const HudFacts::Shop& d, const Places& p) { return d.seen.advice.empty() ? std::vector<std::string>() : pen.lines(d.seen.advice, look().type.sentence, p.right.y - p.right.x); }
 // The one button of the screen, or in its place why there is none.
 void button(Pen& pen, const HudFacts::Shop& d, const Places& p, bool lit)
 {
     const DisplayLook& l = look();
     if (d.seen.button.empty() && d.seen.needs.empty()) return;
-    if (!d.seen.advice.empty()) pen.write({p.kind == LookKind::Ice ? p.right.y : p.right.x, p.button.from.y - 34 * p.u}, l.type.sentence, l.text, d.seen.advice, p.kind == LookKind::Ice ? 1.0f : 0.0f);
+    const std::vector<std::string> advice = advice_of(pen, d, p);
+    for (size_t i = 0; i < advice.size(); ++i) pen.write({p.right.x, p.advice - 40 * static_cast<float>(advice.size() - 1 - i) * p.u}, l.type.sentence, l.text, advice[i]);
     if (!d.seen.button.empty()) return pen.press(p.button.from, p.button.to, d.seen.button, p.kind == LookKind::Ice ? nullptr : "Enter", lit);
     pen.press(p.button.from, p.button.to, "", nullptr, false, false);
     pen.write(p.button.middle(), pen.fitted(d.seen.needs, l.type.name, p.button.to.x - p.button.from.x - 40 * p.u, px(28)), l.text, d.seen.needs, 0.5f);
@@ -460,9 +466,9 @@ void whole(Pen& pen, const HudFacts::Shop& d, const Places& p)
     const DisplayLook& l = look();
     const float u = p.u, end = p.right.x - (p.s.pad + 60) * u, room = p.kind == LookKind::Signal ? end - (p.left.y + 32 * u) : end - p.left.x;
     const std::vector<WorkshopFact>& facts = d.seen.whole;
-    const auto many = static_cast<float>(std::max<size_t>(facts.size(), 1)), budgets = static_cast<float>(d.budgets.size());
-    const auto limit = [&](size_t i, vec2 a, vec2 b) { const HudFacts::Shop::Budget& is = d.budgets[i]; pen.limit(a, b, {is.name, is.now, is.with, is.most, is.unit, p.kind != LookKind::Ember || is.with > 0.9f * is.most ? is.note : ""}); };
-    const std::string with = d.seen.than.empty() ? d.seen.ship.empty() ? "" : "Your " + d.seen.ship : "With the " + lower(d.seen.title);
+    const auto many = static_cast<float>(std::max<size_t>(facts.size(), 1)), budgets = static_cast<float>(d.seen.limits.size());
+    const auto limit = [&](size_t i, vec2 a, vec2 b) { const WorkshopLimit& is = d.seen.limits[i]; pen.limit(a, b, {is.name, is.now, is.with, is.most, is.has, is.was, is.of, is.note}); };
+    const std::string with = d.seen.than.empty() ? d.seen.ship.empty() ? "" : "Your " + d.seen.ship : d.bay == static_cast<int>(Bay::Ready) ? "Fitted " + lower(d.seen.title) : "With the " + lower(d.seen.title);
     // A number with its name above it, or below.
     Letters t = l.type.figure;
     t.high = px(p.kind == LookKind::Signal ? 54 : 46);
@@ -474,7 +480,7 @@ void whole(Pen& pen, const HudFacts::Shop& d, const Places& p)
     if (p.kind == LookKind::Ice) {
         pen.hair({p.left.x, p.foot}, pen.size.x - Pen::kSide * pen.size.y, true);
         const float all = pen.size.x - 2 * Pen::kSide * pen.size.y, numbers = budgets > 0 ? 830 * u : 0, each = std::min(500 * u, (all - numbers) / std::max(budgets, 1.0f));
-        for (size_t i = 0; i < d.budgets.size(); ++i) limit(i, {p.left.x + each * static_cast<float>(i), p.foot + 24 * u}, {p.left.x + each * (static_cast<float>(i) + 0.86f), p.foot + 150 * u});
+        for (size_t i = 0; i < d.seen.limits.size(); ++i) limit(i, {p.left.x + each * static_cast<float>(i), p.foot + 24 * u}, {p.left.x + each * (static_cast<float>(i) + 0.86f), p.foot + 150 * u});
         float x = p.left.x + each * budgets;
         if (budgets > 0) pen.list.AddRectFilled({x - 20 * u, p.foot + 32 * u}, {x - 18 * u, p.foot + 136 * u}, l.line), x += 20 * u;
         constexpr float kAt[] = {0, 150, 300, 560};
@@ -482,7 +488,7 @@ void whole(Pen& pen, const HudFacts::Shop& d, const Places& p)
     } else if (p.kind == LookKind::Ember && budgets > 0) {
         pen.write({p.left.x, p.foot + 30 * u}, l.type.group, l.label, with);
         const float each = std::min(490 * u, (end - p.left.x) / budgets);
-        for (size_t i = 0; i < d.budgets.size(); ++i) limit(i, {p.left.x + each * static_cast<float>(i), p.foot + 62 * u}, {p.left.x + each * static_cast<float>(i + 1), p.foot + 250 * u});
+        for (size_t i = 0; i < d.seen.limits.size(); ++i) limit(i, {p.left.x + each * static_cast<float>(i), p.foot + 62 * u}, {p.left.x + each * static_cast<float>(i + 1), p.foot + 250 * u});
         float x = pen.size.x - Pen::kSide * pen.size.y;         // in the line of the keys, from its right end
         t = l.type.number, t.high = px(38);
         const float y = Pen::kFoot * pen.size.y;
@@ -502,7 +508,7 @@ void whole(Pen& pen, const HudFacts::Shop& d, const Places& p)
             name.high = px(30);
             pen.write({x, y + 14 * u}, name, l.title, with);
             const float gap = 46 * u, each = (std::min(room, 986 * u) + gap) / budgets;
-            for (size_t i = 0; i < d.budgets.size(); ++i) limit(i, {x + each * static_cast<float>(i), y + 42 * u}, {x + each * static_cast<float>(i + 1) - gap, y + 190 * u});
+            for (size_t i = 0; i < d.seen.limits.size(); ++i) limit(i, {x + each * static_cast<float>(i), y + 42 * u}, {x + each * static_cast<float>(i + 1) - gap, y + 190 * u});
             y += 210 * u;
         }
         pen.hair({x, y}, x + std::min(room, 986 * u));
@@ -583,9 +589,9 @@ void hud_workshop(const HudFacts& f, Pen& pen)
             // What the keys do. Enter only where it does something.
             const bool can = !d.seen.button.empty(), triggers = d.bay == static_cast<int>(Bay::Triggers);
             if (p.parts && !d.inside) hud_hints(pen, {{"W S", "choose a part"}, {"Enter", triggers ? "change them" : "see what there is"}});
-            else if (d.seen.aims && can) hud_hints(pen, {{"W S", "choose"}, {"E", "how it aims"}, {"Enter", "buy"}});
+            else if (d.seen.aims && can) hud_hints(pen, {{"W S", "choose"}, {"E", "how it aims"}, {"Enter", d.seen.button.starts_with("Swap") ? "swap" : "buy"}});
             else if (d.seen.aims) hud_hints(pen, {{"W S", "choose"}, {"E", "how it aims"}});
-            else if (can) hud_hints(pen, {{"W S", "choose"}, {"Enter", triggers ? "other button" : room == ShopRoom::Training ? "begin" : d.seen.button.starts_with("Fly") ? "fly it" : d.seen.button.starts_with("Go") ? "go aboard" : d.seen.button.starts_with("Swap") ? "swap" : "buy"}});
+            else if (can) hud_hints(pen, {{"W S", "choose"}, {"Enter", triggers ? "other button" : room == ShopRoom::Training ? "begin" : d.seen.button.starts_with("Fly") ? "fly it" : d.seen.button.starts_with("Go") ? "go aboard" : d.seen.button.starts_with("Swap") ? "swap" : d.seen.button.starts_with("Take") ? "take out" : d.seen.button.starts_with("Fit") ? "fit all of it" : "buy"}});
             else hud_hints(pen, {{"W S", "choose"}});
             if (p.parts) marks(pen, d, p, under.bay);
             pen.head(head);
@@ -597,13 +603,18 @@ void hud_workshop(const HudFacts& f, Pen& pen)
                 Letters title = look().type.name;
                 title.high = px(44);
                 std::string where;
-                for (const WorkshopRow& row : d.seen.places) if (row.bay == d.bay) where = row.size > 0 ? std::format("{}size {}", row.sub.ends_with("right") ? "left and right, " : "", row.size) : is_hatch(d.bay) ? "now: " + lower(row.sub) : d.bay == static_cast<int>(Bay::Triggers) ? row.sub : std::format("{} of {} steps built in", row.level, row.of);
+                for (const WorkshopRow& row : d.seen.places) if (row.bay == d.bay) where = row.size > 0 ? std::format("{}size {}", row.sub.ends_with("right") ? "left and right, " : "", row.size) : is_hatch(d.bay) ? "now: " + lower(row.sub) : d.bay == static_cast<int>(Bay::Triggers) || d.bay == static_cast<int>(Bay::Ready) ? row.sub : std::format("{} of {} steps built in", row.level, row.of);
                 pen.write({p.right.x, p.top + 12 * p.u}, title, look().title, kBayNames[std::clamp(d.bay, 0, kBays - 1)]), pen.write({p.right.x, p.top + 62 * p.u}, look().type.label, look().label, where);
             }
             if (p.parts) offers(pen, f, p, under.turns ? -2 : under.offer), whole(pen, d, p);
             // Everything about the chosen one has to fit in. How long it gets goes evenly with how close its lines are.
-            const float loose = about(pen, f, p, 1, false), close = about(pen, f, p, 0, false), low = p.low + 20 * p.u;
-            about(pen, f, p, loose > low && loose > close ? std::clamp((low - close) / (loose - close), 0.0f, 1.0f) : 1.0f, true);
+            // What does not fit even then leaves out its last numbers: why he cannot have it, and what would help, count more.
+            size_t numbers = d.seen.bars.size();
+            const float advice = static_cast<float>(advice_of(pen, d, p).size());
+            const float low = (advice > 0 ? std::min(p.low, p.advice + (8 - 40 * advice) * p.u) : p.low) + 20 * p.u;
+            while (numbers > 2 && about(pen, f, p, 0, numbers, false) > low) --numbers;
+            const float loose = about(pen, f, p, 1, numbers, false), close = about(pen, f, p, 0, numbers, false);
+            about(pen, f, p, loose > low && loose > close ? std::clamp((low - close) / (loose - close), 0.0f, 1.0f) : 1.0f, numbers, true);
             button(pen, d, p, under.takes);
             answer(pen, d, p.left.y + 20 * p.u, p.right.x - (p.s.pad + 20) * p.u, p.foot - 52 * p.u);
         }

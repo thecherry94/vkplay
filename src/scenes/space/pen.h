@@ -64,10 +64,11 @@ struct Pen {
 
     void emblem(glm::vec2 m, float size, std::string_view name, ImU32 c);       // one of emblems(), `size` pixels wide
     void holo(const HoloPicture& picture, glm::vec2 m, float size, ImU32 c);
-    void meter(glm::vec2 a, float wide, float share, ImU32 c, float added = 0);                // a straight limit: a bar, a scale or ticks; added: so much more the chosen thing would take
+    void meter(glm::vec2 a, float wide, float share, ImU32 c, float added = 0);                // a straight limit: a bar, a scale or ticks; added: so much more the chosen thing would take, or below 0 so much less
     void dial(glm::vec2 m, float r, float share, ImU32 c, float added = 0, float warns = 0.9f);       // a round one, open below; warns: from there on it is red
-    struct Limit { std::string name; float now = 0, with = 0, most = 1; std::string unit, note; };
-    void limit(glm::vec2 a, glm::vec2 b, const Limit& is);              // a budget of the ship, with its name and numbers, as the look shows it
+    // now, with: as it is, and with the chosen thing; above `most` there is too much of it. In words: what it would be, what it is, how much there is ("31", "27", "of 46"), and what else is worth saying.
+    struct Limit { std::string name; float now = 0, with = 0, most = 1; std::string has, was, of, note; };
+    void limit(glm::vec2 a, glm::vec2 b, const Limit& is);              // a limit of the ship, with its name and numbers, as the look shows it
     struct Against { std::string name, value, than; float better = 0; };      // better: -1 to 1, 0 the same; than: "33 % more"
     void against(glm::vec2 a, float wide, const Against& is);           // one line of a comparison with his own part
     void ring(glm::vec2 m, glm::vec2 r, float share, ImU32 c, int half = 0);            // a shield around a thing, lying in perspective; half: 1 the far one, -1 the near one, 0 both

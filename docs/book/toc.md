@@ -199,3 +199,4 @@
 41. [Ships made of light](10-a-game/41-ships-made-of-light.md)
 42. [Three looks](10-a-game/42-three-looks.md)
 43. [Armour that ends](10-a-game/43-armour-that-ends.md)
+44. [Room for two wishes](10-a-game/44-room-for-two-wishes.md)

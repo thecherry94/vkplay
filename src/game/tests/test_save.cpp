@@ -87,6 +87,44 @@ void older()
     CHECK(!save_read(std::string(text).replace(text.find("arms 1"), 6, "arms 9"), again).empty(), "a weapon that there never was");
 }
 
+// A pilot from the last evening before ships had limits, as the game wrote him then, with everything that could be bought in every ship. He keeps all of it, flies on, is told, and can sell it again.
+void before_limits()
+{
+    const std::string text = "pilot 1\n# Written by the game. It is only a text; whoever changes it cheats nobody but himself.\nguns 2 0 21 2 1 42 2\nfighter Harrier\n"
+                             "ship Sparrow 2 2 2 2 2 8.000 2 0 21 2 0 42 2\nship Gyrfalcon 2 2 2 2 2 10.000 2 1 21 2 1 42 2\nship Shrike 2 2 2 2 2 10.000 2 0 63 0 1 42 2\nship Buzzard 2 2 2 2 2 11.000 2 0 21 2 0 42 2\n"
+                             "credits 123456.78\nholds 2\nracks 2\ncoils 2\ntanks 2\njets 2\npower 2 2 2\nfuel 9.000\nstanding 57.60 45.60 69.60 83.00 0.00\nat 0 Kestrel\npetrel 1 0 0.00 12.000\nnight 31\nmet 7\nhold ore 20.000\nstore Kestrel plates 502.50\nend\n";
+    Saved s;
+    const std::string wrong = save_read(text, s);
+    CHECK(wrong.empty(), "%s", wrong.c_str());
+    Journey j = somebody(7);
+    save_continues(s, j);
+    const Purse& p = j.purse;
+    CHECK(p.credits == 123456.78 && p.fighter == 1 && p.corvette && p.hold[0] == 20 && p.fuel == 9 && hold_room(p) == 32, "his money and his goods: %.2f", p.credits);
+    size_t over = 0;
+    for (size_t i = 0; i < kOwnShips; ++i) {
+        Purse q = p;
+        fighter_takes(q, i);
+        const Outfit o = outfit_of(q);
+        CHECK(owns(p, i) && o.steps == (std::array<int, kParts>{2, 2, 2, 2, 2}) && arm_in(o.arms, 0) == 2 && (built_in(o.arms, 1) || arm_in(o.arms, 1) == 2) && o.arms.missile == Arms::Torpedo, "%s: %s", kOwn[i].name, outfit_words(o).c_str());
+        over += !load_fits(g_tuning, kOwn[i].kind, o);
+        const Fitted f = fitted_of(g_tuning, kOwn[i].kind, o);
+        CHECK(f.agile > 0.6f && f.agile < 1 && f.fills > 0.7f && f.fills < 1, "%s flies on, slower: %.2f, %.2f", kOwn[i].name, static_cast<double>(f.agile), static_cast<double>(f.fills));
+    }
+    CHECK(over == kOwnShips, "all of them are above a limit");
+    step(j);
+    const Ship& me = *world_find(j.fight.world, j.fight.player);
+    CHECK(me.kind == ShipKind::Harrier && me.arms == p.arms && me.fitted == fitted_of(g_tuning, ShipKind::Harrier, outfit_of(p)) && me.burst_more == 3, "and so he flies");
+    // He is told where he has his ship worked on, and already at the station's door.
+    docking_lies(j, 0), step(j, 200);
+    CHECK(desk_seen(j).cards.size() == 5 && desk_seen(j).cards[3].second == "too much in your ship", "'%s'", desk_seen(j).cards.size() == 5 ? desk_seen(j).cards[3].second.c_str() : "no cards");
+    j.workshop_hand.opens = true, step(j, 600), j.workshop_hand.takes = true, step(j, 10);
+    CHECK(workshop_seen(j).warns.find("It is all yours and it still flies") != std::string::npos, "'%s'", workshop_seen(j).warns.c_str());
+    // And the evening after that all of it is still there.
+    Saved again;
+    CHECK(save_read(save_text(save_of(j)), again).empty() && again.arms == s.arms && again.holds == 2 && again.racks == 2 && again.coils == 2 && again.tanks == 2 && again.jets == 2 && again.credits == s.credits && again.fighter == 1, "nothing is lost over night");
+    for (size_t i = 0; i < kOwnShips; ++i) if (i != 1) CHECK(again.parked[i].his && again.parked[i].coils == 2 && again.parked[i].jets == 2 && arm_in(again.parked[i].arms, 0) == 2, "%s", kOwn[i].name);
+}
+
 void damaged()
 {
     const std::string good = save_text(save_of(rich()));
@@ -137,6 +175,6 @@ int main()
     if (const std::string problem = tuning_load(VKPLAY_SOURCE_ASSETS "/game/tuning.txt", g_tuning); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
     if (const std::string problem = hulls_load(VKPLAY_SOURCE_ASSETS "/game/hulls", g_tuning.hulls); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
     if (const std::string problem = system_load(VKPLAY_SOURCE_ASSETS "/game/system.txt", g_system); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
-    comes_back(), older(), damaged(), files();
+    comes_back(), older(), before_limits(), damaged(), files();
     return all_checked("save");
 }

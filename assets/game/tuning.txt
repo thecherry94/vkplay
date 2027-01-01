@@ -978,3 +978,53 @@ great.large 3200              # to large ones,
 great.giant 7200             # and to giants
 great.radius 7               # metres
 great.reach 9000
+
+# ---- Fitting (src/game/life/fitting.h) ----
+# What each ship that the player fits has: energy from its reactor, and tonnes that its hull carries. A new ship for sale needs these two lines and nothing else here; test game_fitting says if they are missing. As built it uses about two thirds.
+sparrow.reactor 26
+sparrow.carries 36
+harrier.reactor 46
+harrier.carries 66
+gyrfalcon.reactor 31
+gyrfalcon.carries 47
+shrike.reactor 48
+shrike.carries 76
+buzzard.reactor 59
+buzzard.carries 80
+# What takes them: a weapon for a mount of size S, a part for each step in a ship whose largest mount is S; larger ones 1.6, 2.4 and 3.4 times as much, as with prices. Rounded to whole numbers, so that what is on the screen adds up.
+fit.beam.energy 10
+fit.beam.tonnes 8
+fit.pulse.energy 7
+fit.pulse.tonnes 6
+fit.lance.energy 14
+fit.lance.tonnes 10
+fit.autocannon.energy 4
+fit.autocannon.tonnes 10
+fit.scatter.energy 5
+fit.scatter.tonnes 11
+fit.rail.energy 9
+fit.rail.tonnes 13
+fit.bow_gun.energy 6
+fit.bow_gun.tonnes 14
+fit.seekers.energy 3
+fit.seekers.tonnes 6
+fit.swarm.energy 5
+fit.swarm.tonnes 8
+fit.torpedoes.energy 4
+fit.torpedoes.tonnes 12
+fit.hold.energy 0
+fit.hold.tonnes 3
+fit.racks.energy 0
+fit.racks.tonnes 3
+fit.coils.energy 2
+fit.coils.tonnes 2
+fit.tank.energy 0
+fit.tank.tonnes 2
+fit.nozzles.energy 1.5
+fit.nozzles.tonnes 2
+fit.fixed 0.8                # times: a mount that he aims himself is the simpler one
+# What they do. As built nothing changes.
+fit.store 0.3                # the store fills faster by that share if nothing took any energy, and less in proportion
+fit.light 0.1                # it turns and speeds up faster by that share with the lightest weapons and no parts,
+fit.heavy 0.12               # and slower with all that it carries
+fit.hot 1.8                  # seconds: whoever is too hot sooner than that is warned

@@ -38,3 +38,17 @@ Out of the approved design of 2026-12-30 (`ships-and-fights-design.md`): "what t
 ## Not now
 
 Better reactors and radiators as parts; parts from wrecks; the corvette.
+
+## As it was built (2027-01-01)
+
+Where the design left something open, or the tests said otherwise:
+
+- **As built is the zero of everything.** A ship as it left its yard uses 59 to 67 % of both and flies as before, to the bit. Left-over energy gives 30 % between a reactor that feeds nothing and one that is used up; counted from "as built" that is 4 % faster with the lightest weapons and 10 % slower when all of it is used.
+- **Everything at once** needs 1.15 to 1.32 times the energy and 1.49 to 1.68 times the weight. Any two wishes fit (the best of a weapon, or both steps of a part); four of them in 8 of 315 cases.
+- **Above a limit** whatever takes no more energy and no more weight than before may still be exchanged, or an old pilot could not swap a rail gun for an autocannon before he had sold his tank.
+- **Steps are chosen directly:** "as built", I or II, each with what it costs or brings from here. The sentence "the first has to be in before the second" is gone.
+- **Parts are as large as the ship** (as its largest mount), and a mount that he aims himself takes a fifth less.
+- **Ready-made fittings leave room.** Filled up to the limit they fought worse than the ship as built. The one for a fight is weak against Gnats, and says so.
+- **Advice uses the names of the list** ("one step less for the engines"), and is tried out before it is given.
+- **Shield coils work in training** now: they belong to the ship and no longer to the purse.
+- **Nothing is saved**, since all of it follows from what is in the ship.

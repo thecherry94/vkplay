@@ -140,19 +140,25 @@ void other_places()
     v.hand({.opens = true}, kSinks + kComesDown + 0.1);
     v.hand({.bay = static_cast<int>(Bay::Shields)}, 2);
     CHECK(v.j.workshop.out[0] == 0, "no hatch is open there");
-    v.hand({.enters = true}), v.hand({.offer = 1}), v.hand({.takes = true});
-    CHECK(v.j.purse.coils == 0 && !v.j.workshop.good, "not the second before the first");
-    v.hand({.offer = 0}), v.hand({.takes = true});
-    CHECK(v.j.purse.coils == 1 && v.j.purse.credits == 9000 - 3200, "coils");
+    v.hand({.enters = true});
+    CHECK(v.j.workshop.offer == 0 && workshop_seen(v.j).offers[0].title == "As built" && workshop_seen(v.j).offers[0].his, "it begins with what is there");
+    v.hand({.offer = 2}), v.hand({.takes = true});
+    CHECK(v.j.purse.coils == 0 && !v.j.workshop.good && workshop_seen(v.j).needs == "You need 2,400 more", "both steps at once cost 11,400: '%s'", workshop_seen(v.j).needs.c_str());
     v.hand({.offer = 1}), v.hand({.takes = true});
+    CHECK(v.j.purse.coils == 1 && v.j.purse.credits == 9000 - 3200 && v.me().fitted.coils == kCoils, "coils");
+    v.hand({.offer = 2}), v.hand({.takes = true});
     CHECK(v.j.purse.coils == 1 && !v.j.workshop.good, "the second is too dear");
-    v.hand({.backs = true}), v.hand({.bay = static_cast<int>(Bay::Racks)}), v.hand({.enters = true}), v.hand({.takes = true});
+    v.hand({.offer = 0});
+    CHECK(workshop_seen(v.j).button == "Take out, get 2,240", "'%s'", workshop_seen(v.j).button.c_str());
+    v.hand({.takes = true});
+    CHECK(v.j.purse.coils == 0 && v.j.purse.credits == 9000 - 3200 + 2240 && v.me().fitted == Fitted{}, "out again, for seven tenths of the price: %.0f", v.j.purse.credits);
+    v.hand({.backs = true}), v.hand({.bay = static_cast<int>(Bay::Racks)}), v.hand({.enters = true}), v.hand({.offer = 1}), v.hand({.takes = true});
     CHECK(v.j.purse.racks == 1 && v.me().missiles == static_cast<uint32_t>(g_tuning.ships[static_cast<size_t>(ShipKind::Sparrow)].missiles) + 2, "%u missiles", v.me().missiles);
     // What is said on the screen fits what is so, for every place and every row.
     for (int bay = 0; bay < kBays; ++bay) {
         v.hand({.bay = bay});
         if (!v.j.workshop.inside) v.hand({.enters = true});
-        const size_t many = is_hatch(bay) ? 3 : bay == static_cast<int>(Bay::Triggers) ? 6 : bay == static_cast<int>(Bay::Practice) ? static_cast<size_t>(practice_many(v.j.purse)) : bay == static_cast<int>(Bay::Ships) ? kOwnShips + 1 : 2;
+        const size_t many = is_hatch(bay) ? 3 : bay == static_cast<int>(Bay::Triggers) ? 6 : bay == static_cast<int>(Bay::Practice) ? static_cast<size_t>(practice_many(v.j.purse)) : bay == static_cast<int>(Bay::Ships) ? kOwnShips + 1 : 3;
         for (const bool turned : {false, true}) {
             if (turned) v.hand({.turns = true});
             for (size_t row = 0; row < many; ++row) {
@@ -179,7 +185,8 @@ void other_places()
     const WorkshopSeen seen = workshop_seen(v.j);
     const ShipNumbers& sparrow = g_tuning.ships[static_cast<size_t>(ShipKind::Sparrow)];
     CHECK(seen.ship == "Sparrow" && seen.whole.size() == 4 && seen.whole[0].name == "Shield" && seen.whole[0].value == thousands(static_cast<double>(sparrow.shield)), "%zu numbers of a %s", seen.whole.size(), seen.ship.c_str());
-    CHECK(seen.places[0].size == 1 && seen.places[1].size == 1 && seen.places[2].size == 0, "sizes %d, %d", seen.places[0].size, seen.places[1].size);
+    const auto place = [&](Bay bay) { return *std::ranges::find(seen.places, static_cast<int>(bay), &WorkshopRow::bay); };
+    CHECK(place(Bay::Laser).size == 1 && place(Bay::Gun).size == 1 && place(Bay::Missiles).size == 0, "sizes %d, %d", place(Bay::Laser).size, place(Bay::Gun).size);
     v.hand({.bay = static_cast<int>(Bay::Triggers)});
     for (const WorkshopRow& row : workshop_seen(v.j).offers) CHECK((row.buttons == 1) == (row.value == "left button") && (row.buttons == 2) == (row.value == "right button") && (row.buttons == 3) == (row.value == "both buttons"), "%d is %s", row.buttons, row.value.c_str());
     // Each heading over the fights stands over its own: the ships that one can try, and what comes for a corvette.
@@ -206,6 +213,7 @@ void other_places()
         v.hand({.card = card});
         CHECK(static_cast<int>(room_of(v.j.workshop.bay)) == card + 1 && v.j.workshop.inside == (card > 0), "room %d", card);
         if (card == 0) v.hand({.enters = true}), v.hand({.backs = true}), (void)0;
+        if (card == 0) CHECK(workshop_seen(v.j).places[0].bay == static_cast<int>(Bay::Ready) && workshop_seen(v.j).limits.size() == 3, "what is ready-made stands at the top, and the three limits are always there");
         v.hand({.backs = true});
         CHECK(room_of(v.j.workshop.bay) == ShopRoom::Home && v.j.workshop.state == Workshop::State::There, "back before the rooms");
     }
@@ -218,6 +226,75 @@ void other_places()
     CHECK(!in_workshop(v.j.workshop), "gone");
 }
 
+// Energy and weight (test_fitting asks whether the rules are good ones; here somebody stands before the screen). He looks, is told why not, does what he is told, and has it.
+void limits()
+{
+    Visit v;
+    v.lands("Kestrel");
+    v.j.purse.credits = 100000;
+    const auto has = [&] { return load_of(g_tuning, outfit_of(v.j.purse)); };
+    const auto looks = [&](Bay bay, int offer) { if (v.j.workshop.inside) v.hand({.backs = true}); v.hand({.bay = static_cast<int>(bay)}), v.hand({.enters = true}), v.hand({.offer = offer}, 3); return workshop_seen(v.j); };
+    v.hand({.opens = true}, kSinks + kComesDown + 0.1);
+    WorkshopSeen seen = looks(Bay::Laser, 2);
+    CHECK(seen.limits[0].was == "17" && seen.limits[0].has == "21" && seen.limits[0].of == "of 26" && seen.limits[0].note == "5 left" && seen.limits[1].has == "26" && seen.limits[1].of == "of 36 t", "energy: %s, now %s, %s, %s", seen.limits[0].has.c_str(), seen.limits[0].was.c_str(), seen.limits[0].of.c_str(), seen.limits[0].note.c_str());
+    CHECK(seen.limits[2].was == "4.0 s" && seen.limits[2].has == "4.6 s", "heat: %s, now %s", seen.limits[2].has.c_str(), seen.limits[2].was.c_str());
+    CHECK(seen.changes == "Turns 2 % slower, guns recharge 4 % slower.", "'%s'", seen.changes.c_str());
+    v.hand({.takes = true});
+    looks(Bay::Shields, 2), v.hand({.takes = true});
+    CHECK(v.j.purse.coils == 2 && has() == (FitLoad{25, 30}), "%d energy, %d t", has().energy, has().tonnes);
+    seen = looks(Bay::Engines, 2);
+    CHECK(seen.button.empty() && seen.needs == "Needs 2 more energy" && seen.offers[2].value == "no room" && seen.offers[2].dear && seen.limits[0].with > seen.limits[0].most && seen.limits[0].note == "2 too much", "'%s', '%s'", seen.needs.c_str(), seen.limits[0].note.c_str());
+    CHECK(seen.advice.starts_with("To make room: one step less for the shield generator"), "'%s'", seen.advice.c_str());
+    const double credits = v.j.purse.credits;
+    v.hand({.takes = true});
+    CHECK(v.j.purse.jets == 0 && v.j.purse.credits == credits && !v.j.workshop.good && v.j.workshop.says.starts_with("Needs 2 more energy. To make room: "), "and nobody gets it: '%s'", v.j.workshop.says.c_str());
+    looks(Bay::Shields, 1), v.hand({.takes = true});
+    CHECK(looks(Bay::Engines, 2).button == "Buy for 12,300", "he does what it says: '%s'", workshop_seen(v.j).button.c_str());
+    v.hand({.takes = true});
+    CHECK(v.j.purse.jets == 2 && v.me().burst_more == burst_more(v.j.purse) && v.me().fitted == fitted_of(g_tuning, ShipKind::Sparrow, outfit_of(v.j.purse)) && v.me().fitted.agile < 1, "and has it, in his ship as well");
+
+    // All at once: for a price that is right to the credit, and the buttons stay as he likes them.
+    v.j.purse.arms.guns[0].groups = kOnSecond, v.j.purse.hold[0] = 0;
+    for (int i = 0; i < kReady; ++i) {
+        v.j.purse.credits = 100000;
+        seen = looks(Bay::Ready, i);
+        CHECK(!seen.button.empty() && seen.limits[0].with <= seen.limits[0].most && seen.limits[1].with <= seen.limits[1].most && seen.bars.size() == 6, "%s: '%s', '%s'", seen.title.c_str(), seen.button.c_str(), seen.needs.c_str());
+        const Outfit was = outfit_of(v.j.purse);
+        v.hand({.takes = true}, 4);
+        const Outfit is = outfit_of(v.j.purse), made = ready_outfit(g_tuning, ShipKind::Sparrow, static_cast<Ready>(i));
+        CHECK(is.steps == made.steps && arm_in(is.arms, 0) == arm_in(made.arms, 0) && is.arms.missile == made.arms.missile && is.arms.guns[0].groups == kOnSecond, "%s", outfit_words(is).c_str());
+        CHECK(std::abs(v.j.purse.credits - (100000 - outfit_costs(was, is))) < 1e-6, "%.0f credits left", v.j.purse.credits);
+        for (size_t s = 0; s < 3; ++s) CHECK(arm_in(v.j.workshop.shown, s) == arm_in(is.arms, s), "and it lies in the hatches");
+        CHECK(workshop_seen(v.j).needs == "In your ship" && workshop_seen(v.j).offers[static_cast<size_t>(i)].his, "his: '%s'", workshop_seen(v.j).needs.c_str());
+    }
+    outfit_put(v.j.purse, outfit_built(ShipKind::Sparrow)), v.j.purse.credits = 3300;
+    seen = looks(Bay::Ready, 0);
+    CHECK(seen.button.empty() && seen.needs.starts_with("You need ") && seen.advice == "Begin with one step for the shield generator: 3,200.", "'%s', '%s'", seen.needs.c_str(), seen.advice.c_str());
+    // What is in the hold stays there, and so does the hold.
+    Outfit trade = ready_outfit(g_tuning, ShipKind::Sparrow, Ready::Trade);
+    outfit_put(v.j.purse, trade), v.j.purse.hold[0] = 18.5, v.j.purse.credits = 100000, v.run(0.1);
+    seen = looks(Bay::Hold, 0);
+    CHECK(seen.needs == "Sell 7 t first" && seen.button.empty(), "'%s'", seen.needs.c_str());
+    v.hand({.takes = true});
+    CHECK(v.j.purse.holds == 2 && hold_used(v.j.purse) <= hold_room(v.j.purse), "nothing falls out");
+
+    // A pilot who has bought all there was, before there were limits: told at the door and inside, everything is his, nothing can be added, and everything can be taken out.
+    v.j.purse.hold[0] = 0;
+    Outfit all = outfit_built(ShipKind::Sparrow);
+    arm_put(all.arms, 0, 2), arm_put(all.arms, 1, 2), all.arms.missile = Arms::Torpedo, all.steps = {2, 2, 2, 2, 1};
+    outfit_put(v.j.purse, all), v.run(3);
+    while (room_of(v.j.workshop.bay) != ShopRoom::Home) v.hand({.backs = true});
+    CHECK(workshop_seen(v.j).cards[0].says == "too much in your ship", "'%s'", workshop_seen(v.j).cards[0].says.c_str());
+    seen = looks(Bay::Engines, 2);
+    std::printf("%s\n%s: %s\n", seen.warns.c_str(), seen.needs.c_str(), seen.advice.c_str());
+    CHECK(seen.warns.starts_with("Too much in your ship: 7 energy and 21 t. It is all yours and it still flies") && seen.button.empty(), "'%s'", seen.warns.c_str());
+    for (const Bay bay : {Bay::Shields, Bay::Tank, Bay::Hold, Bay::Racks}) {
+        CHECK(!looks(bay, 0).button.empty(), "'%s'", workshop_seen(v.j).needs.c_str());
+        v.hand({.takes = true});
+    }
+    CHECK(load_fits(g_tuning, ShipKind::Sparrow, outfit_of(v.j.purse)) == workshop_seen(v.j).warns.empty(), "%s", workshop_seen(v.j).warns.c_str());
+}
+
 }   // namespace
 
 int main()
@@ -225,6 +302,6 @@ int main()
     if (const std::string problem = tuning_load(VKPLAY_SOURCE_ASSETS "/game/tuning.txt", g_tuning); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
     if (const std::string problem = hulls_load(VKPLAY_SOURCE_ASSETS "/game/hulls", g_tuning.hulls); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
     if (const std::string problem = system_load(VKPLAY_SOURCE_ASSETS "/game/system.txt", g_system); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
-    there_and_back(), exchange(), other_places();
+    there_and_back(), exchange(), other_places(), limits();
     return all_checked("workshop");
 }
