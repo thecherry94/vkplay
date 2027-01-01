@@ -12,6 +12,7 @@ using glm::vec2;
 namespace {
 
 constexpr float kTurn = 6.2831853f;
+constexpr float kAgainstAxis = 0.670f;                       // where the line that stands for his own part is, in a comparison
 constexpr ImU32 kSofter = IM_COL32(165, 165, 165, 255);      // the picture behind a screen gives less light than it has
 vec2 round_at(vec2 m, vec2 r, float turn) { return m + r * vec2(std::sin(turn * kTurn), -std::cos(turn * kTurn)); }       // turn: 0 above, 0.25 at the right
 
@@ -264,7 +265,7 @@ float Pen::head(const Head& is)
     for (const auto& [label, value] : is.has) {
         const bool under = l.kind == LookKind::Signal;
         write({x, title.y + unit(px(under ? 50 : -44))}, l.type.group, l.label, label, 1);
-        figures({x, title.y + unit(px(under ? -6 : 6))}, l.type.figure, l.value, value);
+        write({x, title.y + unit(px(under ? -6 : 6))}, l.type.figure, l.value, value, 1);
         x -= std::max(wide(label, l.type.group), wide(value, l.type.figure)) + unit(px(86));
     }
     const float line_ = head_line(size, is.back), left = p(side, 0).x;
@@ -460,10 +461,15 @@ void Pen::limit(vec2 a, vec2 b, const Limit& is)
         if (!is.note.empty()) write({a.x, top + h * 3.9f}, l.type.label, close ? l.danger : l.label, is.note);
     } else {
         write({a.x, y}, l.type.label, l.label, is.name);
-        if (close) { const float x = a.x + wide(is.name, l.type.label) + unit(px(34)); emblem({x, y}, unit(px(30)), "danger", l.title), write({x + unit(px(24)), y}, l.type.label, l.title, is.note); }
+        // In a narrow picture what is less important is left out: the sign says that it is close, and the ticks say how much it is now.
+        if (close) {
+            const float x = a.x + wide(is.name, l.type.label) + unit(px(34));
+            emblem({x, y}, unit(px(30)), "danger", l.title);
+            if (x + unit(px(24)) + wide(is.note, l.type.label) < b.x + unit(px(12))) write({x + unit(px(24)), y}, l.type.label, l.title, is.note);
+        }
         const float line = y + unit(px(50));
         figures({a.x, line}, l.type.figure, l.value, has, 0), write({a.x + wide(has, l.type.figure) + unit(px(16)), line + unit(px(10))}, l.type.sentence, l.text, of);
-        write({b.x, line + unit(px(12))}, l.type.label, l.label, std::format("{:.0f} now", is.now), 1);
+        if (const std::string now_ = std::format("{:.0f} now", is.now); a.x + wide(has, l.type.figure) + wide(of, l.type.sentence) + wide(now_, l.type.label) + unit(px(36)) < b.x) write({b.x, line + unit(px(12))}, l.type.label, l.label, now_, 1);
         meter({a.x, line + unit(px(42))}, b.x - a.x, now, l.used, add);
         list.AddRectFilled({b.x, line + unit(px(36))}, {b.x + unit(px(3)), line + unit(px(66))}, l.title);
     }
@@ -474,11 +480,12 @@ void Pen::against(vec2 a, float w, const Against& is)
 {
     const DisplayLook& l = look();
     const bool good = is.better > 0, same = is.better == 0;
-    const float right = a.x + w, x = a.x + w * 0.60f, much = std::min(std::abs(is.better), 1.0f);
-    write(a, l.type.sentence, l.text, is.name);
+    const float right = a.x + w, x = a.x + w * 0.645f, much = std::min(std::abs(is.better), 1.0f);
+    write(a, l.type.label, l.text, is.name);
     Letters number = l.type.number;
-    number.high = px(l.kind == LookKind::Ember ? 36.0f : 34.0f);
-    figures({a.x + w * 0.52f, a.y}, number, l.value, is.value);
+    number.high = px(l.kind == LookKind::Ember ? 34.0f : 32.0f);
+    const float at_ = w * (l.kind == LookKind::Ice ? 0.615f : l.kind == LookKind::Ember ? 0.570f : 0.550f);
+    write({a.x + at_, a.y}, fitted(is.value, number, at_ - wide(is.name, l.type.label) - unit(px(18)), px(26)), l.value, is.value, 1);      // its units differ from line to line: there is no column to be kept
     if (l.kind == LookKind::Ice) {
         const float r = unit(px(10));
         if (!same) {
@@ -486,15 +493,15 @@ void Pen::against(vec2 a, float w, const Against& is)
             const ImVec2 up[] = {{m.x - r, m.y + r * 0.7f}, {m.x + r, m.y + r * 0.7f}, {m.x, m.y - r}}, down[] = {{m.x - r, m.y - r * 0.7f}, {m.x + r, m.y - r * 0.7f}, {m.x, m.y + r}};
             if (good) list.AddConvexPolyFilled(up, 3, l.title); else list.AddPolyline(down, 3, l.label, ImDrawFlags_Closed, thin());
         }
-        write({x + r * 4, a.y}, l.type.sentence, good ? l.title : l.label, is.than);
+        write({x + r * 4, a.y}, l.type.label, good ? l.title : l.label, is.than);
         return;
     }
     // A line in the middle is what he has: filled and to the right is better, hollow and to the left is worse.
-    const float m = a.x + w * 0.655f, reach = w * 0.085f, h = unit(px(9));
+    const float m = a.x + w * kAgainstAxis, reach = w * 0.090f, h = unit(px(9));
     list.AddRectFilled({m - thin(), a.y - h * 1.9f}, {m + thin(), a.y + h * 1.9f}, l.title);
     if (good) list.AddRectFilled({m, a.y - h * 0.8f}, {m + reach * std::max(much, 0.12f), a.y + h * 0.8f}, l.kind == LookKind::Ember ? l.lit : l.title);
     else if (!same) list.AddRect({m - reach * std::max(much, 0.12f), a.y - h * 0.8f}, {m, a.y + h * 0.8f}, l.title, 0, 0, std::max(1.0f, unit(px(2))));
-    write({right, a.y}, l.type.sentence, good ? (l.kind == LookKind::Ember ? l.value : l.title) : l.text, is.than, 1);
+    write({right, a.y}, l.type.label, good ? (l.kind == LookKind::Ember ? l.value : l.title) : l.text, is.than, 1);
 }
 
 // book-begin: ring

@@ -27,7 +27,7 @@ constexpr std::array<DisplayLook, static_cast<size_t>(LookKind::kCount)> kLooks 
      .type = {.heading = {UiFace::ArchivoWide, px(58), 0.055f, true}, .name = {UiFace::ArchivoBroadSemiBold, px(37)}, .number = {UiFace::ArchivoBroadSemiBold, px(42)}, .figure = {UiFace::ArchivoBroadSemiBold, px(56)}, .huge = {UiFace::ArchivoBroadSemiBold, px(84)},
               .sentence = {UiFace::ArchivoMedium, px(30)}, .label = {UiFace::ArchivoMedium, px(28)}, .group = {UiFace::ArchivoBroadSemiBold, px(23), 0.075f, true}, .button = {UiFace::ArchivoBroadBold, px(38)}, .key = {UiFace::ArchivoBroadSemiBold, px(25)}}},
     {.kind = LookKind::Signal, .name = "Signal",
-     .title = rgb(0xF1F0EC), .value = rgb(0xF1F0EC), .text = rgb(0xC3C5C4), .label = rgb(0xA2A6A7), .quiet = rgb(0xA2A6A7, 0.62f),
+     .title = rgb(0xF1F0EC), .value = rgb(0xF1F0EC), .text = rgb(0xC3C5C4), .label = rgb(0xA2A6A7), .quiet = rgb(0xA2A6A7, 0.76f),
      .lit = rgb(0xF1F0EC), .line = rgb(0xF1F0EC, 0.30f), .hair = rgb(0xF1F0EC, 0.16f),
      .chosen = rgb(0xFF5B2E, 0.24f), .chosen_end = rgb(0xFF5B2E, 0.08f), .on_chosen = rgb(0xF1F0EC), .open = rgb(0xFF5B2E, 0.24f), .open_end = rgb(0xFF5B2E, 0.08f), .on_open = rgb(0xF1F0EC),
      .button = rgb(0xFF5B2E), .button_end = rgb(0xFF5B2E), .on_button = rgb(0x0B0705),
