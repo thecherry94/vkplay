@@ -107,7 +107,7 @@ bool layouts_create()
     if (!set_create(VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, g.picture_set) || !set_create(VK_DESCRIPTOR_TYPE_SAMPLER, g.sampler_set)) return false;
     const VkDescriptorSetLayout sets[] = {g.picture_set, g.sampler_set};
     return pipeline_layout_create(*g.gpu, sets, VK_SHADER_STAGE_VERTEX_BIT, 4 * sizeof(float), g.ui_layout) &&
-           push_set_layout_create(*g.gpu, kTypes, VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, g.set) &&
+           push_set_layout_create(*g.gpu, kTypes, VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, g.set) &&
            pipeline_layout_create(*g.gpu, {&g.set, 1}, VK_SHADER_STAGE_COMPUTE_BIT, sizeof(Push), g.layout) && sampler_create();
 }
 
@@ -236,7 +236,7 @@ void images_destroy()
 // ---- Small soft pictures ---------------------------------------------------------------------------------------------------------
 
 constexpr VkPipelineStageFlags2 kCompute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, kFragment = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-                                kDrawn = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+                                kVertex = VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT, kDrawn = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
 constexpr VkAccessFlags2 kBlended = VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
 
 glm::vec2 size_of(VkExtent2D e) { return {e.width, e.height}; }
@@ -257,12 +257,12 @@ void pass(VkCommandBuffer cmd, VkPipeline pipeline, const Read& from, const GpuI
     push.mistake = g.mistake;
     const VkDescriptorImageInfo read = {.imageView = from.view, .imageLayout = from.layout}, sampler = {.sampler = g.sampler},
                                 written = {.imageView = to.view, .imageLayout = VK_IMAGE_LAYOUT_GENERAL},
-                                narrow = {.imageView = close ? close->view : VK_NULL_HANDLE, .imageLayout = VK_IMAGE_LAYOUT_GENERAL};
+                                second = {.imageView = close ? close->view : VK_NULL_HANDLE, .imageLayout = VK_IMAGE_LAYOUT_GENERAL};
     const VkWriteDescriptorSet entries[] = {
         image_entry(0, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, read),
         image_entry(1, VK_DESCRIPTOR_TYPE_SAMPLER, sampler),
         image_entry(2, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, written),
-        image_entry(3, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, narrow),
+        image_entry(3, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, second),
     };
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
     vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g.layout, 0, close ? 4 : 3, entries);
@@ -289,10 +289,10 @@ void passes_begin(VkCommandBuffer cmd)
 {
     for (const GpuImage* image : g.fresh) image_to_general(cmd, *image);
     g.fresh.clear();
-    memory_barrier(cmd, kCompute | kFragment, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, kCompute, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+    memory_barrier(cmd, kCompute | kVertex | kFragment, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, kCompute, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
 }
 // What compute passes have written is going to be read while drawing.
-void passes_end(VkCommandBuffer cmd) { memory_barrier(cmd, kCompute, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, kFragment, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT); }
+void passes_end(VkCommandBuffer cmd) { memory_barrier(cmd, kCompute, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, kVertex | kFragment, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT); }
 
 // book-begin: backdrop
 void draw_backdrop(VkCommandBuffer cmd, const DisplayImage& display, GpuTimers* timers)
@@ -418,12 +418,13 @@ void ui_light_after(VkCommandBuffer cmd, const DisplayImage& display, GpuTimers*
     const Pipelines& p = g.pipelines;
     pass(cmd, p.shrink, {g.layer.view, g.layer.extent, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}, g.glow[0]);
     compute_barrier(cmd);
-    pass(cmd, p.soften, read_of(g.glow[0]), g.glow[1], softening(kNarrow, false));
     pass(cmd, p.shrink, read_of(g.glow[0]), g.small[0]);
     compute_barrier(cmd);
     pass(cmd, p.soften, read_of(g.small[0]), g.small[1], softening(kWide, true));
     compute_barrier(cmd);
-    pass(cmd, p.glow, read_of(g.small[1]), g.glow[0], {.strength = g.wanted.glow}, &g.glow[1]);
+    Push mix = softening(kNarrow, false);
+    mix.strength = g.wanted.glow;
+    pass(cmd, p.glow, read_of(g.small[1]), g.glow[1], mix, &g.glow[0]);
     passes_end(cmd);
 
     // The same image was drawn into by the UI, in a pass of its own.
@@ -444,11 +445,13 @@ void ui_light_after(VkCommandBuffer cmd, const DisplayImage& display, GpuTimers*
     };
     vkCmdBeginRendering(cmd, &rendering);
     set_viewport_scissor(cmd, display.extent);
-    const VkDescriptorImageInfo read = {.imageView = g.glow[0].view, .imageLayout = VK_IMAGE_LAYOUT_GENERAL}, sampler = {.sampler = g.sampler};
-    const VkWriteDescriptorSet entries[] = {image_entry(0, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, read), image_entry(1, VK_DESCRIPTOR_TYPE_SAMPLER, sampler)};
+    const VkDescriptorImageInfo read = {.imageView = g.glow[1].view, .imageLayout = VK_IMAGE_LAYOUT_GENERAL}, wide = {.imageView = g.small[1].view, .imageLayout = VK_IMAGE_LAYOUT_GENERAL},
+                                sampler = {.sampler = g.sampler};
+    const VkWriteDescriptorSet entries[] = {image_entry(0, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, read), image_entry(1, VK_DESCRIPTOR_TYPE_SAMPLER, sampler), image_entry(3, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, wide)};
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p.over);
-    vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g.layout, 0, 2, entries);
-    vkCmdDraw(cmd, 3, 1, 0, 0);
+    vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g.layout, 0, 3, entries);
+    constexpr uint32_t kTile = 4;       // as in the shader
+    vkCmdDraw(cmd, (g.small[1].extent.width + kTile - 1) / kTile * ((g.small[1].extent.height + kTile - 1) / kTile) * 6, 1, 0, 0);
     vkCmdEndRendering(cmd);
     gpu_timer_end(timers, cmd, timer);
 }

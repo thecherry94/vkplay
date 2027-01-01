@@ -7,8 +7,8 @@ struct Push {
     float2 ratio;       // pixels of the image read for each one of the image written
     float2 from_size;   // pixels of the image read
     uint2 to_size;      // and of the one written
-    float2 spread;      // soften: standard deviation, in pixels
-    uint reach;         // soften: pairs of pixels to each side
+    float2 spread;      // soften, glow: standard deviation, in pixels
+    uint reach;         // and pairs of pixels to each side
     float strength;     // glow: from 0 to 1
     uint mistake;
     uint unused;
@@ -17,7 +17,7 @@ struct Push {
 [[vk::binding(0, 0)]] Texture2D<float4> from;
 [[vk::binding(1, 0)]] SamplerState between;     // linear; beyond the edge comes the mirror image, so that nothing gets lost there
 [[vk::binding(2, 0)]] [[vk::image_format("rgb10_a2")]] RWTexture2D<float4> to;
-[[vk::binding(3, 0)]] Texture2D<float4> close;  // glow: the narrow part
+[[vk::binding(3, 0)]] Texture2D<float4> close;  // a second image. glow: what shines, as large as what is written; where the glow is laid over the picture: its wide part
 
 // Deliberate mistakes; ui_light.h has the others.
 static const uint kOneRead = 1031, kNotSoftened = 1032, kBlocks = 1033, kNoGlow = 1034, kGlowsInside = 1038;
@@ -57,13 +57,10 @@ void cs_ui_shrink(uint3 id : SV_DispatchThreadID)
 }
 // book-end: shrink
 
-// A bell curve, cut off after `reach` pairs to each side.
-[shader("compute")]
-[numthreads(8, 8, 1)]
-void cs_ui_soften(uint3 id : SV_DispatchThreadID)
+// The pixels around this one, weighed by a bell curve that is cut off after `reach` pairs to each side.
+float3 softened(Texture2D<float4> image, uint2 pixel)
 {
-    if (any(id.xy >= push.to_size)) return;
-    const float2 centre = float2(id.xy) + 0.5, steep = 0.5 / max(push.spread * push.spread, 1e-4);
+    const float2 centre = float2(pixel) + 0.5, steep = 0.5 / max(push.spread * push.spread, 1e-4);
     const int reach = push.mistake == kNotSoftened ? 0 : int(min(push.reach, 4));
     float3 sum = 0;
     float weights = 0;
@@ -75,11 +72,18 @@ void cs_ui_soften(uint3 id : SV_DispatchThreadID)
             const float2 both = one + other;
             const float weight = both.x * both.y;
             if (weight <= 0) continue;
-            sum += weight * read_at(centre + side * (inner * one + outer * other) / both);
+            sum += weight * image.SampleLevel(between, (centre + side * (inner * one + outer * other) / both) / float2(push.to_size), 0).rgb;
             weights += weight;
         }
     }
-    to[id.xy] = float4(sum / weights, 1);
+    return sum / weights;
+}
+
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void cs_ui_soften(uint3 id : SV_DispatchThreadID)
+{
+    if (all(id.xy < push.to_size)) to[id.xy] = float4(softened(from, id.xy), 1);
 }
 
 // book-begin: grow
@@ -111,7 +115,7 @@ void cs_ui_grow(uint3 id : SV_DispatchThreadID)
 void cs_ui_glow(uint3 id : SV_DispatchThreadID)
 {
     if (any(id.xy >= push.to_size)) return;
-    const float3 wide = grown((float2(id.xy) + 0.5) / float2(push.to_size)), narrow = close.Load(int3(int2(id.xy), 0)).rgb;
+    const float3 wide = grown((float2(id.xy) + 0.5) / float2(push.to_size)), narrow = softened(close, id.xy);
     // Where everything around is bright already there is none, or the dark words in a bright row would turn grey. The narrow part knows that
     // within thin strokes only. But beside a row less than half of what the wide part sees is bright, however close one is, and in a row more.
     const float around = max(narrow.r, max(narrow.g, narrow.b)), farther = max(wide.r, max(wide.g, wide.b));
@@ -124,13 +128,30 @@ struct Inside {
     float4 position : SV_Position;
     float2 at : TEXCOORD0;      // from 0 to 1 over the picture
 };
+// book-begin: tiles
+// The picture in tiles of 4 x 4 pixels of the smallest image, 64 x 64 of a picture with 1440 lines. Most of them are far from everything that
+// shines, and drawing nothing there is cheaper than adding nothing: such a tile becomes a point.
+static const int kTile = 4;
+
 [shader("vertex")]
 Inside vs_ui_glow(uint id : SV_VertexID)
 {
-    // One triangle; what lies outside of the picture is cut away.
-    const float2 at = float2(id == 1 ? 2 : 0, id == 2 ? 2 : 0);
-    return {float4(at * 2 - 1, 0, 1), at};
+    uint2 size;
+    close.GetDimensions(size.x, size.y);        // here the wide part of the glow
+    const uint2 tiles = (size + kTile - 1) / kTile;
+    const uint tile = id / 6, corner = id % 6;
+    const int2 first = int2(tile % tiles.x, tile / tiles.x) * kTile;
+    // What a pixel gets comes from up to two pixels farther out. Four are read at once.
+    float3 light = 0;
+    for (int y = 0; y < kTile / 2 + 2; ++y) {
+        for (int x = 0; x < kTile / 2 + 2; ++x) light += close.SampleLevel(between, float2(first - 1 + 2 * int2(x, y)) / float2(size), 0).rgb;
+    }
+    const bool dark = all(light <= 0);
+    const uint2 along = uint2(corner == 1 || corner == 2 || corner == 4, corner == 2 || corner == 4 || corner == 5);
+    const float2 at = min(float2(first + int2(along) * kTile) / float2(size), 1);
+    return {float4(dark ? float2(-2) : at * 2 - 1, 0, 1), at};
 }
+// book-end: tiles
 
 // Laid over the finished picture. Each colour gets that share of what it lacks to full brightness: blending does that.
 [shader("fragment")]
