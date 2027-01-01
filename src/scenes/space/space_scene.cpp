@@ -89,12 +89,13 @@ public:
     void hud(glm::vec2 size) override
     {
         hud_size_ = size;
-        if (!show_hud_) return;
-        // Only what one stops to read lies over the picture out of focus; in flight the picture is what one looks at.
-        const bool stops = facts_.desk.on || facts_.shop.on;
-        ui_light_want({.glow = look().glow, .backdrop = stops});
-        facts_.blurred = stops ? ui_backdrop() : ImTextureID{};
-        hud_draw(facts_, *ImGui::GetBackgroundDrawList(), size);
+        if (show_hud_) {
+            // Only what one stops to read lies over the picture out of focus; in flight the picture is what one looks at.
+            const bool stops = facts_.desk.on || facts_.shop.on;
+            ui_light_want({.glow = look().glow, .backdrop = stops});
+            facts_.blurred = stops ? ui_backdrop() : ImTextureID{};
+            hud_draw(facts_, *ImGui::GetBackgroundDrawList(), size);
+        }
         if (holo_shows_ > 0) holo_looked_at(size);
     }
 

@@ -44,14 +44,12 @@ struct UiStats {
 // it depends on the machine (screenshots). The UI draws into a
 // VK_FORMAT_R8G8B8A8_UNORM view of the target (DisplayImage::view_ui).
 // The typefaces of the displays in a scene (cmake/Fonts.cmake); without them the UI's own letters. Any size of them may be asked for. Wide, Broad: cut wider than the ordinary ones.
-enum class UiFace : unsigned char { Medium, SemiBold, Bold,             // Rajdhani
-                                    SairaWideThin, SairaBroadLight, SairaBroadMedium, SairaBroadBold, Saira, SairaMedium,
+enum class UiFace : unsigned char { SairaWideThin, SairaBroadLight, SairaBroadMedium, SairaBroadBold, Saira, SairaMedium,
                                     ArchivoWide, ArchivoBroadSemiBold, ArchivoBroadBold, ArchivoBroadThin, ArchivoThin, ArchivoLight, Archivo, ArchivoMedium, kCount };
 ImFont* ui_face(UiFace face);
 // In sizes of a letter as a typesetter counts them: what ImGui takes for its size (from the highest to the lowest of all letters), how far the line on which they stand lies below its top, and how high a capital is.
 struct UiFaceMeasures { float size = 1.12f, line = 0.90f, capital = 0.70f; };
 UiFaceMeasures ui_face_measures(UiFace face);
-float ui_face_scale();                  // of Rajdhani
 // Takes the typefaces out of that folder into ImGui's context; ui_create does it, and whoever draws without a card.
 void ui_faces_load(const std::filesystem::path& folder);
 

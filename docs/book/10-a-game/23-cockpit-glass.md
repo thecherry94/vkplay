@@ -16,9 +16,7 @@ The first screen of a station listed everything that could be done there, and it
 
 ## The details
 
-**Glass that hides.** Real glass would show the stars behind the words. Ours lets five percent through, just enough to be felt, and that needs no blur. Two of its corners are cut off, always the same two.
-
-{{code: src/scenes/space/pen.cpp#glass}}
+**Glass that hides.** Real glass would show the stars behind the words. Ours let five percent through, just enough to be felt, and that needed no blur. Two of its corners were cut off, always the same two. It lasted three days: [Three looks](42-three-looks.md) tells what came instead. What the rest of this chapter tells is still so.
 
 **First where, then what.** Pages stood side by side as tabs, and each new thing to do became one more row somewhere. In the end parts of a ship and training fights lay in the same list. "Like why is there not a clean separation", the player asked, and there was no answer. Now a station asks one question, *Where to?*, with five large cards. Behind each card is one kind of thing, a list and a sheet. Esc goes back one step, from everywhere, and it is always written in the same corner.
 
@@ -26,9 +24,7 @@ The first screen of a station listed everything that could be done there, and it
 
 **Marks lie below glass.** Names of far stations are drawn all over the picture, in whatever order they come. A draw list has channels for that: marks go into the lower one, panels into the upper one, and nobody has to think about the order any more.
 
-**Letters.** The typeface is Rajdhani, under a free licence. The build fetches it at a fixed version and checks it, as it does with everything foreign. ImGui makes letters at any size when they are first needed, so all sizes are shares of the picture's height. What it calls the size of a letter is the height of the whole line, 1.28 times what a web page calls it. Without that number the copy never looks like the draft.
-
-{{code: src/scenes/space/pen.cpp#letters}}
+**Letters.** Typefaces under a free licence are fetched by the build at a fixed version and checked, as everything foreign is. ImGui makes letters at any size when they are first needed, so all sizes are shares of the picture's height.
 
 **Descriptions that are true.** Behind every job is a real shortage, so its description can say how much is left and what will stand still without it. The words for "is almost out of", "is running short of" and "is using up its" depend on the number that follows them.
 
@@ -48,7 +44,7 @@ The first screen of a station listed everything that could be done there, and it
 
 ## In our code
 
-`src/scenes/space/pen.*` is the look: letters, panels, rows, keys, bars, icons. `hud_screens.cpp` holds what several screens share and what somebody says (cards, radio, talk), `hud_station.cpp` the pages of a station, `hud.cpp` what lies over the world in flight, `hud_marks.cpp` the marks in it. `cmake/Fonts.cmake` fetches the typeface.
+`src/scenes/space/pen.*` is what screens are made of: letters, rows, keys, bars, emblems. `hud_screens.cpp` holds what several screens share and what somebody says (cards, radio, talk), `hud_station.cpp` the pages of a station, `hud.cpp` what lies over the world in flight, `hud_marks.cpp` the marks in it. `cmake/Fonts.cmake` fetches the typefaces.
 
 {{code: src/scenes/space/hud_screens.cpp#talk}}
 

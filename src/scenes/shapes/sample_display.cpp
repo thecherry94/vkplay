@@ -15,9 +15,9 @@ struct Sheet {
     ImDrawList& list;
     float line;         // of 1440
     ImVec2 at(float x, float y) const { return {x * line, y * line}; }
-    void words(float x, float y, float size, ImU32 color, const char* text, UiFace face = UiFace::Medium) const
+    void words(float x, float y, float size, ImU32 color, const char* text, UiFace face = UiFace::SairaMedium) const
     {
-        list.AddText(ui_face(face), size * line * ui_face_scale(), at(x, y), color, text);
+        list.AddText(ui_face(face), size * line * ui_face_measures(face).size, at(x, y), color, text);
     }
     void box(float x, float y, float w, float h, ImU32 color) const { list.AddRectFilled(at(x, y), at(x + w, y + h), color); }
     void corner(float x, float y, float right, float down, ImU32 color) const
@@ -41,29 +41,29 @@ void sample_display(ImDrawList& list, ImVec2 size, ImTextureID behind, bool whol
     s.words(120, 130, 84, kTitle, "TRADE");
     s.words(420, 160, 42, kText, "Kestrel, port");
     s.box(120, 232, right - 240, 2, blue(70));
-    s.words(120, 262, 24, kLabel, "KESTREL WANTS", UiFace::SemiBold);
+    s.words(120, 262, 24, kLabel, "KESTREL WANTS", UiFace::SairaBroadBold);
     const char* const rows[][2] = {{"Plates", "117"}, {"Fuel", "82"}, {"Lance", "6,960"}, {"Scatter gun", "3,100"}};
     for (int i = 0; i < static_cast<int>(std::size(rows)); ++i) {
         const float y = 320 + 96 * static_cast<float>(i);
         const bool chosen = i == 2;
         if (chosen) s.box(120, y, right - 240, 88, IM_COL32(235, 248, 255, 255));
         else s.box(120, y, right - 240, 88, blue(i == 0 ? 50 : 19));
-        s.words(160, y + 16, 40, chosen ? kInk : kText, rows[i][0], chosen ? UiFace::Bold : UiFace::Medium);
-        s.words(right - 290, y + 10, 50, chosen ? kInk : kValue, rows[i][1], chosen ? UiFace::Bold : UiFace::Medium);
+        s.words(160, y + 16, 40, chosen ? kInk : kText, rows[i][0], chosen ? UiFace::SairaBroadBold : UiFace::SairaMedium);
+        s.words(right - 290, y + 10, 50, chosen ? kInk : kValue, rows[i][1], chosen ? UiFace::SairaBroadBold : UiFace::SairaMedium);
     }
     // A limit: what is used, and one that is nearly reached.
-    s.words(120, 740, 24, kLabel, "ENERGY", UiFace::SemiBold);
+    s.words(120, 740, 24, kLabel, "ENERGY", UiFace::SairaBroadBold);
     s.words(120, 770, 64, kValue, "34");
     s.words(200, 794, 34, kLabel, "of 40");
     s.box(120, 850, 420, 12, blue(46)), s.box(120, 850, 330, 12, blue(255));
-    s.words(620, 740, 24, kLabel, "HEAT", UiFace::SemiBold);
+    s.words(620, 740, 24, kLabel, "HEAT", UiFace::SairaBroadBold);
     s.words(620, 770, 64, kDanger, "29");
     s.words(700, 794, 34, kLabel, "of 30");
     s.box(620, 850, 420, 12, blue(46)), s.box(620, 850, 300, 12, blue(255)), s.box(920, 850, 100, 12, kDanger);
     s.words(120, 920, 32, kText, "Hold the trigger for a second, then one huge hit.");
     s.words(120, 966, 32, kText, "After three it has to cool down.");
     s.box(right - 620, 1250, 500, 92, kGoal);
-    s.words(right - 560, 1268, 42, kInk, "Buy and fit  6,960", UiFace::Bold);
+    s.words(right - 560, 1268, 42, kInk, "Buy and fit  6,960", UiFace::SairaBroadBold);
 
     if (whole) return;
 

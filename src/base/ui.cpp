@@ -28,7 +28,7 @@ void check_result(VkResult result)
 namespace {
 constexpr size_t kFaces = static_cast<size_t>(UiFace::kCount);
 ImFont* g_faces[kFaces] = {};
-constexpr const char* kFaceFiles[kFaces] = {"Rajdhani-Medium", "Rajdhani-SemiBold", "Rajdhani-Bold", "SairaExpanded-ExtraLight", "SairaSemiExpanded-Light", "SairaSemiExpanded-Medium", "SairaSemiExpanded-SemiBold", "Saira-Regular", "Saira-Medium",
+constexpr const char* kFaceFiles[kFaces] = {"SairaExpanded-ExtraLight", "SairaSemiExpanded-Light", "SairaSemiExpanded-Medium", "SairaSemiExpanded-SemiBold", "Saira-Regular", "Saira-Medium",
                                              "ArchivoExpanded-Medium", "ArchivoSemiExpanded-SemiBold", "ArchivoSemiExpanded-Bold", "ArchivoSemiExpanded-ExtraLight", "Archivo-Thin", "Archivo-Light", "Archivo-Regular", "Archivo-Medium"};
 }   // namespace
 ImFont* ui_face(UiFace face)
@@ -39,9 +39,8 @@ ImFont* ui_face(UiFace face)
 UiFaceMeasures ui_face_measures(UiFace face)
 {
     if (!g_faces[static_cast<size_t>(face)]) return {};
-    return face <= UiFace::Bold ? UiFaceMeasures{1.276f, 0.930f, 0.640f} : face <= UiFace::SairaMedium ? UiFaceMeasures{1.574f, 1.135f, 0.688f} : UiFaceMeasures{1.088f, 0.878f, 0.686f};
+    return face <= UiFace::SairaMedium ? UiFaceMeasures{1.574f, 1.135f, 0.688f} : UiFaceMeasures{1.088f, 0.878f, 0.686f};
 }
-float ui_face_scale() { return ui_face_measures(UiFace::Medium).size; }
 void ui_faces_load(const std::filesystem::path& folder)
 {
     for (size_t i = 0; i < kFaces; ++i) {

@@ -1,5 +1,5 @@
 # The typefaces of the game's displays (src/scenes/space/look.h says which is used where), all under the SIL Open Font License: Saira and Archivo by Omnibus-Type, in cuts of fixed width and weight, and Rajdhani by the
-# Indian Type Foundry for what has not been moved to the looks. Fetched at fixed versions and checked; not committed. Without them the UI's own letters take their place, which is a warning and no error.
+# Indian Type Foundry for the words on hulls and walls (tools/space). Fetched at fixed versions and checked; not committed. Without them the UI's own letters take their place, which is a warning and no error.
 set(VKPLAY_FONTS_RAJDHANI 8772f86137e17678cbd3584ca9a3c9486c3e7e50)
 set(VKPLAY_FONTS_SAIRA c9d45ed2d56abb57e97c615cb89d0b9c9319e848)
 set(VKPLAY_FONTS_ARCHIVO 211127690e8ff106c36c935f7e5e697114cff103)

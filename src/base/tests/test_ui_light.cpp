@@ -123,16 +123,16 @@ void some_screen(ImDrawList& list, glm::vec2 size)
     list.AddRectFilled({h * 0.05f, h * 0.4f}, {size.x * 0.8f, h * 0.46f}, kWhite);
     for (int i = 0; i < 6; ++i) {
         const ImU32 color = i == 2 ? kInk : i == 4 ? IM_COL32(255, 107, 87, 180) : kBlue;
-        list.AddText(ui_face(UiFace::Medium), h * 0.04f, {h * 0.06f, h * (0.21f + 0.1f * static_cast<float>(i))}, color, "Lance 6,960 of 30 t");
+        list.AddText(ui_face(UiFace::SairaMedium), h * 0.04f, {h * 0.06f, h * (0.21f + 0.1f * static_cast<float>(i))}, color, "Lance 6,960 of 30 t");
     }
     list.AddLine({h * 0.02f, h * 0.15f}, {size.x * 0.7f, h * 0.87f}, kWhite, 1.7f);
     list.AddCircle({size.x * 0.5f, h * 0.7f}, h * 0.1f, kBlue, 64, 3);
     // Whoever asks ImGui's backend for another sampler puts everything back afterwards, the pipeline too.
     const ImGuiPlatformIO& backend = ImGui::GetPlatformIO();
     list.AddCallback(backend.DrawCallback_SetSamplerNearest, nullptr);
-    list.AddText(ui_face(UiFace::Medium), h * 0.04f, {h * 0.06f, h * 0.81f}, kWhite, "hard pixels");
+    list.AddText(ui_face(UiFace::SairaMedium), h * 0.04f, {h * 0.06f, h * 0.81f}, kWhite, "hard pixels");
     list.AddCallback(backend.DrawCallback_ResetRenderState, nullptr);
-    list.AddText(ui_face(UiFace::Medium), h * 0.04f, {h * 0.06f, h * 0.85f}, kBlue, "and soft ones");
+    list.AddText(ui_face(UiFace::SairaMedium), h * 0.04f, {h * 0.06f, h * 0.85f}, kBlue, "and soft ones");
 }
 
 // ---- What is right ------------------------------------------------------------------------------------------------------------------
@@ -214,7 +214,7 @@ bool words_stay_dark(Rig& rig)
             const Draw row = [&](ImDrawList& list, glm::vec2 size) {
                 const float line = size.y / 1440, high = 2 * letters;
                 list.AddRectFilled({0, 700 * line}, {size.x, (700 + high) * line}, color);
-                list.AddText(ui_face(UiFace::Bold), letters * line * ui_face_scale(), {40 * line, (700 + 0.4f * letters) * line}, kInk, "Buy and fit 6,960 HMW");
+                list.AddText(ui_face(UiFace::SairaBroadBold), letters * line * ui_face_measures(UiFace::SairaBroadBold).size, {40 * line, (700 + 0.4f * letters) * line}, kInk, "Buy and fit 6,960 HMW");
             };
             const Picture direct = rig.shot(kBlack, {}, row), glows = rig.shot(kBlack, {.glow = 0.5f}, row);
             int most = 0;
@@ -247,9 +247,9 @@ bool glow_is_calculated(Rig& rig)
         const float line = size.y / 1440;
         list.AddRectFilled({0.1f * size.x, 200 * line}, {0.9f * size.x, 212 * line}, kBlue);
         list.AddRectFilled({0.3f * size.x, 400 * line}, {size.x, 490 * line}, kWhite);
-        list.AddText(ui_face(UiFace::Bold), 50 * line, {0.35f * size.x, 420 * line}, kInk, "Lance 6,960");
-        list.AddText(ui_face(UiFace::Medium), 100 * line, {0.1f * size.x, 700 * line}, IM_COL32(255, 107, 87, 255), "29");
-        list.AddText(ui_face(UiFace::Medium), 42 * line, {0.1f * size.x, 900 * line}, IM_COL32(185, 233, 255, 255), "Hold the trigger");
+        list.AddText(ui_face(UiFace::SairaBroadBold), 50 * line, {0.35f * size.x, 420 * line}, kInk, "Lance 6,960");
+        list.AddText(ui_face(UiFace::SairaMedium), 100 * line, {0.1f * size.x, 700 * line}, IM_COL32(255, 107, 87, 255), "29");
+        list.AddText(ui_face(UiFace::SairaMedium), 42 * line, {0.1f * size.x, 900 * line}, IM_COL32(185, 233, 255, 255), "Hold the trigger");
         list.AddLine({0.2f * size.x, 1000 * line}, {0.8f * size.x, 1300 * line}, kWhite, 4 * line);
     };
     const Picture direct = rig.shot(kBlack, {}, bright), glows = rig.shot(kBlack, {.glow = 0.5f}, bright);

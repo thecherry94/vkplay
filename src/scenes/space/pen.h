@@ -1,5 +1,4 @@
-// What everything a pilot reads is drawn with. The upper half is the old one way to look, glass with two corners off, and goes when nothing uses it any more; the lower half is the kit of the three looks (look.h).
-// hud*.cpp say what is written and where.
+// What everything a pilot reads is drawn with: the parts of a screen, which each of the three looks (look.h) draws in its own way. hud*.cpp say what is written and where.
 //
 // Everything is counted in shares of the picture's height, so it looks alike at 1080 and at 1440 lines.
 #pragma once
@@ -16,15 +15,10 @@
 #include <string>
 #include <vector>
 
-constexpr ImU32 kPlain = IM_COL32(217, 239, 255, 245), kSoft = IM_COL32(150, 188, 212, 235);
-constexpr ImU32 kLabel = IM_COL32(127, 169, 196, 255);          // on glass, for what stands over a number
-constexpr ImU32 kCyan = IM_COL32(94, 196, 255, 255), kAmber = IM_COL32(255, 181, 71, 255), kPale = IM_COL32(255, 207, 134, 255);
-constexpr ImU32 kTheirs = IM_COL32(255, 120, 60, 240), kWarn = IM_COL32(255, 82, 60, 255), kGood = IM_COL32(111, 224, 168, 245);
 ImU32 faded(ImU32 colour, float share);
 
 // As in life/standing.h.
 constexpr const char* kFeelsWords[] = {"hostile", "unfriendly", "neutral", "friendly", "trusted"};
-ImU32 feels_colour(int feels);
 std::string how_fast(double speed);
 std::string capitals(std::string words);
 
@@ -40,25 +34,10 @@ struct Pen {
     void ring(glm::vec2 m, float r, ImU32 c, float thick = 1) { list.AddCircle(at(m), r, c, 0, thick * thin()); }
     void corners(glm::vec2 m, float r, ImU32 c, float thick = 1);
 
-    // Letters: `high` is their size, as a share of the picture's height; m: at the middle of the line, `align` 0: its beginning, 1: its end.
-    void text(glm::vec2 m, float high, ImU32 c, const std::string& words, float align = 0.5f, UiFace face = UiFace::SemiBold);
-    void spaced(glm::vec2 m, float high, ImU32 c, const std::string& words, float gap, UiFace face = UiFace::SemiBold);      // from its beginning, with room between the letters
-    float width(const std::string& words, float high, UiFace face = UiFace::SemiBold) const;                                 // pixels
-    std::vector<std::string> wrapped(const std::string& words, float high, float room, UiFace face = UiFace::Medium) const;  // room: pixels
-    // A line in the open, on a soft dark band, so that it can be read before a planet.
-    void banner(glm::vec2 m, float high, ImU32 c, const std::string& words, UiFace face = UiFace::SemiBold);
-
     // Marks lie below all glass, whatever is drawn first (two channels of the list, hud_draw).
     void above(bool glass) { list.ChannelsSetCurrent(glass ? 1 : 0); }
-    void shade(glm::vec2 from, glm::vec2 to);           // only dark enough that words can be read before a planet; it has no edge
-    // Glass: from, to in pixels. The right upper corner and the left lower one are off.
-    void panel(glm::vec2 from, glm::vec2 to, float share = 1, float cut = 0.030f, ImU32 edge = kCyan);
-    void tint(glm::vec2 from, glm::vec2 to, float cut, ImU32 colour);                     // over such a panel: that it is chosen
-    void row(glm::vec2 from, glm::vec2 to, bool chosen, bool lit = false);
-    float key(glm::vec2 from_middle, const std::string& name, float high = 0.0215f);        // a key of the keyboard; returns where it ends, in pixels
-    void button(glm::vec2 from, glm::vec2 to, const std::string& words, bool first, bool lit);
 
-    // ---- The kit of the looks. Places are pixels. Words: m is the middle of the height of their capitals, at their beginning (align 0), middle or end (1).
+    // Places are pixels. Words: m is the middle of the height of their capitals, at their beginning (align 0), middle or end (1).
     ImTextureID out_of_focus = {};          // the picture behind, ui_backdrop(); none: only dark
     void write(glm::vec2 m, const Letters& type, ImU32 c, const std::string& words, float align = 0);
     void figures(glm::vec2 m, const Letters& type, ImU32 c, const std::string& number, float align = 1);     // every figure as wide as a zero, so that columns stand straight
