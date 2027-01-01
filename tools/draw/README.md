@@ -26,6 +26,10 @@ heavy; of `second-draft.md` the tables of ships and raiders, for what the ship i
 8. What one remembers is **where the mass sits**: wide or narrow, hunched or stretched, what stands apart and what is missing. That is also how variants differ. Never a mechanism on show, never an object from elsewhere, never a joke. If its idea needs a sentence to be believed, it is the wrong idea.
 9. Nobody builds a hull that splits along its middle, a wing without a reason, a part that hangs by a corner. Whatever is joined has a root, a collar or a beam. No violet. No ship of another game.
 
+10. **Calm is not empty.** Philipp, 2027-01-01, about a black giant that was one bar with three seams: "I don't like the vibe and look and feel of the stranger at all. The colors are cool but the shape is too simple. It's just a block in space", and about a flagship of three layers: "could also use more love". A shape needs three
+    sizes at once: three to five large masses that one reads from afar and that change as one flies around; within them twenty to sixty middle ones, such as terraces, recesses, bays, batteries, radiators, a superstructure, gaps with depth; and the small ones of true size, in clusters. What is missing is nearly always the middle.
+    The larger the ship, the more of them: a hull of 700 m with the parts of a fighter looks like a model.
+
 **The test:** take away all details. Does the bare hull already look like a ship one would want to fly, or fear? If not, no detail helps.
 
 ## The picture
