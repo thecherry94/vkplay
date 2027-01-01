@@ -19,8 +19,8 @@ Philipp, 2027-01-01: "Our goal should be to be on the same level or even surpass
 
 ## Chosen from the drawings (`docs/superpowers/research/ships/drawn`)
 
-Philipp, 2027-01-01: "Bulwark A. Gnat can be the crappy starter ship or one of them. For this Gnat C is perfect. But Gnat A and B are also good design on their own and can be kept for future ships. Marabou A. Petrel B." Built first: Bulwark A and Gnat C, the Gnat with a cockpit of its own, since one is to fly it.
-The Stranger is drawn anew, in the same colours ("It's just a block in space"), the Meridian gets "more love"; the Caracara and Kestrel, outside and inside, are being drawn.
+Philipp, 2027-01-01: "Bulwark A. Gnat can be the crappy starter ship or one of them. For this Gnat C is perfect. But Gnat A and B are also good design on their own and can be kept for future ships. Marabou A. Petrel B." And then: "Caracara B" (a broad head of armour on a freighter's body, fighters out of the open hold). Built first: Bulwark A and Gnat C, the Gnat with a cockpit of its own, since one is to fly it.
+The Stranger is drawn anew, in the same colours ("It's just a block in space"), the Meridian gets "more love"; Kestrel, outside and inside, is being drawn.
 
 ## What each ship has from now on
 
