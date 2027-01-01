@@ -50,6 +50,12 @@ constexpr Sign kSigns[] = {
     {"left button", "M12 20C12 8 36 8 36 20V32C36 46 12 46 12 32ZM12 22H36M24 11V22M15 20C15 14 19 12.5 22 12V20ZM17 19C17 16 19 14.5 21 14V19Z"},
     {"right button", "M12 20C12 8 36 8 36 20V32C36 46 12 46 12 32ZM12 22H36M24 11V22M33 20C33 14 29 12.5 26 12V20ZM31 19C31 16 29 14.5 27 14V19Z"},
     {"danger", "M24 6L45 42H3ZM24 18V30M24 35V37.5"},
+    {"ship", "M24 4L29 18L30 26L44 34V39L30 36L28 42H20L18 36L4 39V34L18 26L19 18ZM21.5 21H26.5M24 26V36"},
+    {"smelter", "M5 42V24L16 30V24L27 30V6H35V30L43 24V42ZM12 36H17M23 36H28M34 36H39"},
+    {"store", "M5 42V17L24 6L43 17V42ZM13 42V24H35V42M13 30H35M13 36H35"},
+    {"power", "M24 3V11M24 37V45M3 24H11M37 24H45M9.2 9.2L14.8 14.8M33.2 33.2L38.8 38.8M38.8 9.2L33.2 14.8M14.8 33.2L9.2 38.8M24 15A9 9 0 1 0 24.01 15Z"},
+    {"unlisted", "M8 42V16L30 9V42ZM30 20L41 25V42H30M14 22H20M14 30H20M4 42H45"},
+    {"corvette", "M4 27L10 20H32L45 25L32 31H10ZM14 20V14H20V20M25 20V16H30V20M6 31V36H13V31M17 25.5H30"},
 };
 // book-end: emblems
 
@@ -214,6 +220,8 @@ std::pair<vec2, vec2> way_back_at(vec2 size)
     const float y = look().kind == LookKind::Ice ? 82.0f : look().kind == LookKind::Ember ? 89.0f : 104.0f, unit = size.y / 1440;
     return {vec2(Pen::kSide * 1440 - 20, y - 40) * unit, vec2(Pen::kSide * 1440 + 170, y + 40) * unit};
 }
+static float head_line(vec2 size, bool back) { return (look().kind == LookKind::Ice ? (back ? 232.0f : 200.0f) : look().kind == LookKind::Ember ? 156.0f : 196.0f) * size.y / 1440; }
+float head_ends_at(vec2 size, bool back) { return head_line(size, back) + (look().kind == LookKind::Signal ? 50.0f : 48.0f) * size.y / 1440; }
 float Pen::head(const Head& is)
 {
     const DisplayLook& l = look();
@@ -240,14 +248,14 @@ float Pen::head(const Head& is)
         figures({x, title.y + unit(px(under ? -6 : 6))}, l.type.figure, l.value, value);
         x -= std::max(wide(label, l.type.group), wide(value, l.type.figure)) + unit(px(86));
     }
-    const float line_ = p(0, l.kind == LookKind::Ice ? (is.back ? 232.0f : 200.0f) : l.kind == LookKind::Ember ? 156.0f : 196.0f).y, left = p(side, 0).x;
+    const float line_ = head_line(size, is.back), left = p(side, 0).x;
     if (l.kind == LookKind::Signal) {                                       // the crosses of its grid instead of a line
         for (const float at_ : {left, title.x, size.x * 0.5f, right}) line({at_ - unit(px(9)), line_}, {at_ + unit(px(9)), line_}, l.quiet), line({at_, line_ - unit(px(9))}, {at_, line_ + unit(px(9))}, l.quiet);
-        return line_ + unit(px(50));
+        return head_ends_at(size, is.back);
     }
     hair({left, line_}, right, true);
     if (l.kind == LookKind::Ember) for (int i = 0; left + unit(px(16)) * static_cast<float>(i) <= right; ++i) list.AddRectFilled({left + unit(px(16)) * static_cast<float>(i), line_}, {left + unit(px(16)) * static_cast<float>(i) + thin(), line_ + unit(px(i % 10 == 0 ? 11.0f : 6.0f))}, l.line);
-    return line_ + unit(px(48));
+    return head_ends_at(size, is.back);
 }
 // book-end: head
 
@@ -317,11 +325,12 @@ std::vector<std::string_view> emblems()
     for (const Sign& s : kSigns) out.push_back(s.name);
     return out;
 }
-void Pen::emblem(vec2 m, float wide_, std::string_view name, ImU32 c)
+void Pen::emblem(vec2 m, float wide_, std::string_view name, ImU32 c) { emblem(m, wide_, name, c, std::max(1.2f, wide_ / 48 * (look().kind == LookKind::Ember ? 2.6f : 2.1f))); }
+void Pen::emblem(vec2 m, float wide_, std::string_view name, ImU32 c, float thick)
 {
     const auto* sign = std::ranges::find(kSigns, name, &Sign::name);
     if (sign == std::end(kSigns)) return;
-    const float k = wide_ / 48, thick = std::max(1.2f, k * (look().kind == LookKind::Ember ? 2.6f : 2.1f));
+    const float k = wide_ / 48;
     const auto place = [&](vec2 p) { return at(m + (p - 24.0f) * k); };
     const char* s = sign->path.data();
     const char* const end = s + sign->path.size();
@@ -486,3 +495,32 @@ void Pen::ring(vec2 m, vec2 r, float share, ImU32 c, int half)
     }
 }
 // book-end: ring
+
+// ---------------------------------------------------------------- for cards, long names, and what one does seldom
+
+Letters Pen::fitted(const std::string& words, Letters type, float room, float least) const
+{
+    if (const float has = wide(words, type); has > room) type.high = std::max(least, std::floor(type.high * 1440 * room / has) / 1440);
+    return type;
+}
+void Pen::card(vec2 a, vec2 b, Row is)
+{
+    const DisplayLook& l = look();
+    // The point of a row in Ember shows to what stands beside it, and that is another card here.
+    if (l.kind == LookKind::Ember && is == Row::Chosen) { list.AddRectFilledMultiColor(at(a), at(b), l.chosen, l.chosen_end, l.chosen_end, l.chosen); return; }
+    row(a, b, is);
+    if (l.kind == LookKind::Ember || is == Row::Chosen) return;
+    if (is == Row::Plain) list.AddRectFilledMultiColor(at(a), at(b), faded(l.lit, 0.08f), faded(l.lit, 0.08f), faded(l.lit, 0.02f), faded(l.lit, 0.02f));
+    hair(a, b.x, true);
+}
+void Pen::other(vec2 a, vec2 b, const std::string& words, const char* key, bool lit)
+{
+    const DisplayLook& l = look();
+    if (lit) list.AddRectFilled(at(a), at(b), faded(l.lit, 0.16f));
+    list.AddRect(at(a), at(b), faded(l.label, lit ? 1.0f : 0.6f), l.kind == LookKind::Ice ? 0 : unit(px(4)), 0, std::max(1.0f, unit(px(2))));
+    Letters t = l.type.button;
+    t.high = px(31);
+    const float y = (a.y + b.y) * 0.5f, cap = key ? std::max(wide(key, l.type.key) + unit(px(22)), unit(px(42))) + unit(px(18)) : 0, x = (a.x + b.x - cap - wide(words, t)) * 0.5f;
+    if (key) tap({x, y}, key);
+    write({x + cap, y}, t, lit ? l.title : l.text, words);
+}

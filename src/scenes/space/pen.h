@@ -101,6 +101,10 @@ struct Pen {
     struct Against { std::string name, value, than; float better = 0; };      // better: -1 to 1, 0 the same; than: "33 % more"
     void against(glm::vec2 a, float wide, const Against& is);           // one line of a comparison with his own part
     void ring(glm::vec2 m, glm::vec2 r, float share, ImU32 c, int half = 0);            // a shield around a thing, lying in perspective; half: 1 the far one, -1 the near one, 0 both
+    void emblem(glm::vec2 m, float size, std::string_view name, ImU32 c, float thick);         // thick: pixels; for a large one, which would otherwise be all line
+    void card(glm::vec2 a, glm::vec2 b, Row is);                        // the ground of a large one, one of a few side by side
+    Letters fitted(const std::string& words, Letters type, float room, float least) const;     // smaller, until they fit into so many pixels, but never below `least`
+    void other(glm::vec2 a, glm::vec2 b, const std::string& words, const char* key, bool lit = false);        // a button beside the one button: what else one could do, and seldom does
 };
 
 // While it lives, what is drawn with this pen lands on a surface in the world instead of on the picture: place says where a pixel of the drawing lies.
@@ -114,6 +118,7 @@ struct Onto {
 };
 // Where "Esc back" stands in the look that is in use: from, to, pixels. hud_screens.cpp asks it for clicks.
 std::pair<glm::vec2, glm::vec2> way_back_at(glm::vec2 size);
+float head_ends_at(glm::vec2 size, bool back = true);      // where the screen begins below Pen::head, which returns the same
 std::vector<std::string_view> emblems();
 struct HudFacts;
 void hud_workshop(const HudFacts& facts, Pen& pen);       // hud_workshop.cpp
