@@ -4,7 +4,9 @@
 #include "base/assets.h"
 #include "base/log.h"
 #include "base/platform.h"
+#include "base/kept_settings.h"
 #include "base/sharpness.h"
+#include "base/ui_light.h"
 #include "base/space_sky.h"
 #include "base/voice.h"
 #include "game/story/night_words.h"
@@ -14,14 +16,18 @@
 #include "game/fight.h"
 #include "game/journey.h"
 #include "game/sim/weapons.h"
+#include "game/sim/power.h"
 #include "game/sim/wrecks.h"
 #include "scenes/model/stage.h"
 #include "scenes/space/fight_shown.h"
+#include "scenes/space/holo_shown.h"
 #include "scenes/space/hud.h"
+#include "scenes/space/look.h"
 #include "scenes/space/place_loader.h"
 #include "scenes/space/ship_outline.h"
 #include "scenes/space/steering.h"
 
+#include <glm/gtc/matrix_transform.hpp>
 #include <imgui.h>
 
 #include <algorithm>
@@ -59,7 +65,12 @@ public:
         }
     }
     bool create(Gpu& gpu, const SceneInit& init) override;
-    bool resize(Gpu& gpu, VkExtent2D extent) override { return stage_->resize(gpu, extent); }
+    bool resize(Gpu& gpu, VkExtent2D extent) override 
+    {
+        const bool can = stage_->resize(gpu, extent);
+        holo_.resize(gpu, extent);
+        return can;
+    }
     bool draw(const SceneFrame& frame) override;
     bool set(std::string_view name, float value) override;
     void ui() override;
@@ -69,12 +80,24 @@ public:
         // What an evening brings: prices are set by that (docs/superpowers/plans/2026-12-30-the-climb.md).
         if (evening_) log_info("this evening: {:.0f} credits and {:.0f} owed at first, {:.0f} and {:.0f} at the end, after {:.0f} minutes", evening_->credits, evening_->owes, journey_.purse.credits, journey_.purse.owes, std::chrono::duration<double>(std::chrono::steady_clock::now() - evening_->from).count() / 60);
         sound_close(sounds_);
+        holo_.destroy(gpu);
         stage_->destroy(gpu);
     }
     bool drives() const override { return true; }
     bool goes_back() override;
     SceneView drive(const Controls& controls, float dt) override;
-    void hud(glm::vec2 size) override { hud_size_ = size; if (show_hud_) hud_draw(facts_, *ImGui::GetBackgroundDrawList(), size); }
+    void hud(glm::vec2 size) override
+    {
+        hud_size_ = size;
+        if (show_hud_) {
+            // Only what one stops to read lies over the picture out of focus; in flight the picture is what one looks at.
+            const bool stops = facts_.desk.on || facts_.shop.on;
+            ui_light_want({.glow = look().glow, .backdrop = stops});
+            facts_.blurred = stops ? ui_backdrop() : ImTextureID{};
+            hud_draw(facts_, *ImGui::GetBackgroundDrawList(), size);
+        }
+        if (holo_shows_ > 0) holo_looked_at(size);
+    }
 
 private:
     void begin();
@@ -85,6 +108,8 @@ private:
     std::array<double, 6> kept_ = {};
     float keep_in_ = 5;
     int saving_ = -1;
+    KeptSettings settings_;                 // what he has chosen on his own screen, apart from his pilot
+    int look_said_ = -1;                // --set look
     void things_come_and_go();
     void sky(const SceneView& view);
     void drive_says(DriveSays says);
@@ -154,6 +179,9 @@ private:
     World before_;                      // the world one step ago
     FightShown shown_;
     HudFacts facts_;
+    Holograms holo_;
+    int holo_shows_ = 0;            // --set holo: for looking at them
+    void holo_looked_at(glm::vec2 size);
     ChaseCamera camera_, seen_;     // behind the ship, or in its cockpit; and the same with a look around
     LookAround look_;
     CockpitState cockpit_;
@@ -223,6 +251,7 @@ private:
     size_t holds_seen_ = 0;
     glm::vec2 hud_size_ = {1280, 720}, desk_pointer_ = {};
     bool desk_clicked_ = false, back_ = false;
+    float held_amount_ = 0;             // seconds that the key for more or fewer tonnes has been down
     int card_heard_ = -2;
     double quits_ = 0;                  // seconds that are left to press it again, after he has pressed Esc at a station where nothing is behind him
     int dock_ = 0, desk_page_ = -1;
@@ -270,7 +299,8 @@ bool SpaceScene::create(Gpu& gpu, const SceneInit& init)
     if (init.interactive && !seed_said_) seed_ = 1 + static_cast<int>(std::chrono::system_clock::now().time_since_epoch() / std::chrono::milliseconds(1) % 1000000), log_info("the dice: --set seed={}", seed_);
     SceneInit own = init;
     if (own.model.empty()) own.model = shapes;
-    if (!stage_->create(gpu, own)) return false;
+    holo_.reads(init.assets);
+    if (!stage_->create(gpu, own) || !holo_.create(gpu, *stage_, tuning_.hulls, [this](std::string_view object) { return loader_.mesh(giants(), object); })) return false;
     // A window goes on where he stopped; whatever takes pictures or measures begins anew, unless it asks for a pilot of its own.
     if (init.interactive && saving_ < 0) saving_ = 1;
     if (saving_ > 0 && !arena_ && visit_ == 0) {
@@ -281,6 +311,8 @@ bool SpaceScene::create(Gpu& gpu, const SceneInit& init)
         else is_new_ = true, first_night_ = init.interactive || night_said_ > 0, log_info("a new pilot, who will be kept in '{}'", path_text(save_file_));
         if (!says.empty()) log_warn("{}", says);
     }
+    if (init.interactive && saving_ > 0) settings_ = kept_settings_read(init.assets.parent_path() / "saves" / "settings.txt");
+    look_use(static_cast<LookKind>(look_said_ >= 0 ? look_said_ : settings_.number("style", 0, static_cast<int>(LookKind::kCount) - 1)));
     has_sound_ = loud_ > 0 && sound_open(sounds_, init.assets / "sounds", init.interactive);
     return true;
 }
@@ -436,6 +468,7 @@ bool SpaceScene::set(std::string_view name, float value)
     if (name == "power") return power_said_ = static_cast<int>(std::clamp(value, 0.0f, 4.0f)), true;
     if (name == "point") return point_ = value, true;
     if (name == "keys") return keys_shown_ = on, true;
+    if (name == "style") return look_said_ = std::clamp(static_cast<int>(value), 0, static_cast<int>(LookKind::kCount) - 1), look_use(static_cast<LookKind>(look_said_)), true;
     if (name == "burst") return burst_said_ = static_cast<int>(value), true;
     if (name == "weapons") return weapons_out_ = on, true;
     if (name == "seed") return seed_said_ = true, seed_ = static_cast<int>(std::clamp(value, 0.0f, 1e6f)), true;
@@ -472,6 +505,8 @@ bool SpaceScene::set(std::string_view name, float value)
     if (name == "trigger") return trigger_ = static_cast<int>(value), true;
     if (name == "bursts") return bursts_ = std::max(value, 0.0f), true;
     if (name == "hud") return show_hud_ = on, true;
+    if (name == "holo") return holo_shows_ = static_cast<int>(std::clamp(value, 0.0f, 9.0f)), true;       // holo_show in holo_shown.h
+    if (name == "break") holo_.mistake = static_cast<uint32_t>(std::clamp(value, 0.0f, 1e6f));       // and the stage hears of it as well
     if (name == "reactor" || name == "dish") {                     // 0, in the raiders' nest: it bursts
         if (Ship* it = world_find(fight_.world, name == "dish" ? journey_.nest.dish : journey_.nest.reactor); it && !on) it->hull = 0;
         return true;
@@ -522,7 +557,18 @@ bool SpaceScene::draw(const SceneFrame& frame)
         const uint32_t before = sharpness_.lines, now = sharpness_step(sharpness_, ms, passed_, frame.extent.height, cut_);
         if (now != before) log_info("sharpness: {} lines instead of {}, a frame took {:.1f} ms", now, before, ms), stage_->set("render_lines", static_cast<float>(now));
     }
-    return stage_->draw(frame);
+    if (!stage_->draw(frame)) return false;
+    holo_.draw(frame.cmd, frame.timers);
+    return true;
+}
+
+void SpaceScene::holo_looked_at(glm::vec2 size)
+{
+    if (holo_shows_ == 4) return holo_show_all(holo_, holo_wanted(journey_.system), *ImGui::GetBackgroundDrawList(), size);
+    const Ship* const me = world_find(fight_.world, fight_.player);
+    const Ship* other = world_find(fight_.world, target_);
+    if (!other) for (const Ship& s : fight_.world.ships) if (s.id != fight_.player && flies(s.kind) && (!other || s.side == kTheirs)) other = &s;
+    holo_show(holo_, holo_shows_, me ? me->kind : ShipKind::Sparrow, other ? other->kind : ShipKind::Light, static_cast<double>(fight_.world.step) * kStep, *ImGui::GetBackgroundDrawList(), size);
 }
 
 void SpaceScene::ui()
@@ -1108,6 +1154,12 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     if (controls.pressed.test('J')) pressed_drive_ = true;
     if (controls.pressed.test('K')) keys_shown_ = !keys_shown_;
     if (controls.pressed.test('F')) weapons_out_ = !weapons_out_;
+    if (controls.pressed.test('M')) {       // how all displays look
+        look_use(look_next(look().kind));
+        settings_.keep("style", std::to_string(static_cast<int>(look().kind)));
+        says_ = std::string("Displays: ") + look().name, says_for_ = 2.5f;
+        log_info("{}", says_);
+    }
     if (controls.pressed.test('L')) {       // how many lines are drawn before they are enlarged: his eyes decide, on his own screen, in the middle of a flight
         constexpr const char* kSays[] = {"Sharpness: automatic", "Sharpness: full, slow", "Sharpness: high", "Sharpness: medium", "Sharpness: low, fastest"};
         picks_lines(static_cast<Lines>((static_cast<size_t>(picks_) + 1) % static_cast<size_t>(Lines::kCount)));
@@ -1173,12 +1225,19 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
             if (pressed('W') || pressed(Controls::Up)) --desk.moves;
             if (pressed('S') || pressed(Controls::Down)) ++desk.moves;
             if (home) desk.moves += static_cast<int>(right) - static_cast<int>(left);
-            else if (left || right) desk.does = right ? 1 : -1;
+            else if (journey_.desk.page == Desk::Page::Market) {        // fewer, more; whoever holds the key gets there in steps
+                const bool less = controls.held.test('A') || controls.held.test(Controls::Left), more = controls.held.test('D') || controls.held.test(Controls::Right);
+                held_amount_ = less != more ? held_amount_ + std::min(dt, 0.1f) : 0;
+                desk.amount += static_cast<int>(right) - static_cast<int>(left);
+                for (; held_amount_ > 0.45f; held_amount_ -= 0.06f) desk.amount += more ? 1 : -1;
+            } else if (left || right) desk.does = right ? 1 : -1;
             desk.backs |= std::exchange(back_, false) || (clicked && at.back);
             if (pressed(Controls::Enter)) desk.does = 2;
             if (clicked && at.row >= 0) desk.row = at.row;         // not already when it passes over one: on the way to the buttons it passes over many
             if (clicked && at.card >= 0) desk.card = at.card;
             if (clicked && at.button != 0) desk.does = at.button;
+            if (clicked && at.tonnes > 0) desk.tonnes = at.tonnes;
+            if (clicked) desk.amount += at.amount;
             desk.all |= controls.held.test(Controls::Shift);
             if (moved) desk_pointer_ = controls.pointer;
         }
@@ -1467,6 +1526,29 @@ void SpaceScene::choose_part(bool next)
     if (part_ >= many) part_ = -1;
 }
 
+// What people call somebody's ship, and what sort of raider flies it.
+static std::pair<const char*, const char*> raider_called(ShipKind kind)
+{
+    switch (kind) {
+    case ShipKind::Goshawk: return {"Osprey", "raider"};
+    case ShipKind::Caracara: return {"Caracara", "raider corvette"};
+    case ShipKind::Mounted: return {"Turret", "on the corvette"};
+    case ShipKind::Heavy: return {"Marabou", "heavy raider"};
+    case ShipKind::Lancer: return {"Lancer", "one long pass"};
+    case ShipKind::Gnat: return {"Gnat", "never alone"};
+    case ShipKind::Bulwark: return {"Bulwark", "get behind it"};
+    default: return {"Skua", "raider"};
+    }
+}
+// The box around a ship in its own frame, from the balls that fill it. Nothing is known: both are the same.
+static std::pair<vec3, vec3> box_around(const HullShape* shape)
+{
+    if (!shape || shape->balls.empty()) return {};
+    vec3 low = vec3(1e9f), high = vec3(-1e9f);
+    for (const HullBall& b : shape->balls) low = glm::min(low, b.place - b.radius), high = glm::max(high, b.place + b.radius);
+    return {low, high};
+}
+
 HudFacts::Body SpaceScene::body_of(const Ship& ship)
 {
     const Hulls& hulls = fight_.tuning.hulls;
@@ -1475,7 +1557,7 @@ HudFacts::Body SpaceScene::body_of(const Ship& ship)
     if (hulls.parts[kind].empty() || !hulls.of[kind]) return b;
     auto known = outlines_.find(ship.kind);
     if (known == outlines_.end()) known = outlines_.emplace(ship.kind, outline_of(*hulls.of[kind], stands_upright(hulls.parts[kind]))).first;
-    b.outline = &known->second, b.shield = ship.shield, b.hull = ship.hull;
+    b.outline = &known->second, b.shield = ship.shield, b.hull = ship.hull, b.kind = ship.kind, b.turned = glm::mat3_cast(glm::quat(ship.facing));
     for (size_t i = 0; i < hulls.parts[kind].size(); ++i) {
         const PartNumbers& p = hulls.parts[kind][i];
         b.parts.push_back({part_name(hulls.parts[kind], i), known->second.seen(p.place), p.radius, ship.parts[i]});
@@ -1488,6 +1570,7 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
 {
     HudFacts& f = facts_;
     f = {};
+    f.holo = &holo_;
     f.view = view.view, f.fov_y = view.fov_y;
     f.first_person = first_person_;
     f.pointer = controls.pointer;
@@ -1530,7 +1613,8 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
         const dvec3 at = old ? glm::mix(old->place, s.place, waits_ / kStep) : s.place;
         const auto metres = static_cast<float>(glm::distance(at, last_place_));
         if (s.id != target_ && (s.kind == ShipKind::Reactor || s.kind == ShipKind::Dish || metres > (s.kind == ShipKind::Turret ? 900 : s.kind == ShipKind::Mounted ? 1500 : 8000))) continue;       // the first two have marks of their own
-        f.others.push_back({.place = local(at), .metres = metres, .shield = s.shield, .hull = s.hull, .half_long = fight_.tuning.ships[static_cast<size_t>(s.kind)].length / 2, .ours = ours, .target = s.id == target_, .heavy = s.kind == ShipKind::Heavy, .armed = flies(s.kind) && s.armed > 0, .stands = stands});
+        const auto [low, high] = box_around(fight_.tuning.hulls.of[static_cast<size_t>(s.kind)].get());
+        f.others.push_back({.place = local(at), .low = low, .high = high, .turned = glm::mat3_cast(glm::quat(s.facing)), .ship = s.side != kTheirs || stands ? "" : std::ranges::find(journey_.contact.hunters, s.id) != journey_.contact.hunters.end() ? "Aster Watch" : raider_called(s.kind).first, .metres = metres, .shield = s.shield, .hull = s.hull, .half_long = fight_.tuning.ships[static_cast<size_t>(s.kind)].length / 2, .ours = ours, .target = s.id == target_, .heavy = s.kind == ShipKind::Heavy, .armed = flies(s.kind) && s.armed > 0, .stands = stands});
         if (const Craft* c = s.side == kNobodys ? craft_of(journey_.traffic, s.id) : nullptr) {
             HudFacts::Other& o = f.others.back();
             o.name = std::format("{} {}", c->name, kTradeNumbers[static_cast<size_t>(c->trade)].name), o.note = std::format("{}, {}", kOwnerNames[static_cast<size_t>(c->owner)], craft_says(*journey_.traffic.life, *c));
@@ -1543,7 +1627,7 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
     f.under_way = !arena_ && (visit_ == 0 || visit_ > 21);
     if (const auto& r = radio_; !r.said.words.empty()) {
         const double stays = std::max(chatter_lasts(r.said.words), r.lasts);
-        f.radio = {.who = r.said.who, .words = r.said.words, .typed = std::min(1.0f, static_cast<float>(r.since / std::max(0.8 * r.lasts, 0.1))), .fades = journey_.contact.choices.empty() ? static_cast<float>(std::clamp((stays - r.since) / 0.35, 0.0, 1.0)) : 1.0f, .cut = r.said.cut, .civil = r.said.civil, .voice = r.said.voice, .loud = {}};
+        f.radio = {.who = r.said.who, .words = r.said.words, .typed = std::min(1.0f, static_cast<float>(r.since / std::max(0.8 * r.lasts, 0.1))), .fades = journey_.contact.choices.empty() ? static_cast<float>(std::clamp((stays - r.since) / 0.35, 0.0, 1.0)) : 1.0f, .cut = r.said.cut, .civil = r.said.civil, .loud = {}};
         const auto at = static_cast<ptrdiff_t>(r.since * 30);
         for (ptrdiff_t i = at - 23; i <= at; ++i) f.radio.loud.push_back(i >= 0 && i < std::ssize(r.loud) ? r.loud[static_cast<size_t>(i)] : 0.0f);
     }
@@ -1567,30 +1651,13 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
             f.jobs.push_back({job.text, std::format("{}{} left, {} credits", how, minutes(job.until - life->now), thousands(job.pay))});
         }
         for (const Purse::News& n : p.news) f.tidings.push_back({n.text, n.good});
-        const Workshop& shop = journey_.workshop;
-        f.shop.dark = journey_.docking.state == Docking::State::Docked ? workshop_dark(shop) : 0.0f, f.shop.on = in_workshop(shop) || f.shop.dark > 0;
-        if (in_workshop(shop)) f.shop.ready = shop.state == Workshop::State::There && shop.since > kComesDown - 0.6, f.shop.inside = shop.inside, f.shop.card = shop.card, f.shop.bay = shop.bay, f.shop.offer = shop.offer, f.shop.where = journey_.traffic.life->posts[journey_.docking.post].name,
-            f.shop.says = shop.said > 0 ? shop.says : "", f.shop.good = shop.good, f.shop.seen = workshop_seen(journey_);
-        if (in_workshop(shop) && room_of(shop.bay) == ShopRoom::Fit) {
-            const dvec3 stands = last_place_ - dvec3(0, kBelow + workshop_place(shop, {0, 1, 0}).y, 0);
-            f.shop.view_proj = camera_projection(f.fov_y, hud_size_.x / hud_size_.y) * f.view;
-            for (const ShopSlot& slot : std::span(shop_slots(journey_.workshop.ship), kShopSlotsMany)) {
-                HudFacts::Shop::Mark mark{.bay = slot.bay, .many = slot.many, .name = kBayNames[slot.bay]};
-                for (int i = 0; i < slot.many; ++i) mark.place[i] = local(stands + last_facing_ * dvec3(slot.at[i]));
-                if (is_hatch(slot.bay)) mark.what = kArmsForSale[slot.bay][arm_in(journey_.purse.arms, static_cast<size_t>(slot.bay))].name;
-                f.shop.marks.push_back(std::move(mark));
-            }
+        {
+            const dvec3 stands = last_place_ - dvec3(0, kBelow + workshop_place(journey_.workshop, {0, 1, 0}).y, 0);
+            f.shop = shop_facts(journey_, camera_projection(f.fov_y, hud_size_.x / hud_size_.y) * f.view * glm::translate(glm::mat4(1), local(stands)) * glm::mat4_cast(glm::quat(last_facing_)));
         }
         if (journey_.docking.state == Docking::State::Docked) {
-            const DeskSeen seen = desk_seen(journey_);
-            double all = 0;
-            for (const Purse::Paid& paid : p.paid) all += paid.credits, f.paid_for += (f.paid_for.empty() ? "" : ", ") + paid.text;
-            if (all > 0) f.paid = std::format("{} credits", thousands(all));
-            f.desk.on = true, f.desk.title = seen.title, f.desk.sub = seen.sub, f.desk.says = journey_.desk.says, f.desk.good = journey_.desk.good, f.desk.page = static_cast<int>(journey_.desk.page), f.desk.row = journey_.desk.row;
-            f.desk.home = journey_.desk.home, f.desk.card = journey_.desk.card, f.desk.name = kPages[static_cast<size_t>(journey_.desk.page)];
-            for (const auto& [name, says] : seen.cards) f.desk.cards.push_back({name, says});
+            desk_facts(journey_, f);
             if (quits_ > 0) f.desk.says = "Press Esc again to leave the game. Your pilot is kept.", f.desk.good = true;
-            for (const DeskRow& row : seen.rows) f.desk.rows.push_back({.title = row.about.title, .sub = row.sub, .value = row.value, .icon = row.about.icon, .his = row.his, .kind = row.about.kind, .by = row.about.by, .text = row.about.text, .facts = row.about.facts, .less = row.less, .more = row.more});
         }
     }
     f.choices = journey_.contact.choices;
@@ -1623,11 +1690,13 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
     f.alive = true;
     f.helped = helped_ != 0, f.hit = hit_;
     f.aim = local(last_place_ + last_facing_ * dvec3(me->aim) * 700.0);
-    f.speed = static_cast<float>(glm::length(me->speed)), f.throttle = me->throttle, f.shield = me->shield, f.hull = me->hull, f.heat = me->heat;
+    ShipNumbers numbers = fight_.tuning.ships[static_cast<size_t>(me->kind)];
+    powered(numbers, *me);
+    f.speed = static_cast<float>(glm::length(me->speed)), f.speed_most = me->boosts || f.speed > 1.05f * numbers.speed ? numbers.boost : numbers.speed, f.throttle = me->throttle, f.shield = me->shield, f.hull = me->hull, f.heat = me->heat;
     f.armed = me->armed, f.arming = me->armed > 0 && me->armed < 1;
     f.arms = me->arms, f.lance = 0, f.set = set_, f.set_new = std::max(0.0f, set_new_), f.store = me->store, f.dry = me->dry || me->store < 0.04f, f.dazzled = me->dazzled;
     f.fixed = f.throws = f.snaps = false, f.nose_at = local(last_place_ + last_facing_ * dvec3(0, 0, -700));
-    f.guns_first.clear(), f.guns_second.clear();
+    std::vector<std::pair<std::string, int>> fires[2];          // by the buttons of the mouse: what, and how many of it
     for (size_t i = 0; i < kMostGuns; ++i) {
         const GunFit& g = me->arms.guns[i];
         if (g.gun == Gun::None || !(g.groups >> (2 * set_) & 3)) continue;
@@ -1635,8 +1704,18 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
         f.fixed |= g.fixed, f.throws |= !shines(g.gun);
         f.snaps |= g.fixed && me->armed >= 1 && fixed_snap(fight_.world, *me, i, fight_.tuning) > 0.5f;
         const char* name = kArmsForSale[shines(g.gun) ? 0 : 1][static_cast<size_t>(g.gun) % 3].name;
-        if (g.groups & group_bit(set_, 0)) f.guns_first += (f.guns_first.empty() ? "" : " + ") + std::string(name);
-        if (g.groups & group_bit(set_, 1)) f.guns_second += (f.guns_second.empty() ? "" : " + ") + std::string(name);
+        for (const int button : {0, 1}) {
+            if (!(g.groups & group_bit(set_, button))) continue;
+            const auto known = std::ranges::find(fires[button], name, &std::pair<std::string, int>::first);
+            known == fires[button].end() ? void(fires[button].push_back({name, 1})) : void(++known->second);
+        }
+    }
+    for (const int button : {0, 1}) {
+        std::string& all = button == 0 ? f.guns_first : f.guns_second;
+        for (auto& [name, many] : fires[button]) {                // "2 beam lasers + Lance"
+            if (many > 1) name[0] = static_cast<char>(name[0] | 32), name = std::format("{} {}s", many, name);
+            all += (all.empty() ? "" : " + ") + name;
+        }
     }
     if (capital(me->kind)) {
         f.turrets = static_cast<int>(std::ranges::count(fight_.world.ships, me->id, &Ship::rides)), f.turrets_all = static_cast<int>(fight_.tuning.hulls.mounts[static_cast<size_t>(me->kind)].size());
@@ -1649,7 +1728,13 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
     f.ability_ready = ability_ready(*me, fight_.tuning), f.ability_in = static_cast<int>(std::ceil(me->ability_wait)), f.ability_on = me->ability > 0, f.open = me->open > 0;
     std::ranges::copy(me->power, f.power), f.power_new = std::min(1.0f, power_new_), f.power_to = power_to_;
     f.drifting = fight_.said.assist_off;
-    f.missile_comes = std::ranges::any_of(fight_.world.missiles, [&](const Missile& m) { return m.target == fight_.player; });
+    for (const Missile& m : fight_.world.missiles) {
+        if (m.target != fight_.player) continue;
+        f.missile_comes = true;
+        const dvec3 off = me->place - m.place;
+        const double away = glm::length(off), closes = glm::dot(m.speed - me->speed, off) / std::max(away, 1.0), in = closes > 5 ? away / closes : 0;
+        if (in > 0 && in < 30 && (f.missile_in == 0 || in < static_cast<double>(f.missile_in))) f.missile_in = static_cast<float>(in);
+    }
     const ShipParts& own = fight_.tuning.hulls.parts[static_cast<size_t>(me->kind)];
     if (std::any_of(me->parts.begin(), me->parts.begin() + static_cast<ptrdiff_t>(own.size()), [](float p) { return p < 0.98f; })) f.own = body_of(*me);
     f.own_ship = body_of(*me), f.seated = first_person_ && close_ == 0 && !capital(me->kind), f.seat = &seat_of(me->kind), f.looks_around = glm::length(look_.turned) > 0.02;
@@ -1661,7 +1746,10 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
     if (target && target->side == kTheirs) {
         f.theirs = body_of(*target), f.theirs.chosen = part_;
         const bool watch = std::ranges::find(journey_.contact.hunters, target->id) != journey_.contact.hunters.end();
-        f.theirs.title = watch ? "Aster Watch" : target->kind == ShipKind::Goshawk ? "Osprey" : target->kind == ShipKind::Caracara ? "Caracara" : target->kind == ShipKind::Mounted ? "Turret" : target->kind == ShipKind::Heavy ? "Marabou" : target->kind == ShipKind::Lancer ? "Lancer" : target->kind == ShipKind::Gnat ? "Gnat" : target->kind == ShipKind::Bulwark ? "Bulwark" : "Skua", f.theirs.note = std::format("{}, {}", watch ? "patrol" : target->kind == ShipKind::Caracara ? "raider corvette" : target->kind == ShipKind::Mounted ? "on the corvette" : target->kind == ShipKind::Heavy ? "heavy raider" : target->kind == ShipKind::Bulwark ? "get behind it" : target->kind == ShipKind::Lancer ? "one long pass" : target->kind == ShipKind::Gnat ? "never alone" : "raider", how_far(glm::distance(target->place, me->place)));
+        const auto [name, sort] = raider_called(target->kind);
+        f.theirs.title = watch ? "Aster Watch" : name, f.theirs.note = watch ? "patrol" : sort;
+        // Whoever has said something has a name from then on.
+        if (const auto& met = radio_.chatter.met; std::ranges::find(met, target->id) != met.end()) f.theirs.pilot = chatter_name(static_cast<size_t>(std::ranges::find(met, target->id) - met.begin()), radio_.chatter.names);
     }
     Ship meant = target ? *target : Ship{};
     if (target && part_ >= 0) {
@@ -1682,7 +1770,7 @@ std::unique_ptr<Scene> make_space_scene() { return std::make_unique<SpaceScene>(
 
 std::string space_settings_help()
 {
-    return "  bot            0 or 1: somebody else flies the player's ship\n  photo          metres from which a camera beside his ship looks at it; photo_around and photo_up: degrees, 0 is before its bow; photo_along: metres back along it; photo_fov; photo_theirs=1: beside the raider who is closest to him\n  poses          with visit=4: one ship of that number (ShipKind in world.h) stands there alone, and photo looks at it\n  sharpness      0: as many lines are drawn as the card has time for, as in a window (key L); 1 all of the screen, 2 960, 3 720, 4 540\n  fuel           0 to 1: how full his tank is; said later than at the start (fuel=0.3@20)\n  power          1 to 4 press that key: more for the engines, the weapons, the shield, or evenly; 0 lets go\n  point          the weapons point that far to the right, in halves of the picture's height, without turning the ship\n  keys           0 or 1: all keys are listed, as with K\n  burst          1 presses the key for a burst ahead, 2 to the right, 3 to the left; 0 lets go (burst=1@100 burst=0@110)\n  look, look_up  degrees to the left and up that the head is turned\n  hurts          1: parts of his ship and of the target are hurt, to look at\n  close          1 to 4: his ship from close by: the belly, the belly from ahead, an engine from ahead, an engine from behind; 0: not\n  trigger        1: the laser is held, 2: the gun\n  weapons        0 or 1: they are out, or in, as with F\n  seed           which rocks and whose luck\n  first_person   0 or 1: from the nose\n  hud            0 or 1\n  again          1: another round begins, with other rocks\n  reactor, dish  0: that of the raiders' nest bursts, from then on\n  bursts         seconds from one explosion before the ship to the next; 0: none\n"
+    return "  bot            0 or 1: somebody else flies the player's ship\n  photo          metres from which a camera beside his ship looks at it; photo_around and photo_up: degrees, 0 is before its bow; photo_along: metres back along it; photo_fov; photo_theirs=1: beside the raider who is closest to him\n  poses          with visit=4: one ship of that number (ShipKind in world.h) stands there alone, and photo looks at it\n  sharpness      0: as many lines are drawn as the card has time for, as in a window (key L); 1 all of the screen, 2 960, 3 720, 4 540\n  fuel           0 to 1: how full his tank is; said later than at the start (fuel=0.3@20)\n  power          1 to 4 press that key: more for the engines, the weapons, the shield, or evenly; 0 lets go\n  point          the weapons point that far to the right, in halves of the picture's height, without turning the ship\n  keys           0 or 1: all keys are listed, as with K\n  look           0 Ice, 1 Ember, 2 Signal: how the displays look (key M)\n  burst          1 presses the key for a burst ahead, 2 to the right, 3 to the left; 0 lets go (burst=1@100 burst=0@110)\n  look, look_up  degrees to the left and up that the head is turned\n  hurts          1: parts of his ship and of the target are hurt, to look at\n  close          1 to 4: his ship from close by: the belly, the belly from ahead, an engine from ahead, an engine from behind; 0: not\n  trigger        1: the laser is held, 2: the gun\n  weapons        0 or 1: they are out, or in, as with F\n  seed           which rocks and whose luck\n  first_person   0 or 1: from the nose\n  hud            0 or 1\n  again          1: another round begins, with other rocks\n  reactor, dish  0: that of the raiders' nest bursts, from then on\n  bursts         seconds from one explosion before the ship to the next; 0: none\n"
            "  petrel         1: he begins in a corvette of his own\n"
            "  night          1 to 10: the first night, from that beat on\n  harrier        1: he owns one, and flies it\n  shrike, gyrfalcon, buzzard  1: likewise\n  lancer         1: a trial flight in the raiders' ship\n  apart          with visit=4: the three raiders stand so many times farther away\n  ends           all raiders end now: 1 at once, 2 dark and tumbling, 3 in two or three parts\n  credits        so many in his purse at the beginning\n  arena          1: three waves of enemies beside the station; 0: under way in the system\n  begin_at       beside which place of system.txt one begins, 0: the first\n  ambush         0 to 1: on how many trips raiders come; 1: on each, 0: never, and the nest sleeps\n  approach       1: somebody else flies to the next place, with the fast drive; 2: and does nothing when raiders pull at him; 3: to the first signal on the way; 4: through the lanes, round and round; 5, with begin_at=3: through the raiders' caves\n  signs          0: as they come; 1 only wrecks, 2 only calls for help, 3 only traps\n  visit          1 to 4: the arena, but before the bay, at the ring, in the bay, or before three raiders without pilots; 5 to 7: at the mine, before its pit, in it, at its pier; 8 to 11: at the shipyard, before its dock, in the ribs of the cruiser, behind it, over the bow; 12 to 21: at the raiders' nest, before its throat, in it, in the hall, at the shaft, before the back door; 17 at its bar, 18 before the trophies, 19 its reactor, 20 its dish, 21 a turret\n  loud           0 to 1; 0 from the start: no sound at all\n  and all of the scene 'model'\n";
 }

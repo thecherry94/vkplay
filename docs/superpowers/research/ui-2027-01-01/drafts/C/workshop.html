@@ -1,0 +1,93 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="look.css"><script src="grid.js"></script>
+<style>
+.veil{inset:0;background:
+ linear-gradient(90deg,rgba(8,9,10,.93) 0,rgba(8,9,10,.90) 24%,rgba(8,9,10,.62) 28.5%,rgba(8,9,10,0) 37%,rgba(8,9,10,0) 58%,rgba(8,9,10,.70) 66.5%,rgba(8,9,10,.92) 70.5%,rgba(8,9,10,.95) 100%),
+ linear-gradient(180deg,rgba(8,9,10,.86) 0,rgba(8,9,10,.5) 11%,rgba(8,9,10,0) 22%,rgba(8,9,10,0) 66%,rgba(8,9,10,.88) 77%,rgba(8,9,10,.94) 100%)}
+.row{position:absolute;height:64px;border-top:1.5px solid var(--hair)}
+.row .ic{left:0;top:12px;width:40px;height:40px;color:var(--white)}
+.row .nm{position:absolute;left:66px;top:0;line-height:63px;font-size:32px;font-weight:560}
+.row .pr{position:absolute;right:0;top:0;line-height:63px;font-size:34px;font-weight:360}
+.row.on{z-index:0}.row.on::before{content:'';position:absolute;inset:0 -44px 0 -14px;z-index:-1;background:linear-gradient(90deg,rgba(255,91,46,.22),rgba(255,91,46,.08))}.row.part.on::before{inset:0 0 0 -14px}
+.row.on .ic{color:var(--signal)}
+.ic *{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+</style>
+<div class="scene" style="background-image:url(../base/harrier_hall_10.png);filter:saturate(.30) brightness(1.08)"></div>
+<div class="at veil"></div>
+<script>grid([196], [0, 2, 3, 8.5, 12])</script>
+
+<div class="at hint" style="left:112px;top:84px"><span class="key">Esc</span><span>back</span></div>
+<div class="at t" style="left:506.7px;top:62px">Workshop</div>
+<div class="at l" style="left:926px;top:106px;font-size:30px">Kestrel</div>
+<div class="at r" style="right:112px;top:68px"><div class="v" style="font-size:60px;font-weight:220">12,480</div></div>
+<div class="at l r" style="right:112px;top:140px">credits</div>
+
+<div id="list"></div>
+<svg id="plan" width="560" height="420" style="left:112px;top:920px"></svg>
+<svg id="lines" class="glow" width="2560" height="1440" style="left:0;top:0"></svg>
+<svg id="marks" width="2560" height="1440" style="left:0;top:0"></svg>
+
+<script>
+const icon = {
+ laser:'<path d="M4 29h20M4 19h20M24 15h9v18h-9zM37 24h3M44 24h1"/>', gun:'<path d="M4 18h16v12H4zM20 21h14v6H20zM34 18h5v12h-5zM8 30l-3 9"/>',
+ missile:'<path d="M5 24h4M9 19h22l10 5-10 5H9zM14 19l-5-8h7l6 8M14 29l-5 8h7l6-8"/>', engine:'<path d="M8 14h14l12-5v30l-12-5H8zM22 14v20M39 17h5M39 24h6M39 31h5"/>',
+ shield:'<path d="M24 5c6 4 11 5 16 5 0 16-5 27-16 33C13 37 8 26 8 10c5 0 10-1 16-5z"/>', tank:'<path d="M14 8h20v32H14zM14 16c3-3 17-3 20 0M14 32c3 3 17 3 20 0M20 8V4h8v4"/>',
+ hold:'<path d="M24 5l18 9v20l-18 9-18-9V14zM6 14l18 9 18-9M24 23v20"/>'};
+let h = '', y = 232;
+const L = (x, yy, t, c = '') => h += `<div class="at l ${c}" style="left:${x}px;top:${yy}px">${t}</div>`;
+const row = (x, w, k, name, val, on) => { h += `<div class="row ${on ? 'on' : ''} ${k ? '' : 'part'}" style="left:${x}px;width:${w}px;top:${y}px">${k ? `<svg class="ic" viewBox="0 0 48 48">${icon[k]}</svg>` : ''}<div class="nm" ${k ? '' : 'style="left:0"'}>${name}</div><div class="pr ${typeof val == 'string' && val == 'yours' ? 'g1' : ''}" style="${val == 'yours' ? 'font-size:28px;font-weight:460' : ''}right:0">${val}</div></div>`; y += 64; };
+L(112, y, 'Weapons'); h += `<div class="at l r" style="left:472px;width:200px;top:${y}px">Size</div>`; y = 280; const first = y;
+row(112, 560, 'laser', 'Shoulder lasers', 2, true); row(112, 560, 'gun', 'Belly gun', 2); row(112, 560, 'missile', 'Missiles', 1);
+y += 30; L(112, y, 'Ship'); y += 46;
+row(112, 560, 'engine', 'Engines', ''); row(112, 560, 'shield', 'Shield generator', ''); row(112, 560, 'tank', 'Tank', ''); row(112, 560, 'hold', 'Hold', '');
+const X = 1789.3, R = 658.7; y = 232; L(X, y, 'Fits here'); h += `<div class="at l r" style="left:${X}px;width:${R}px;top:${y}px">Credits</div>`; y = 280;
+row(X, R, '', 'Beam laser', 'yours'); row(X, R, '', 'Pulse laser', '2,560'); const part = y; row(X, R, '', 'Lance', '6,960', true); row(X, R, '', 'Scatter gun', '3,100');
+document.getElementById('list').innerHTML = h;
+
+// from the place to its hatch, from the part to the other hatch, and down to the button
+const a = [955, 718], b = [1526, 682], s = '#ff5b2e';
+document.getElementById('lines').innerHTML = `<g fill="none" stroke="${s}" stroke-width="3"><path d="M112 ${first + 64}H716V${a[1] - 14 - (a[0] - 14 - 716)}L${a[0] - 14} ${a[1] - 14}"/><path d="M2448 ${part + 64}H1749L${b[0] + 14} ${part + 64 + (1749 - b[0] - 14)}"/></g><rect x="92" y="${first}" width="6" height="64" fill="${s}"/><rect x="1769" y="${part}" width="6" height="64" fill="${s}"/>
+ <g fill="none" stroke="${s}" stroke-width="3"><circle cx="${a[0]}" cy="${a[1]}" r="20"/><circle cx="${b[0]}" cy="${b[1]}" r="20"/></g><circle cx="${a[0]}" cy="${a[1]}" r="6" fill="${s}"/><circle cx="${b[0]}" cy="${b[1]}" r="6" fill="${s}"/>`;
+document.getElementById('marks').innerHTML = [[1335, 1010], [776, 841], [733, 725], [1047, 605], [1142, 550]].map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="10" fill="rgba(8,9,10,.55)" stroke="#f1f0ec" stroke-width="2.5"/>`).join('');
+
+// the ship from above, its bow to the right, and where its places are
+{ const k = 500 / 1097, cx = 280, cy = 232, m = k * 41.29, at = (x, z) => [cx - (z - .885) * m, cy + x * m], q = [`<filter id="holo" color-interpolation-filters="sRGB"><feComponentTransfer result="l"><feFuncA type="table" tableValues="0 .05 .20 .62 1 1"/></feComponentTransfer><feDropShadow in="l" dx="0" dy="0" stdDeviation="3" flood-color="#cfe3ee" flood-opacity=".45"/></filter>`];
+  q.push(`<image href="../holo/harrier_top.png" x="${-700 * k}" y="${-700 * k}" width="${1400 * k}" height="${1400 * k}" transform="translate(${cx} ${cy}) rotate(90)" filter="url(#holo)"/>`);
+  for (const [x, z] of [[0, -7.6], [6.85, 7], [-6.85, 7], [7.5, 12.4], [-7.5, 12.4], [0, 7], [0, 0], [0, 3.6]]) { const p = at(x, z); q.push(`<circle cx="${p[0]}" cy="${p[1]}" r="7" fill="#08090a" stroke="#f1f0ec" stroke-width="2.2"/>`); }
+  for (const x of [5.05, -5.05]) { const p = at(x, -6); q.push(`<circle cx="${p[0]}" cy="${p[1]}" r="15" fill="none" stroke="${s}" stroke-width="3"/><circle cx="${p[0]}" cy="${p[1]}" r="6" fill="${s}"/>`); }
+  document.getElementById('plan').innerHTML = q.join(''); }
+</script>
+<div class="at h" style="left:112px;top:862px;font-size:32px">Harrier</div>
+
+<!-- the chosen part -->
+<div class="at n" style="left:1779px;top:590px;font-size:190px">58</div>
+<svg width="544" height="544" style="left:1972px;top:378px"><image href="../holo/arm_lance.png" width="544" height="544" filter="url(#holo)"/></svg>
+<div class="at h" style="left:1789px;top:753px;font-size:29px">damage a second, 3.5 times your beam laser</div>
+<div class="at b" style="left:1789px;top:800px;width:659px">Hold the trigger for a second, then one huge hit. After three it has to cool down.</div>
+<svg id="cmp" width="659" height="290" style="left:1789.3px;top:912px"></svg>
+<script>{
+ const q = [], ax = 414, per = 82, T = (x, y, t, a, size, w, c) => q.push(`<text x="${x}" y="${y}" text-anchor="${a}" font-size="${size}" font-weight="${w}" fill="${c}">${t}</text>`);
+ T(ax - 14, 24, 'worse', 'end', 24, 480, '#969a9b'); T(ax + 14, 24, 'better', 'start', 24, 480, '#969a9b'); T(0, 24, 'Against your beam laser', 'start', 24, 480, '#969a9b');
+ [['On shields', '80 %', -.916, '47 % less'], ['On hulls', '90 %', .585, '50 % more'], ['Range', '2,000 m', .41, '33 % more'], ['Energy a second', '17', -.25, '19 % more']].forEach((r, i) => {
+  const y = 76 + i * 54; q.push(`<line x1="0" x2="659" y1="${y - 38}" y2="${y - 38}" stroke="#f1f0ec" stroke-opacity=".16" stroke-width="1.5"/>`);
+  T(0, y, r[0], 'start', 27, 450, '#c3c5c4'); T(312, y, r[1], 'end', 31, 420, '#f1f0ec'); T(659, y, r[3], 'end', 27, r[2] < 0 ? 450 : 620, '#f1f0ec');
+  const w = Math.abs(r[2]) * per; q.push(r[2] > 0 ? `<rect x="${ax}" y="${y - 17}" width="${w}" height="14" fill="#f1f0ec"/>` : `<rect x="${ax - w}" y="${y - 16}" width="${w}" height="12" fill="none" stroke="#f1f0ec" stroke-width="2"/>`); });
+ q.push(`<line x1="${ax}" x2="${ax}" y1="38" y2="252" stroke="#f1f0ec" stroke-width="2"/>`);
+ document.getElementById('cmp').innerHTML = q.join(''); }</script>
+<div class="at button" style="left:1888px;top:1228px;width:560px;height:106px"><span>Buy and fit</span><span style="font-weight:520">6,960</span><span class="key">Enter</span></div>
+
+<!-- the ship as a whole: three budgets, four numbers -->
+<svg id="foot" width="986" height="330" style="left:704px;top:1020px"></svg>
+<script>{
+ const q = [], T = (x, y, t, size, w, c, a = 'start') => q.push(`<text x="${x}" y="${y}" text-anchor="${a}" font-size="${size}" font-weight="${w}" fill="${c}">${t}</text>`);
+ T(0, 24, 'Your ship with the lance', 30, 600, '#f1f0ec');
+ [['Energy', 31, 34, 40, '', '31 now'], ['Weight', 46, 47, 60, ' t', '46 now'], ['Heat', 22, 29, 30, '', '22 now']].forEach((r, i) => {
+  const x = i * 344, w = 298, u = w / r[3]; T(x, 78, r[0], 26, 480, '#969a9b');
+  q.push(`<text x="${x - 3}" y="138" font-size="62" font-weight="190" letter-spacing="-2" fill="#f1f0ec">${r[2]}<tspan font-size="30" font-weight="400" letter-spacing="0" fill="#c3c5c4" dx="13">of ${r[3]}${r[4]}</tspan></text>`);
+  T(x + w, 138, r[5], 25, 460, '#969a9b', 'end');
+  for (let k = 0; k < r[3]; k++) q.push(`<rect x="${x + k * u}" y="156" width="${u - 2.2}" height="18" fill="${k < r[1] ? '#f1f0ec' : k < r[2] ? '#ff5b2e' : 'rgba(241,240,236,.20)'}"/>`);
+  q.push(`<line x1="${x + w}" x2="${x + w}" y1="148" y2="182" stroke="#f1f0ec" stroke-width="3"/>`); });
+ q.push(`<g transform="translate(${2 * 344 + 72} 56)"><path d="M0 22L12 1l12 21z" fill="none" stroke="#f1f0ec" stroke-width="2.4" stroke-linejoin="round"/><path d="M12 8v7M12 17.5v1.5" stroke="#f1f0ec" stroke-width="2.4"/></g>`); T(2 * 344 + 298, 78, 'close to the limit', 25, 620, '#f1f0ec', 'end');
+ q.push(`<line x1="0" x2="986" y1="210" y2="210" stroke="#f1f0ec" stroke-opacity=".16" stroke-width="1.5"/>`);
+ [['175', '', 'Shield', 0], ['175', '', 'Hull', 230], ['64°', 'a second', 'Turns', 460], ['350', 'm/s', 'Top speed', 760]].forEach(r => { q.push(`<text x="${r[3] - 2}" y="270" font-size="52" font-weight="210" letter-spacing="-1.5" fill="#f1f0ec">${r[0]}<tspan font-size="28" font-weight="420" letter-spacing="0" fill="#c3c5c4" dx="10">${r[1]}</tspan></text>`); T(r[3], 312, r[2], 25, 480, '#969a9b'); });
+ document.getElementById('foot').innerHTML = q.join(''); }</script>
+<div class="at hint" style="left:112px;top:1368px"><span class="key">W</span><span class="key" style="margin-left:-4px">S</span>place <span class="key" style="margin-left:34px">A</span><span class="key" style="margin-left:-4px">D</span>part</div>

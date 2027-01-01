@@ -138,6 +138,8 @@ public:
     bool finish_arriving() override { return meshes_.finish(*gpu_); }
     bool move(uint32_t run, Handle thing, const glm::mat4& world) override { return comings_.move(run, thing, world); }
     bool remove(uint32_t run, Handle thing, bool now) override { return comings_.remove(run, thing, now); }
+    Lies lies(uint32_t mesh) const override { return lies_as(comings_.shape_of(mesh)); }
+    Lies lies(Handle mesh) const override { const ArrivedMesh* arrived = meshes_.find(mesh); return lies_as(arrived ? shape_of(*arrived) : MeshShape{}); }
     FreeLamps& lamps() override { return free_lamps_; }
     Effects& effects() override { return effects_; }
     void bodies(const SpaceBodies& bodies) override { surroundings_say(sky_, bodies); }
@@ -156,6 +158,13 @@ public:
     }
 
 private:
+    // Whoever gets this draws with it. The numbers come out of the tables that are checked when a mesh is loaded; what does not lie in the buffers is left out all the same.
+    Lies lies_as(MeshShape shape) const
+    {
+        std::erase_if(shape.parts, [&](const MeshShape::Part& p) { return (uint64_t{p.first_index} + p.index_count) * sizeof(uint32_t) > model_.indices.size || (uint64_t{p.first_vertex} + 1) * kPositionBytes > model_.vertices.size; });
+        return {std::move(shape), model_.indices.buffer, model_.vertices.address};
+    }
+
     // ---- From the file to the first picture
     bool create_all(Gpu& gpu, const SceneInit& init);
     bool create_passes(Gpu& gpu, VkFormat target, const std::filesystem::path& file);

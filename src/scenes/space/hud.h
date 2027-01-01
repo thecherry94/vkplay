@@ -1,6 +1,8 @@
-// What a pilot reads. The scene fills in the facts, hud_draw only draws them: hud.cpp what lies over the world in flight, hud_screens.cpp what one stops to read, pen.h how all of it looks.
+// What a pilot reads. The scene fills in the facts, hud_draw only draws them: hud.cpp what lies over the world in flight, hud_marks.cpp the marks in it, hud_parts.h the
+// instruments, hud_cockpit.cpp how they lie in the cockpit, hud_screens.cpp what one stops to read, pen.h how all of it looks.
 #pragma once
 
+#include "game/life/desk.h"
 #include "game/life/workshop.h"
 #include "game/sim/world.h"
 
@@ -9,7 +11,9 @@
 #include <string>
 #include <vector>
 
+struct HoloSource;
 struct ImDrawList;
+struct Journey;
 struct Seat;
 struct ShipOutline;
 
@@ -23,7 +27,10 @@ struct EdgeMark {
 EdgeMark edge_mark(const glm::mat4& view_proj, glm::vec3 place, glm::vec2 size, float margin = 0.06f);
 
 struct Pen;
+struct HoloSource;
 struct HudFacts {
+    HoloSource* holo = nullptr;             // pictures of ships and things, as lines of light (holo.h); nullptr: there are none
+    unsigned long long blurred = 0;         // ImTextureID: the picture without the displays, out of focus (ui_backdrop)
     glm::mat4 view = glm::mat4(1);          // of the camera
     float fov_y = 60;
     bool alive = false, first_person = false;
@@ -48,6 +55,7 @@ struct HudFacts {
     bool dry = false;
     float lance = 0;                    // how far a lance has taken its power, 0 to 1
     float speed = 0, throttle = 0, shield = 0, hull = 0, heat = 0;      // m/s; the others are shares
+    float speed_most = 0;               // m/s that this ship reaches as it flies now, with boost if he boosts; 0: nobody knows
     uint32_t missiles = 0, flares = 0;
     float charges = 0;                      // bursts that are stored, and how much of the next one
     int charges_most = 0;
@@ -63,9 +71,13 @@ struct HudFacts {
     bool arming = false;                    // they are on their way out, or in
     float hurt = 0;                         // 1: something has just hit us, going down to 0
     bool missile_comes = false;
+    float missile_in = 0;                   // seconds until the first of them is here; 0: nobody can say, since it gets no closer
 
     struct Other {
         glm::vec3 place = {};
+        glm::vec3 low = {}, high = {};      // its box in its own frame, metres; both the same: nobody knows, and half_long has to do
+        glm::mat3 turned = glm::mat3(1);    // its own axes in the world
+        std::string ship;                   // what he flies: "Marabou"
         float metres = 0, shield = 0, hull = 0, half_long = 9;
         bool ours = false, target = false, heavy = false;
         bool armed = false;                 // his weapons are out, or coming
@@ -79,7 +91,9 @@ struct HudFacts {
     std::vector<glm::vec3> passers;          // whoever only passes: on the radar, and nowhere else
     struct Body {                           // a ship from above, or from the side (ShipOutline), with what it is made of
         const ShipOutline* outline = nullptr;       // nullptr: it is not shown
-        std::string title, note;
+        ShipKind kind = ShipKind::Fighter;
+        glm::mat3 turned = glm::mat3(1);            // its own axes in the world
+        std::string title, note, pilot;             // "Skua", "raider", and who flies it, once he has said something
         float shield = 1, hull = 1;
         struct Part {
             std::string name;
@@ -90,8 +104,7 @@ struct HudFacts {
         int chosen = -1;                    // the part he aims at
         int mending = -1;                   // the one that somebody on board works on,
         float mended_in = 0;                // and for how many seconds more
-    } theirs, own, own_ship;                        // own: only while something is wrong with it; own_ship: always, for the cockpit
-    enum class BodyStyle : uint8_t { Large, Small, Bare, Wide };        // on glass with or without its name; for a screen: without words, or with them beside it
+    } theirs, own, own_ship;                        // own: only while something is wrong with it; own_ship: always
     bool part_seen = false;                 // that part, in the world
     glm::vec3 part_at = {};
     float air = -1;                         // seconds that he can still breathe; below 0: his life support works
@@ -171,7 +184,6 @@ struct HudFacts {
         float fades = 0;                    // 1, and at the end down to 0; 0: nobody talks
         bool cut = false;                   // whoever said it is gone
         bool civil = false;                 // somebody who works here, no raider
-        uint32_t voice = 0;                 // for his face
         std::vector<float> loud;            // of the last moments, the newest last, 0 to 1
     } radio;
     struct Task {                           // what is worth doing here: seen through every wall, and found from everywhere
@@ -201,27 +213,19 @@ struct HudFacts {
         int card = 0, bay = 0, offer = 0;
         std::string where, says;
         WorkshopSeen seen;
-        struct Mark { int bay = 0, many = 0; glm::vec3 place[2] = {}; std::string name, what; };       // where a part of his ship is, in the world as `view_proj` has it
+        struct Mark { int bay = 0, many = 0; glm::vec3 place[2] = {}; float seen[2] = {1, 1}; };        // where a part of his ship is, in the ship's own frame: once, or at both sides. seen: 0 where the hull hides it
         std::vector<Mark> marks;
-        glm::mat4 view_proj = glm::mat4(1);
+        glm::mat4 view_proj = glm::mat4(1);     // from that frame into the picture
+        struct Budget { std::string name; float now = 0, with = 0, most = 1; std::string unit, note; };        // as Pen::Limit: of what this ship has only so much, and what the chosen part would take of it
+        std::vector<Budget> budgets;            // energy, weight, heat. Empty as long as the game does not know them: then the numbers of the ship have their place
     } shop;
     struct Desk {                           // the screen of the station where he lies (game/life/desk.h)
         bool on = false;
-        std::string title, sub, says;
-        bool good = true;
         bool home = false;                  // only the cards
         int card = 0, page = 0, row = 0;
-        std::vector<Card> cards;
-        std::string name;                   // of the page
-        struct Row {
-            std::string title, sub, value;                      // in the list
-            char icon = 0;                                      // Pen::icon
-            bool his = false;
-            std::string kind, by, text;                         // beside it
-            std::vector<std::pair<std::string, std::string>> facts;
-            std::string less, more;                             // what its buttons do
-        };
-        std::vector<Row> rows;
+        DeskSeen seen;
+        std::string says;
+        bool good = true;
     } desk;
     std::string purse, hold;                // "1,240 credits", "3 / 12 t"
     float fuel = 1;                         // share of the tank
@@ -242,26 +246,25 @@ struct HudFacts {
 std::string how_far(double metres);           // "1.1 km"
 // What to do next to get to that goal, in a few words; nothing once one is there.
 std::string goal_advice(const HudFacts& facts, const HudFacts::Goal& goal);
-// What lies under the pointer (pixels) on the screen of a station; -1 and 0: nothing. button: of the chosen row, 1 the main one, -1 the other.
+// What lies under the pointer (pixels) on the screen of a station; -1 and 0: nothing. button: of the chosen row, 1 the main one, -1 the other. Trade: tonnes that stand there in the bar, and -1 and 1 on the keys for fewer and more.
 struct DeskAt {
-    int card = -1, row = -1, button = 0;
+    int card = -1, row = -1, button = 0, tonnes = 0, amount = 0;
     bool back = false;
+    bool nothing() const { return card < 0 && row < 0 && button == 0 && tonnes == 0 && amount == 0 && !back; }
 };
+void desk_facts(const Journey& journey, HudFacts& facts);       // desk_facts.cpp: what the station says now, and what he has just been paid
 struct ShopAt { int card = -1, bay = -1, offer = -1; bool back = false, takes = false, turns = false; };       // what lies under a pointer there; in pixels
 // Large cards side by side at the foot of the picture: the few places where one can go from here. The same at a station and in the hall below.
 int card_at(size_t many, glm::vec2 size, glm::vec2 pointer);
 void hud_cards(Pen& pen, const std::vector<Card>& cards, int chosen, int under, const char* goes);
-constexpr glm::vec2 kWayBack = {0.045f, 0.058f};        // where Esc stands on every screen, in shares of the height
-bool on_way_back(glm::vec2 size, glm::vec2 pointer);
-float hud_way_back(Pen& pen, bool lit);                 // returns where it ends, in pixels
+bool on_way_back(glm::vec2 size, glm::vec2 pointer);    // where Esc stands on every screen
 void hud_hints(Pen& pen, std::initializer_list<std::pair<const char*, const char*>> keys);      // the line at the very foot
 void hud_pointer(Pen& pen, glm::vec2 at);
 ShopAt shop_at(const HudFacts::Shop& shop, glm::vec2 size, glm::vec2 pointer);
+HudFacts::Shop shop_facts(const Journey& journey, const glm::mat4& view_proj);          // workshop_shown.cpp: all of it, as the game has it now. view_proj: as Shop::view_proj
 DeskAt desk_at(const HudFacts::Desk& desk, glm::vec2 size, glm::vec2 pointer);
 
 void hud_radio(const HudFacts& facts, Pen& pen);
 void hud_talk(const HudFacts& facts, Pen& pen);
 void hud_desk(const HudFacts& facts, Pen& pen);
-void hud_cockpit(const HudFacts& facts, Pen& pen);         // hud_cockpit.cpp: what stands on the screens in first person
-void hud_body(const HudFacts::Body& body, Pen& pen, glm::vec2 from, glm::vec2 to, HudFacts::BodyStyle style);
 void hud_draw(const HudFacts& facts, ImDrawList& list, glm::vec2 size);

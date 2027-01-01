@@ -82,6 +82,7 @@
 11. [Looking through mirrors](05-real-time/11-mirrors.md)
 12. [Through the lens](05-real-time/12-through-the-lens.md)
 13. [Tone by area](05-real-time/13-tone-by-area.md)
+14. [Displays that shine](05-real-time/14-displays-that-shine.md)
 
 ## Part 5b — Air, fire, water, glass
 
@@ -195,3 +196,5 @@
 38. [The flying tank](10-a-game/38-the-flying-tank.md)
 39. [A ship that turns](10-a-game/39-a-ship-that-turns.md)
 40. [Every weapon its own door](10-a-game/40-every-weapon-its-own-door.md)
+41. [Ships made of light](10-a-game/41-ships-made-of-light.md)
+42. [Three looks](10-a-game/42-three-looks.md)

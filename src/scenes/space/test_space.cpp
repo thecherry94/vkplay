@@ -1027,43 +1027,7 @@ void spots()
     expect(corners > 50000 && off < corners / 50 && far_apart < corners / 50 && around > 50, "a net lies on the shield");
 }
 
-// The pointer on the screen of a station: every page, every row that is shown and every button can be hit, on wide and narrow pictures, and nothing beside them.
-void desk_pointer()
-{
-    for (const glm::vec2 size : {glm::vec2(2560, 1440), glm::vec2(1280, 720), glm::vec2(1024, 768), glm::vec2(3440, 1440)}) {
-        HudFacts::Desk d;
-        d.on = true, d.home = true, d.cards.resize(5);
-        const auto hits = [&] {
-            std::set<int> cards, rows, buttons;
-            bool back = false;
-            for (float y = 0; y < size.y; y += 6) for (float x = 0; x < size.x; x += 6) {
-                const DeskAt at = desk_at(d, size, {x, y});
-                cards.insert(at.card), rows.insert(at.row), buttons.insert(at.button), back |= at.back;
-                expect((at.card >= 0) + (at.row >= 0) + (at.button != 0) + at.back <= 1, "one thing at a time");
-            }
-            expect(back != d.home, "a way back from everywhere but the cards");
-            return std::tuple(cards, rows, buttons);
-        };
-        using Ints = std::set<int>;
-        expect(hits() == std::tuple(Ints{-1, 0, 1, 2, 3, 4}, Ints{-1}, Ints{0}), "five cards, and nothing else");
-        d.home = false;
-        expect(hits() == std::tuple(Ints{-1}, Ints{-1}, Ints{0}), "an empty list");
-        d.rows.resize(3), d.rows[1].more = "Buy", d.rows[2].more = "Buy", d.rows[2].less = "Sell";
-        expect(std::get<1>(hits()) == Ints{-1, 0, 1, 2} && std::get<2>(hits()) == Ints{0}, "three rows, and the first has no button");
-        d.row = 1;
-        expect(std::get<2>(hits()) == Ints{0, 1}, "one button");
-        d.row = 2;
-        expect(std::get<2>(hits()) == Ints{-1, 0, 1}, "two buttons");
-        d.rows.resize(12);
-        for (d.row = 0; d.row < 12; ++d.row) {
-            const Ints rows = std::get<1>(hits());
-            expect(rows.size() == 7 && rows.contains(d.row) && (d.row == 11 || rows.contains(d.row + 1)), "a long list shows the chosen row and the next one");
-        }
-        expect(desk_at(d, size, {-5, 1e6f}).row == -1 && desk_at({}, size, size * 0.5f).row == -1, "nothing there");
-    }
-}
-
-// The same in the hall below the pad: every card, part, offer, way to aim and button can be hit, one at a time, on wide and narrow pictures.
+// The pointer in the hall below the pad: every card, part, offer, way to aim and button can be hit, one at a time, on wide and narrow pictures.
 void shop_pointer()
 {
     using Ints = std::set<int>;
@@ -1117,7 +1081,7 @@ int main(int argc, char** argv)
     advice();
     explosions();
     spots();
-    desk_pointer(), shop_pointer();
+    shop_pointer();
     if (g_failures == 0) std::printf("hands, eyes and marks agree\n");
     return g_failures ? 1 : 0;
 }

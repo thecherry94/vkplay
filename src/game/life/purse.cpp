@@ -24,15 +24,15 @@ bool stands_still(const Post& p) { return p.keeps_away > 0; }
 }   // namespace
 
 const OwnShip kOwn[kOwnShips] = {
-    {ShipKind::Sparrow, "Sparrow", "LIGHT FIGHTER", "Quick and small. Do not stay in front of anybody.", "Your first ship. It turns faster than anything else you can buy, and it fits into every cave.",
+    {ShipKind::Sparrow, "Sparrow", "Light fighter", "Quick and small. Do not stay in front of anybody.", "Your first ship. It turns faster than anything else you can buy, and it fits into every cave.",
      "Go dark", "For 4 seconds missiles and raiders lose you. Engines and shield are off meanwhile.", 6000, 12, 8, 4},
-    {ShipKind::Harrier, "Harrier", "MEDIUM FIGHTER", "Point the nose first, then shoot everything at once.", "What the Watch flies. Two larger lasers on its shoulders, a heavy gun in its belly, and twice the shield and hull of a Sparrow. It turns slower.",
+    {ShipKind::Harrier, "Harrier", "Medium fighter", "Point the nose first, then shoot everything at once.", "What the Watch flies. Two larger lasers on its shoulders, a heavy gun in its belly, and twice the shield and hull of a Sparrow. It turns slower.",
      "Snap turn", "The nose comes round at once while you drift on. Your shield is off for 2 seconds.", 22000, 16, 8, 5},
-    {ShipKind::Gyrfalcon, "Gyrfalcon", "FAST HUNTER", "Come from far away, hit once, and be gone.", "Faster than anything else you can buy. Two guns fold out of its chest, two small lasers out of its back. It turns like a Harrier, and it cannot take many hits.",
+    {ShipKind::Gyrfalcon, "Gyrfalcon", "Fast hunter", "Come from far away, hit once, and be gone.", "Faster than anything else you can buy. Two guns fold out of its chest, two small lasers out of its back. It turns like a Harrier, and it cannot take many hits.",
      "Dive", "For 3 seconds you are much faster and your guns hit half again as hard. You hardly turn, and your shield is off.", 30000, 14, 6, 6},
-    {ShipKind::Shrike, "Shrike", "HEAVY FIGHTER", "Line up, press once, and hold the nose still.", "Two armoured prongs with the cockpit between them, and a heavy gun below it. A hit throws a fighter off its course, and a second one often ends it. Slow, and it turns half as fast as a Sparrow.",
+    {ShipKind::Shrike, "Shrike", "Heavy fighter", "Line up, press once, and hold the nose still.", "Two armoured prongs with the cockpit between them, and a heavy gun below it. A hit throws a fighter off its course, and a second one often ends it. Slow, and it turns half as fast as a Sparrow.",
      "Armoured bow", "For 4 seconds plates close before the bow. Hits from ahead do a third. No burst and no boost meanwhile.", 36000, 20, 10, 6},
-    {ShipKind::Buzzard, "Buzzard", "FLYING TANK", "Let them come, and shoot in all directions.", "The thickest shield and hull you can fly alone. A large laser on each engine, and on the roof a large gun that turns with your pointer. They empty the store faster than it fills, so choose what you fire. It cannot run from anybody.",
+    {ShipKind::Buzzard, "Buzzard", "Flying tank", "Let them come, and shoot in all directions.", "The thickest shield and hull you can fly alone. A large laser on each engine, and on the roof a large gun that turns with your pointer. They empty the store faster than it fills, so choose what you fire. It cannot run from anybody.",
      "Splinters", "A wave of splinters to all sides stops every missile within 220 metres and tears small ships apart. It takes a third of your weapons' energy.", 42000, 24, 12, 7},
 };
 ShipKind flown_kind(const Purse& p) { return p.flies ? ShipKind::Petrel : kOwn[p.fighter].kind; }
@@ -204,16 +204,18 @@ std::vector<Job> jobs_at(const Journey& j, uint32_t post)
     return all;
 }
 
+std::string job_refused(const Journey& j, const Job& job)
+{
+    if (std::ranges::any_of(j.purse.jobs, [&](const Job& o) { return o.text == job.text; })) return "It is yours already";
+    if (j.purse.jobs.size() >= kMostJobs) return "Four jobs already";
+    if (hold_used(j.purse) + job.tonnes > hold_room(j.purse) + 1e-9) return "No room for it";
+    if (job.kind == Job::Kind::Haul && j.traffic.life->posts[job.from].has[static_cast<size_t>(job.ware)] < job.tonnes) return "Somebody was faster";
+    return {};
+}
 std::string job_taken(Journey& j, const Job& job)
 {
-    if (j.purse.jobs.size() >= kMostJobs) return "You have four promises already.";
-    if (std::ranges::any_of(j.purse.jobs, [&](const Job& o) { return o.text == job.text; })) return "That one is yours already.";
-    if (hold_used(j.purse) + job.tonnes > hold_room(j.purse) + 1e-9) return "Your hold is too full for it.";
-    if (job.kind == Job::Kind::Haul) {
-        double& has = j.traffic.life->posts[job.from].has[static_cast<size_t>(job.ware)];
-        if (has < job.tonnes) return "Somebody was faster.";
-        has -= job.tonnes;
-    }
+    if (const std::string no = job_refused(j, job); !no.empty()) return no;
+    if (job.kind == Job::Kind::Haul) j.traffic.life->posts[job.from].has[static_cast<size_t>(job.ware)] -= job.tonnes;
     // Whoever is paid for raiders finds some.
     if (job.kind == Job::Kind::Raiders) j.raid.next = std::min(j.raid.next, 45.0);
     j.purse.jobs.push_back(job);

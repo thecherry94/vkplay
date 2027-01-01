@@ -3,8 +3,10 @@
 
 #include <algorithm>
 #include <atomic>
+#include <condition_variable>
 #include <cstdint>
 #include <exception>
+#include <mutex>
 #include <thread>
 #include <vector>
 
@@ -38,3 +40,36 @@ void share_work(uint32_t count, uint32_t threads, const Work& work)
     }
     if (error) std::rethrow_exception(error);
 }
+
+// book-begin: memory-for-work
+// Memory that threads share for work that needs much of it for a short while: whoever finds too little left waits until another one is done. What needs more than all of it
+// gets its turn when nobody else has any. Nobody may ask for more while holding some, or two could wait for each other.
+class MemoryForWork {
+public:
+    explicit MemoryForWork(uint64_t bytes) : most(bytes) {}
+    class Share {
+    public:
+        Share(MemoryForWork& whole, uint64_t bytes) : from(whole), size(bytes)
+        {
+            std::unique_lock lock(from.mutex);
+            from.freed.wait(lock, [&] { return from.taken == 0 || from.taken + size <= from.most; });
+            from.taken += size;
+        }
+        ~Share()
+        {
+            { const std::lock_guard lock(from.mutex); from.taken -= size; }
+            from.freed.notify_all();
+        }
+        Share(const Share&) = delete;
+        Share& operator=(const Share&) = delete;
+    private:
+        MemoryForWork& from;
+        uint64_t size;
+    };
+private:
+    const uint64_t most;
+    uint64_t taken = 0;
+    std::mutex mutex;
+    std::condition_variable freed;
+};
+// book-end: memory-for-work

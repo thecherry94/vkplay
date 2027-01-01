@@ -17,6 +17,7 @@ add_library(vkplay_game STATIC
     life/docking.cpp
     life/highway.cpp
     life/life.cpp
+    life/market.cpp
     life/posts.cpp
     life/practice.cpp
     life/purse.cpp

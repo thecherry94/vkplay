@@ -1,7 +1,9 @@
 #include "base/ui.h"
 
+#include "base/display_image.h"
 #include "base/log.h"
 #include "base/platform.h"
+#include "base/ui_light.h"
 
 #include <GLFW/glfw3.h>
 #include <imgui.h>
@@ -14,7 +16,7 @@
 namespace {
 
 // The format of the view the UI draws through, see ui_render.
-constexpr VkFormat kUiFormat = VK_FORMAT_R8G8B8A8_UNORM;
+constexpr VkFormat kUiFormat = kDisplayFormatUi;
 
 void check_result(VkResult result)
 {
@@ -23,13 +25,31 @@ void check_result(VkResult result)
 
 }   // namespace
 
-namespace { ImFont* g_faces[3] = {}; }
+namespace {
+constexpr size_t kFaces = static_cast<size_t>(UiFace::kCount);
+ImFont* g_faces[kFaces] = {};
+constexpr const char* kFaceFiles[kFaces] = {"SairaExpanded-ExtraLight", "SairaSemiExpanded-Light", "SairaSemiExpanded-Medium", "SairaSemiExpanded-SemiBold", "Saira-Regular", "Saira-Medium",
+                                             "ArchivoExpanded-Medium", "ArchivoSemiExpanded-SemiBold", "ArchivoSemiExpanded-Bold", "ArchivoSemiExpanded-ExtraLight", "Archivo-Thin", "Archivo-Light", "Archivo-Regular", "Archivo-Medium"};
+}   // namespace
 ImFont* ui_face(UiFace face)
 {
     ImFont* const is = g_faces[static_cast<size_t>(face)];
     return is ? is : ImGui::GetFont();
 }
-float ui_face_scale() { return g_faces[0] ? 1.276f : 1.12f; }
+UiFaceMeasures ui_face_measures(UiFace face)
+{
+    if (!g_faces[static_cast<size_t>(face)]) return {};
+    return face <= UiFace::SairaMedium ? UiFaceMeasures{1.574f, 1.135f, 0.688f} : UiFaceMeasures{1.088f, 0.878f, 0.686f};
+}
+void ui_faces_load(const std::filesystem::path& folder)
+{
+    for (size_t i = 0; i < kFaces; ++i) {
+        const std::filesystem::path file = folder / (std::string(kFaceFiles[i]) + ".ttf");
+        std::error_code error;
+        g_faces[i] = std::filesystem::exists(file, error) ? ImGui::GetIO().Fonts->AddFontFromFileTTF(path_text(file).c_str(), 24) : nullptr;
+        if (!g_faces[i]) log_warn("the letters of '{}' are not there: the displays use others", path_text(file));
+    }
+}
 
 bool ui_create(Gpu& gpu, GLFWwindow* window, bool with_input, Ui& out)
 {
@@ -39,15 +59,9 @@ bool ui_create(Gpu& gpu, GLFWwindow* window, bool with_input, Ui& out)
     io.IniFilename = nullptr;   // no imgui.ini: the layout is fixed
     io.LogFilename = nullptr;
     ImGui::StyleColorsDark();
-    // Three weights of one typeface. The first font stays the default one, for the panel.
+    // The first font stays the default one, for the panel.
     io.Fonts->AddFontDefault();
-    constexpr const char* kFiles[] = {"Rajdhani-Medium.ttf", "Rajdhani-SemiBold.ttf", "Rajdhani-Bold.ttf"};
-    for (size_t i = 0; i < std::size(kFiles); ++i) {
-        const std::filesystem::path file = executable_dir() / "fonts" / kFiles[i];
-        std::error_code error;
-        g_faces[i] = std::filesystem::exists(file, error) ? io.Fonts->AddFontFromFileTTF(path_text(file).c_str(), 24) : nullptr;
-        if (!g_faces[i]) log_warn("the letters of '{}' are not there: the displays use others", path_text(file));
-    }
+    ui_faces_load(executable_dir() / "fonts");
 
     out.with_input = with_input;
     if (with_input) {
@@ -73,7 +87,7 @@ bool ui_create(Gpu& gpu, GLFWwindow* window, bool with_input, Ui& out)
     info.Device = gpu.device;
     info.QueueFamily = gpu.queue_family;
     info.Queue = gpu.queue;
-    info.DescriptorPoolSize = IMGUI_IMPL_VULKAN_MINIMUM_SAMPLED_IMAGE_POOL_SIZE;   // the backend makes its own pool
+    info.DescriptorPoolSize = IMGUI_IMPL_VULKAN_MINIMUM_SAMPLED_IMAGE_POOL_SIZE + 4;   // the backend makes its own pool; 4: pictures of ours, such as ui_backdrop
     // How many frames the backend keeps vertex buffers for before reusing
     // them: one more than can be in flight.
     info.MinImageCount = 2;
@@ -92,6 +106,7 @@ bool ui_create(Gpu& gpu, GLFWwindow* window, bool with_input, Ui& out)
         return false;
     }
     // book-end: init
+    ui_light_create(gpu, !with_input);
     out.created = true;
     return true;
 }
@@ -100,6 +115,7 @@ void ui_destroy(Gpu& gpu, Ui& ui)
 {
     if (!ui.created) return;
     vkDeviceWaitIdle(gpu.device);
+    ui_light_destroy();
     ImGui_ImplVulkan_Shutdown();
     if (ui.with_input) ImGui_ImplGlfw_Shutdown();
     ImGui::DestroyContext();
@@ -125,6 +141,7 @@ void ui_begin_frame(Ui& ui, VkExtent2D display_extent, float dt)
     io.DisplayFramebufferScale = {layout.density.x, layout.density.y};
     if (!ui.with_input) io.DeltaTime = dt > 0.0f ? dt : 1.0f / 60.0f;
     ImGui::NewFrame();
+    ui_light_begin(display_extent);
 }
 
 // book-begin: panel
@@ -180,25 +197,26 @@ void ui_page(const Ui& ui, const std::string& title, const std::string& doing)
 }
 
 // book-begin: render
-void ui_render(Ui&, VkCommandBuffer cmd, VkImageView target, VkExtent2D extent)
+void ui_render(Ui&, VkCommandBuffer cmd, const DisplayImage& target, GpuTimers* timers)
 {
     ImGui::Render();
+    ui_light_before(cmd, target, *ImGui::GetDrawData(), timers);
 
     // A second rendering pass over the finished scene: keep what is there.
-    // `target` is an UNORM view of the sRGB display image. Dear ImGui's
+    // `view_ui` is an UNORM view of the sRGB display image. Dear ImGui's
     // colours are sRGB values and it blends them as they are; through an
     // sRGB view the GPU would encode them a second time and the UI would
     // come out pale.
     const VkRenderingAttachmentInfo color = {
         .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
-        .imageView = target,
+        .imageView = target.view_ui,
         .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
         .loadOp = VK_ATTACHMENT_LOAD_OP_LOAD,
         .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
     };
     const VkRenderingInfo rendering = {
         .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
-        .renderArea = {{0, 0}, extent},
+        .renderArea = {{0, 0}, target.extent},
         .layerCount = 1,
         .colorAttachmentCount = 1,
         .pColorAttachments = &color,
@@ -206,6 +224,7 @@ void ui_render(Ui&, VkCommandBuffer cmd, VkImageView target, VkExtent2D extent)
     vkCmdBeginRendering(cmd, &rendering);
     ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), cmd);
     vkCmdEndRendering(cmd);
+    ui_light_after(cmd, target, timers);
 }
 // book-end: render
 

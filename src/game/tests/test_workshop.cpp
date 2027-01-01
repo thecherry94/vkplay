@@ -1,6 +1,7 @@
 // The hall in which work is done on his ship: hatches that are never cut short, and money that goes only when he says so.
 #include "check.h"
 #include "game/journey.h"
+#include "game/life/about.h"
 
 #include <algorithm>
 #include <cmath>
@@ -161,10 +162,12 @@ void other_places()
                 CHECK((room_of(bay) == ShopRoom::Fit) == !seen.places.empty() && seen.aims == (bay < 2), "each room shows only its own list");
                 for (const WorkshopRow& place : seen.places) CHECK(room_of(place.bay) == ShopRoom::Fit, "'%s' is no part of a ship", place.title.c_str());
                 for (const WorkshopBar& b : seen.bars) {
-                    CHECK(b.now >= 0 && b.now <= 1.0001f && b.then >= 0 && b.then <= 1.0001f && !b.value.empty(), "%s: %f %f", b.name.c_str(), static_cast<double>(b.now), static_cast<double>(b.then));
+                    CHECK(!b.value.empty(), "%s", b.name.c_str());
                     CHECK(b.better == 0 || !b.says.empty(), "%s: better or worse, and by how much", b.name.c_str());
                 }
                 if (row < seen.offers.size()) CHECK(seen.button.empty() || (!seen.offers[row].his && !seen.offers[row].dear), "a button only where it does something");
+                CHECK(seen.button.empty() != seen.needs.empty(), "either a button or in words why there is none: '%s', '%s'", seen.button.c_str(), seen.needs.c_str());
+                for (const WorkshopBar& b : seen.bars) CHECK(b.by >= 0 && b.by <= 1 && (b.better == 0 || (b.by > 0 && !seen.than.empty())), "%s: %.2f against '%s'", b.name.c_str(), static_cast<double>(b.by), seen.than.c_str());
             }
         }
     }
@@ -172,6 +175,30 @@ void other_places()
     v.hand({.bay = 0}), v.hand({.offer = 1});
     if (v.j.workshop.by_hand) v.hand({.turns = true});
     for (const WorkshopBar& b : workshop_seen(v.j).bars) if (b.name == "Range") CHECK(b.better == 1 && b.says == "53 % more", "a pulse laser reaches %s", b.says.c_str());
+    // The ship as a whole stands there whatever he looks at, each place for a weapon says how large it is, and each trigger which buttons fire it.
+    const WorkshopSeen seen = workshop_seen(v.j);
+    const ShipNumbers& sparrow = g_tuning.ships[static_cast<size_t>(ShipKind::Sparrow)];
+    CHECK(seen.ship == "Sparrow" && seen.whole.size() == 4 && seen.whole[0].name == "Shield" && seen.whole[0].value == thousands(static_cast<double>(sparrow.shield)), "%zu numbers of a %s", seen.whole.size(), seen.ship.c_str());
+    CHECK(seen.places[0].size == 1 && seen.places[1].size == 1 && seen.places[2].size == 0, "sizes %d, %d", seen.places[0].size, seen.places[1].size);
+    v.hand({.bay = static_cast<int>(Bay::Triggers)});
+    for (const WorkshopRow& row : workshop_seen(v.j).offers) CHECK((row.buttons == 1) == (row.value == "left button") && (row.buttons == 2) == (row.value == "right button") && (row.buttons == 3) == (row.value == "both buttons"), "%d is %s", row.buttons, row.value.c_str());
+    // Each heading over the fights stands over its own: the ships that one can try, and what comes for a corvette.
+    for (const bool corvette : {false, true}) {
+        v.j.purse.corvette = corvette;
+        v.hand({.bay = static_cast<int>(Bay::Practice)});
+        std::string group;
+        const std::vector<WorkshopRow> fights = workshop_seen(v.j).offers;
+        for (size_t i = 0; i < fights.size(); ++i) {
+            if (!fights[i].group.empty()) group = fights[i].group;
+            const PracticeFoes& foes = practice_foes(static_cast<int>(i));
+            CHECK((group == "In your Petrel") == (foes.in == ShipKind::Petrel) && (group == "Try another ship") == (foes.in != ShipKind::Petrel && foes.in != ShipKind::Fighter), "'%s' stands below '%s'", foes.name, group.c_str());
+        }
+        for (const WorkshopRow& row : fights) CHECK(row.of == 5 ? row.level >= 1 && row.level <= 5 : row.title == "The first night", "%s: %d of %d", row.title.c_str(), row.level, row.of);
+    }
+    v.j.purse.corvette = false;
+    // A swarm falls for fewer flares than seekers do. That is less, and it is better.
+    v.hand({.bay = static_cast<int>(Bay::Missiles)}), v.hand({.offer = 1});
+    for (const WorkshopBar& b : workshop_seen(v.j).bars) if (b.name == "Fooled by flares") CHECK(b.better == 1 && b.says == "66 % less", "a swarm is fooled %s", b.says.c_str());
     // The way back is the same everywhere: out of the list, out of the room, up.
     for (int card = 0; card < 3; ++card) {
         while (room_of(v.j.workshop.bay) != ShopRoom::Home) v.hand({.backs = true});

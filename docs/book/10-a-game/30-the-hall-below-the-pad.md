@@ -15,9 +15,11 @@ is closed, and the other comes out.
 
 **Three rooms.** The hall is a workshop, a place for ships, and the way to training fights. They lay in one list of ten rows, and the player got lost in it. Now three cards ask which room, and each has only its own list.
 
-**A name with a line to its place.** A list that says *Missiles* does not say where they hang. As long as he chooses a part, the eye stands far enough away to see the whole ship, and every part has a mark there, with a line to its name if it is a weapon. A click on the mark is the same as a click in the list. When he goes into a part, the eye goes close.
+**A name with a line to its place.** A list that says *Missiles* does not say where they hang. As long as he chooses a part, the eye stands far enough away to see the whole ship. Every part that one can see from there has a small mark, and from the chosen one in the list a line leads to its place. A click on the mark is the same as a click in the list. When he goes into a part, the eye goes close, and the line follows.
 
-**More, but how much more?** Each number stands beside what it means against his own: 53 % more, in green, or 24 % less, in red. For heat and energy less is the good news, so the arrow follows the number and the colour follows what it is worth.
+**More, but how much more?** Each number stands beside what it means against his own: 53 % more, or 24 % less. For energy and for flares less is the good news. So what is better and what is worse is said apart from more and less: *Ice* has a heading for each, in *Ember* and *Signal* a full bar goes to the side that is called better, and a hollow one to the other.
+
+**Close enough to fit.** A torpedo has six numbers and two sentences, a Shrike has eight sentences, and the button stays where it is. How long everything gets goes evenly with how close its lines are, so it is worked out once as loose and once as close as it may be, and what lies between is a rule of three. Letters never get smaller for it.
 
 **First seen, then paid.** What hangs there while he chooses is only shown. The ship keeps its own weapons until he pays, and whoever leaves without paying takes off with what he came with.
 
@@ -29,6 +31,13 @@ is closed, and the other comes out.
 
 {{code: src/scenes/space/workshop_shown.cpp#workshop-looks}}
 
+{{code: src/scenes/space/hud_workshop.cpp#shop-marks}}
+
+**Marks that do not lie.** The place of the far engine is somewhere on the picture too, and a mark there would sit on the near flank. So whoever fills in the facts goes from each place towards the eye through the measured shape of the hull, and the more metres of ship lie in between, the less of the mark is left. At the edges of the free middle it fades as well: the eye breathes, and nothing may
+blink.
+
+**A line that never jumps.** It goes across and then slants at 45 degrees. Where the place lies farther below than beside, it first goes down instead. At the moment when one becomes the other both are the same line.
+
 **An eye on an arm.** For each place on the ship there is a point from which one sees it well. The eye does not go there in a straight line, or it would fly through the ship; it goes round it, in angle, distance and height, half of the rest in a third of a second.
 
 **A lamp over the shoulder.** Whatever he looks at has to be lit, and the hall alone cannot do that below a hull. So a work lamp follows the eye, and below the ship there is a second one from the other side.
@@ -37,12 +46,13 @@ is closed, and the other comes out.
 
 ## In our code
 
-{{file: src/game/life/workshop.h}} is the hall without a picture: where the lift is, what he looks at, what is in each hatch, and all words and bars on the screen. `src/scenes/space/hud_workshop.cpp` draws them. The hall is written by `tools/space/workshop.py`, the weapons by `tools/space/arms.py`. A weapon keeps within the box of the part whose place it takes, and so it fits through
+{{file: src/game/life/workshop.h}} is the hall without a picture: where the lift is, what he looks at, what is in each hatch, and all words and bars on the screen. `src/scenes/space/hud_workshop.cpp` draws them, in three looks with one order of things: `Places` says where everything lies, and both the drawing and the question what lies under the pointer ask it. The hall is written by `tools/space/workshop.py`, the weapons by `tools/space/arms.py`. A weapon keeps within the box of the part whose place it takes, and so it fits through
 the same hatch.
 
 ## Checking it
 
-`game_workshop` buys a rail gun, coils and a rack, leaves without paying, and goes through the lists as fast as a hand can, while it looks for a hatch whose content changes while it is open. `space_steering_and_marks` moves all three sets of weapons through 41 positions and seven aims, and asks for each point of a part whether it is in a lid, in a door or in the hull. `space_gpu_workshop` goes down, exchanges
+`game_workshop` buys a rail gun, coils and a rack, leaves without paying, and goes through the lists as fast as a hand can, while it looks for a hatch whose content changes while it is open. `hud_workshop` lets the game fill in every screen of the hall, draws it without a card in all looks, on four shapes of picture, with long words and with empty lists, and asks of 30,000 lines of words whether one lies over another, leaves the picture or is too small, and whether a click on the middle of a row, a button or the way back finds exactly that; at the end it writes one line over
+another on purpose and has to notice. `space_steering_and_marks` moves all three sets of weapons through 41 positions and seven aims, and asks for each point of a part whether it is in a lid, in a door or in the hull. `space_gpu_workshop` goes down, exchanges
 three of them and comes up again. `space_workshop_selftest` does it as somebody who plays: a pilot with money in a berth, in a real window, with keys and a click; at the end the new gun has to be in the file that is kept of him.
 
 ## What went wrong
@@ -54,6 +64,11 @@ three of them and comes up again. `space_workshop_selftest` does it as somebody 
 **A limit that chance could trip.** `fight_by_chance` failed at 60.7 of 100 fights won, with 60 as the most, right after the missiles had moved from the nose to the pods. Over 900 fights each it was 59.1 before and 58.2 after: nothing. 300 fights stray by 3 on their own, so the test has more room now, and says so.
 
 **A mark that was hidden by a list.** From the first point of view the nearer pod lay behind the panel at the left, so the line for the missiles began at the far one, in the middle of the hull. The eye went back to 18 metres.
+
+**Less was worse.** A swarm follows 12 % of all flares, seekers 35 %, and the screen called that *66 % less* and red. Everything that could not be seen from a number alone had been taken for the more the better. One sees such a thing when better and worse get headings of their own.
+
+**A list that was one short.** How hard each training fight is stood in a second list beside that of the fights. With the Buzzard a fight came into the middle, and its number was forgotten: the two fights of the corvette moved by one, the last one read what lay behind the list, and the heading *In your Petrel* stood over the Buzzard. A picture showed five blocks in one look and none in another. The number now
+belongs to the fight.
 
 ## Further reading
 

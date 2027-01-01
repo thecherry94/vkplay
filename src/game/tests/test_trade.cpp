@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <format>
 #include <set>
 
 namespace {
@@ -69,28 +70,115 @@ void market()
     }
     DeskSeen m = v.page(Desk::Page::Market);
     const int plates = v.row_of(m, "Plates"), ore = v.row_of(m, "Ore");
-    CHECK(m.title == "Dipper" && plates >= 0 && ore >= 0 && m.rows[static_cast<size_t>(plates)].more == "Buy" && m.rows[static_cast<size_t>(ore)].less == "Sell", "a smelter sells plates and wants ore");
+    CHECK(m.title == "Dipper" && plates >= 0 && ore >= 0 && m.rows[static_cast<size_t>(plates)].ware->deal == Deal::Buy && m.rows[static_cast<size_t>(ore)].ware->deal == Deal::Sell, "a smelter sells plates and wants ore");
     Post& p = v.life().posts[v.post("Dipper")];
     p.has[2] = 400;
     const double money = v.j.purse.credits;
-    v.hand({.row = plates, .does = 1});
+    v.hand({.row = plates, .does = 1, .tonnes = 1});
     CHECK(v.j.purse.hold[2] == 1 && v.j.purse.credits < money, "one tonne");
-    v.hand({.row = plates, .does = 1, .all = true});
+    v.hand({.row = plates, .tonnes = 2}), v.hand({.row = plates, .does = 1, .all = true});
     const double held = v.j.purse.hold[2];
     std::printf("%.0f t of plates for %.0f credits: %s\n", held, money - v.j.purse.credits, v.j.desk.says.c_str());
     CHECK(held > 5 && held <= hold_room(v.j.purse) && v.j.purse.credits >= 0 && p.has[2] < 400 - held + 2, "as much as goes, and it is missing there: %.0f", p.has[2]);
     v.hand({.row = plates, .does = 1});
     CHECK(!v.j.desk.good && v.j.purse.hold[2] == held, "%s", v.j.desk.says.c_str());
-    v.hand({.row = ore, .does = -1});
+    v.hand({.row = ore, .does = 2});
     CHECK(!v.j.desk.good && v.j.purse.hold[0] == 0, "he has no ore");
     // To where they are needed, and with a gain.
     Post& k = v.life().posts[v.post("Kestrel")];
     k.has[2] = 200;
     v.lands(v.post("Kestrel"));
     const double before = v.j.purse.credits, there = k.has[2];
-    v.hand({.page = 0}), v.hand({.row = v.row_of(desk_seen(v.j), "Plates"), .does = -1, .all = true});
+    v.hand({.page = 0}), v.hand({.row = v.row_of(desk_seen(v.j), "Plates"), .does = 2});
     std::printf("sold for %.0f: he had %.0f and has %.0f\n", v.j.purse.credits - before, money, v.j.purse.credits);
     CHECK(v.j.purse.hold[2] == 0 && v.j.purse.credits > money + 50 && k.has[2] > there + held - 3, "a gain, and it lies there now");
+}
+
+size_t w_of(const WareSeen& s) { return static_cast<size_t>(s.ware); }
+// How much: as many as go, or fewer, one by one or at once; the page never says a number that buying and selling does not make true.
+void amounts()
+{
+    Visit v(4);
+    v.lands(v.post("Kestrel"));
+    Post& k = v.life().posts[v.post("Kestrel")];
+    const auto parts = static_cast<size_t>(Ware::Parts);
+    v.j.purse.credits = 12480, k.has[parts] = 152;
+    Post& w = v.life().posts[v.post("Wren")];
+    w.has[parts] = w.most[parts] - 40;
+    DeskSeen m = v.page(Desk::Page::Market);
+    CHECK(m.rows.size() == kWares && m.rows[0].about.title == "Parts" && m.rows[0].group == "Kestrel sells" && m.rows[1].group == "Kestrel buys" && m.rows[4].group == "Not traded here" && m.rows[2].group.empty(), "six wares in three groups");
+    const auto seen = [&] { m = desk_seen(v.j); return *m.rows[static_cast<size_t>(v.j.desk.row)].ware; };
+    const int room = static_cast<int>(hold_room(v.j.purse));
+    WareSeen s = seen();
+    CHECK(s.tonnes == room && s.goes == room && s.stops == "then your hold is full" && m.rows[0].more == std::format("Buy {} t", room), "as many as go: %d, %s", s.tonnes, m.rows[0].more.c_str());
+    // Prices of all others, seen from here. Each of them is asked itself.
+    CHECK(s.wanted && s.places.size() == 3 && s.places[0].price >= s.places[1].price && s.places[1].price >= s.places[2].price && std::ranges::count(s.places, true, &WareSeen::Place::best) == 1, "three places, the best price first");
+    for (const WareSeen::Place& p : s.places) {
+        const Post& o = v.life().posts[v.post(p.name.c_str())];
+        CHECK(o.makes[parts] < 0 && p.price == price_he_gets(o, Ware::Parts, v.j.contact.standing[o.owner]) && std::abs(p.metres - glm::distance(o.at, k.at)) < 1 && p.gain == std::round(p.price) - std::round(s.price), "%s pays %.0f", p.name.c_str(), p.price);
+    }
+    // Where little room is left nobody is offered more than he gets rid of there: what he has on board counts as well.
+    const Goods had = w.has;
+    for (Post& o : v.life().posts) if (o.name != "Wren" && o.makes[parts] < 0) o.has[parts] = o.most[parts];
+    w.has[parts] = w.most[parts] - 7.5, v.j.purse.hold[parts] = 2, s = seen();
+    CHECK(s.tonnes == 5 && s.goes == room - 2 && s.places[0].name == "Wren", "5 of %d: %d", s.goes, s.tonnes);
+    v.hand({.amount = 1, .all = true}), s = seen();
+    CHECK(s.tonnes == room - 2 && m.rows[0].sums[1].says == "Wren pays for 7 t", "but he may: %s", m.rows[0].sums[1].says.c_str());
+    w.has = had, v.j.purse.hold[parts] = 0, v.j.desk.tonnes = 0;
+    // A, D, Shift, and the pointer.
+    v.hand({.amount = -1}), v.hand({.amount = -1}); CHECK(seen().tonnes == room - 2, "two fewer");
+    v.hand({.amount = 1}); CHECK(seen().tonnes == room - 1, "one more");
+    v.hand({.amount = -1, .all = true}); CHECK(seen().tonnes == 1, "as few as goes");
+    v.hand({.amount = -1}); CHECK(seen().tonnes == 1, "and never none");
+    v.hand({.amount = 1, .all = true}); CHECK(seen().tonnes == room, "and all of it");
+    v.hand({.tonnes = 500}); CHECK(seen().tonnes == room, "never more than go");
+    v.hand({.tonnes = 5}), s = seen();
+    CHECK(s.tonnes == 5 && m.rows[0].more == "Buy 5 t", "%s", m.rows[0].more.c_str());
+    v.hand({.moves = 1}), v.hand({.moves = -1}); CHECK(seen().tonnes == room, "another ware, and it is forgotten");
+    v.hand({.tonnes = 5}), s = seen();
+    const std::vector<Sum> sums = m.rows[0].sums;
+    const Sum comes = *m.rows[0].comes;
+    const double money = v.j.purse.credits;
+    const std::string best = std::ranges::find(s.places, true, &WareSeen::Place::best)->name;
+    v.hand({.does = 2});
+    CHECK(sums.size() == 2 && v.j.purse.hold[parts] == 5 && std::abs(money - v.j.purse.credits - sums[0].credits) < 1e-6, "he pays what stood there: %.2f", sums[0].credits);
+    const double before = v.j.purse.credits;
+    CHECK(sells(v.j, v.post(best.c_str()), Ware::Parts, 5) == 5 && std::abs(v.j.purse.credits - before - sums[1].credits) < 1e-6, "%s pays what stood there: %.2f", best.c_str(), sums[1].credits);
+    CHECK(comes.says == "You gain" && std::abs(comes.credits - (sums[1].credits - sums[0].credits)) <= 1, "and the gain is the difference: %.0f", comes.credits);
+    // What stops him.
+    v.j.purse.credits = 3.5 * they_ask(v.j, v.post("Kestrel"), Ware::Parts, 1), s = seen();
+    CHECK(s.goes == 3 && s.stops == "then your money is gone", "%d, %s", s.goes, s.stops.c_str());
+    v.j.purse.credits = 1e5, k.has[parts] = 4.5, s = seen();
+    CHECK(s.goes == 4 && s.stops == "then they have no more", "%d, %s", s.goes, s.stops.c_str());
+    v.j.purse.hold[parts] = room, s = seen();
+    CHECK(s.goes == 0 && m.rows[0].more.empty() && m.rows[0].no == "Your hold is full" && m.rows[0].comes && m.rows[0].comes->says.ends_with("pays you"), "then it says what he has is worth");
+    v.hand({.does = 2}); CHECK(!v.j.desk.good && v.j.desk.says == "Your hold is full.", "%s", v.j.desk.says.c_str());
+    // He sells: what he has lies under his hand when he opens the page, and a full store takes no more.
+    v.j.purse.hold = {}, v.j.purse.hold[static_cast<size_t>(Ware::Food)] = 6;
+    k.has[static_cast<size_t>(Ware::Food)] = k.most[static_cast<size_t>(Ware::Food)] - 2.5;
+    v.hand({.backs = true}), m = v.page(Desk::Page::Market), s = seen();
+    CHECK(s.ware == Ware::Food && s.tonnes == 2 && s.stops == "then their store is full" && m.rows[static_cast<size_t>(v.j.desk.row)].more == "Sell 2 t", "%d of %s", s.tonnes, kWareNames[static_cast<size_t>(s.ware)]);
+    // He has nothing that they want: where it comes from, and what it would bring.
+    v.j.purse.hold = {}, k.has[static_cast<size_t>(Ware::Plates)] = 300, v.life().posts[v.post("Dipper")].has[static_cast<size_t>(Ware::Plates)] = 900;
+    v.hand({.row = v.row_of(desk_seen(v.j), "Plates")}), s = seen();
+    const DeskRow& plates = m.rows[static_cast<size_t>(v.j.desk.row)];
+    CHECK(!s.wanted && !s.places.empty() && s.places[0].name == "Dipper" && plates.no == "None on board" && plates.comes && plates.comes->says == "You would gain" && plates.sums.size() == 2 && plates.sums[0].credits > 0, "from %s", s.places.empty() ? "nowhere" : s.places[0].name.c_str());
+    // Every ware at every station, with an empty hold and with a full one: nothing is missing, and no sum is nonsense.
+    for (uint32_t i = 0; i < v.life().posts.size(); ++i) {
+        if (v.life().posts[i].keeps_away <= 0) continue;
+        v.j.docking.post = i;
+        for (const bool full : {false, true})
+            for (size_t w = 0; w < kWares; ++w) {
+                v.j.purse.hold = {}, v.j.purse.hold[w] = full ? room : 0, v.j.desk = {.home = false, .row = static_cast<int>(w), .post = i};
+                const DeskRow row = desk_seen(v.j).rows[w];
+                const WareSeen& x = *row.ware;
+                CHECK(row.more.empty() != row.no.empty() && !row.about.by.empty() && row.about.text.size() < 260, "%s at %s", row.about.title.c_str(), v.life().posts[i].name.c_str());
+                const bool lonely = std::ranges::none_of(v.life().posts, [&](const Post& o) { return o.keeps_away > 0 && o.name != v.life().posts[i].name && o.makes[w_of(x)] != 0; });
+                CHECK(x.places.empty() == lonely && x.tonnes >= 0 && x.tonnes <= x.goes && x.goes <= x.room && x.price >= 0, "%s at %s: %d of %d", row.about.title.c_str(), v.life().posts[i].name.c_str(), x.tonnes, x.goes);
+                CHECK(x.price > 0 || x.deal == Deal::None, "traded for nothing");
+                if (row.comes && row.sums.size() == 2) CHECK(std::abs(row.comes->credits - (row.sums[1].credits - row.sums[0].credits)) <= 1 && row.comes_short.starts_with(row.comes->credits < 0 ? "credits less" : "credits more"), "%s", row.comes_short.c_str());
+            }
+    }
 }
 
 void jobs()
@@ -132,6 +220,15 @@ void jobs()
     CHECK(v.j.purse.jobs.size() == 1 && hold_used(v.j.purse) == haul->tonnes && v.life().posts[from].has[static_cast<size_t>(haul->ware)] < had - haul->tonnes + 1, "taken: %s", v.j.desk.says.c_str());
     v.hand({.does = 2});
     CHECK(v.j.purse.jobs.size() == 1 && v.j.desk.row == 0, "Enter once more gives nothing up");
+    {
+        const DeskSeen s = desk_seen(v.j);
+        CHECK(s.rows[0].his && s.rows[0].group == "You have promised" && s.rows[0].less == "Give up" && s.rows[0].more.empty() && s.rows[1].group.ends_with(" offers") && s.rows[1].job && s.rows[0].comes && s.rows[0].comes->credits == haul->pay, "his own first, then what is offered");
+        v.j.purse.hold[0] = hold_room(v.j.purse);
+        Job heavy = *haul;
+        heavy.text = "another", heavy.tonnes = 1;
+        CHECK(job_refused(v.j, heavy) == "No room for it" && !job_taken(v.j, heavy).empty() && v.j.purse.jobs.size() == 1, "and that is known before one asks");
+        v.j.purse.hold[0] = 0;
+    }
     CHECK(v.row_of(v.page(Desk::Page::Market), "nothing") == -1 && v.j.purse.hold[static_cast<size_t>(haul->ware)] == 0, "it is not his");
     const double money = v.j.purse.credits;
     v.lands(haul->to);
@@ -166,16 +263,16 @@ void cantina_and_yard()
     v.lands(v.post("Kestrel"));
     DeskSeen c = v.page(Desk::Page::Cantina);
     CHECK(c.rows.size() == 3, "three guests");
-    for (int i = 0; i < 3; ++i) v.hand({.row = i, .does = -1});
+    for (int i = 0; i < 3; ++i) v.hand({.row = i, .does = 1});
     c = desk_seen(v.j);
     const std::string trip = c.rows[0].about.text;
-    v.hand({.row = 0, .does = -1});
-    for (const DeskRow& r : c.rows) std::printf("  %s: %s [%s] [%s]\n", r.about.title.c_str(), r.about.text.c_str(), r.less.c_str(), r.more.c_str());
+    v.hand({.row = 0, .does = 2});
+    for (const DeskRow& r : c.rows) std::printf("  %s: %s [%s] [%s]\n", r.about.title.c_str(), r.about.text.c_str(), r.more.c_str(), r.no.c_str());
     CHECK(v.j.purse.credits < 1200 && trip.find("tonne") != std::string::npos, "the second round costs something");
     // What the loader says is so: that craft hides something.
     const std::string& tip = c.rows[1].about.text;
     Visit w(3);
-    w.lands(w.post("Kestrel")), (void)w.page(Desk::Page::Cantina), w.hand({.row = 1, .does = -1});
+    w.lands(w.post("Kestrel")), (void)w.page(Desk::Page::Cantina), w.hand({.row = 1, .does = 1});
     const std::string first = desk_seen(w.j).rows[1].about.text;
     if (const size_t at = first.find("look into "); at != std::string::npos) {
         const std::string name = first.substr(at + 10, first.find('.', at) - at - 10);
@@ -246,6 +343,6 @@ int main()
     if (const std::string problem = tuning_load(VKPLAY_SOURCE_ASSETS "/game/tuning.txt", g_tuning); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
     if (const std::string problem = hulls_load(VKPLAY_SOURCE_ASSETS "/game/hulls", g_tuning.hulls); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
     if (const std::string problem = system_load(VKPLAY_SOURCE_ASSETS "/game/system.txt", g_system); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
-    prices(), market(), jobs(), cantina_and_yard();
+    prices(), market(), amounts(), jobs(), cantina_and_yard();
     return all_checked("trade");
 }

@@ -1,0 +1,82 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="look.css">
+<style>
+#room{background-image:url(../base/berth.png);filter:blur(7px) brightness(.80) saturate(.78) sepia(.24)}
+#warm{position:absolute;inset:0;background:
+  linear-gradient(180deg,rgba(10,7,3,.90) 0,rgba(10,7,3,.60) 156px,rgba(10,7,3,0) 260px,rgba(10,7,3,0) 1180px,rgba(10,7,3,.62) 1340px,rgba(10,7,3,.86) 1440px),
+  linear-gradient(90deg,rgba(12,8,3,.74) 0,rgba(12,8,3,.70) 1250px,rgba(12,8,3,.42) 1560px,rgba(12,8,3,.40))}
+.pane{position:absolute;background:linear-gradient(180deg,rgba(13,8,3,.86),rgba(13,8,3,.80))}
+.group{position:absolute;left:0;width:100%;height:30px}
+.row{position:absolute;left:0;width:1384px;height:132px;background:linear-gradient(90deg,rgba(255,186,98,.20),rgba(255,186,98,.11) 60%,rgba(255,186,98,.07))}
+.row .s{position:absolute;left:32px;top:34px;color:var(--value)}
+.row .n{position:absolute;left:130px;top:46px;font-size:41px}
+.row .st{position:absolute;left:470px;top:32px;width:420px;font-size:30px;line-height:1;color:var(--label)}
+.row .st b{font-weight:600;font-size:36px;font-stretch:108%;color:var(--value)}
+.row .g{position:absolute;left:470px;bottom:0}
+.row .b{position:absolute;left:890px;width:170px;top:50px;text-align:right;font-size:34px;line-height:1;color:var(--label)}
+.row .p{position:absolute;right:36px;top:39px;font-size:56px;line-height:1}
+.off{height:100px;background:linear-gradient(90deg,rgba(255,186,98,.085),rgba(255,186,98,.03))} .off .name{color:var(--label);font-weight:500;font-size:36px;top:33px} .off .s{color:var(--label);top:22px}
+.on{width:1446px;background:linear-gradient(90deg,#FBC476,#F4B45D 60%,#EBA548);clip-path:polygon(0 0,calc(100% - 50px) 0,100% 50%,calc(100% - 50px) 100%,0 100%)}
+.on *{color:var(--black)!important;text-shadow:none!important} .on .p{right:98px} .on .st{top:50px}
+.to{position:absolute;left:0;width:100%;height:78px;border-top:1px solid var(--faint)}
+</style>
+<body>
+<div id="room"></div><div id="warm"></div>
+
+<div class="abs" style="left:96px;top:66px;display:flex;align-items:center;gap:14px"><span class="key">Esc</span><span style="font-size:28px;line-height:1">back</span></div>
+<div class="abs" style="left:300px;top:60px;display:flex;align-items:flex-end;gap:38px"><div class="h1">Trade</div><div class="small" style="display:flex;gap:16px;align-items:center;line-height:1;height:40px" data-sign="kestrel" data-size="44">Kestrel, port</div></div>
+<div class="abs" style="right:96px;top:50px;display:flex;gap:70px">
+  <div style="text-align:right"><div class="lab">Hold</div><div class="val" style="font-size:42px;line-height:1;margin-top:16px">4 <span class="small" style="font-size:30px">of 16 t</span></div></div>
+  <div style="text-align:right"><div class="lab">Credits</div><div class="val" style="font-size:42px;line-height:1;margin-top:16px">12,480</div></div>
+</div>
+<div class="line" style="left:96px;width:2368px;top:156px"></div><div class="abs" id="edge" style="z-index:2;left:96px;top:158px"></div>
+
+<div class="abs" id="table" style="left:96px;top:190px;width:1384px"></div>
+
+<div class="pane" style="left:1580px;top:158px;width:884px;height:1132px"></div>
+<div class="abs" id="ware" style="left:1620px;top:190px;width:804px;height:1080px">
+  <div class="abs" style="left:404px;top:-4px;width:436px;height:300px;background:linear-gradient(200deg,#FFE3B0,#FFB752);-webkit-mask:url(holo/i_parts.png) center/100% no-repeat;filter:drop-shadow(0 0 9px rgba(255,160,60,.5))"></div>
+  <div class="h2 abs" style="top:2px">Parts</div>
+  <div class="abs" style="top:84px;width:396px;line-height:41px">Pumps, bearings, seals: whatever turns wears out in the end. Everybody needs them, and only Kestrel makes them.</div>
+  <div class="abs" style="top:334px;width:804px;display:flex;gap:18px;align-items:baseline"><span class="lab">Made at</span><span>Kestrel’s own halls, from plates</span></div>
+
+  <div class="abs lab" style="top:416px">Wanted at</div><div class="abs lab" style="top:416px;right:252px">Pays</div><div class="abs lab" style="top:416px;right:0">Gain a tonne</div>
+  <div class="abs" id="to" style="top:452px;width:804px"></div>
+
+  <div class="line" style="left:-40px;width:884px;top:708px"></div>
+  <div class="abs" id="ring" style="left:-14px;top:730px"></div>
+  <div class="abs" id="sum" style="left:400px;top:726px;width:404px"></div>
+</div>
+<div class="button" style="left:2020px;top:1160px;width:404px"><span class="key">Enter</span>Buy 12 t</div>
+<div class="line" style="left:1580px;width:884px;top:1290px"></div>
+
+<div class="abs" style="left:96px;top:1346px"><span class="hint"><span class="key">W</span><span class="key" style="margin-left:-6px">S</span>choose</span><span class="hint"><span class="key">A</span><span class="key" style="margin-left:-6px">D</span>less, more</span><span class="hint"><span class="key">Enter</span>buy</span></div>
+<script src="look.js"></script>
+<script>
+{ const s = E('svg', { width: 2368, height: 12 }, document.getElementById('edge')); for (let i = 0; i <= 148; i++) E('line', { x1: i * 16 + .5, x2: i * 16 + .5, y1: 0, y2: i % 10 ? 5 : 10, stroke: 'rgba(255,196,118,.42)', 'stroke-width': 2 }, s); }
+const table = document.getElementById("table"); let y = 0;
+const group = (name, price) => { table.insertAdjacentHTML("beforeend", `<div class="group" style="top:${y}px"><span class="abs lab" style="left:0;top:6px">${name}</span>${price ? `<span class="abs lab" style="left:470px;top:6px">In store</span><span class="abs lab" style="right:324px;top:6px">On board</span><span class="abs lab" style="right:36px;top:6px">${price}</span>` : ""}</div>`); y += 44; };
+const row = (sign_, name, store, room, board, price, cls = "") => {
+  const r = document.createElement("div"); r.className = "row " + cls; r.style.top = y + "px"; y += cls == "off" ? 108 : 140;
+  r.innerHTML = `<div class="s">${sign(sign_, 56)}</div><div class="n name">${name}</div>` + (store ? `<div class="st"><b>${store.toLocaleString("en")}</b> ${room ? "of " + room.toLocaleString("en") : ""} t</div>` : "") + (price ? `<div class="b">${board}</div><div class="p val">${price}</div>` : "");
+  if (room) { const g = document.createElement("div"); g.className = "g"; r.appendChild(g); scale(g, { w: 390, h: 22, n: 40, m: 10, share: store / room }); }
+  table.appendChild(r);
+};
+group("Kestrel wants", "Pays a tonne");
+row("plates", "Plates", 1080, 1610, "–", 117); row("fuel", "Fuel", 805, 910, "–", 82); row("food", "Food", 758, 1190, "–", 78);
+y += 32; group("Kestrel sells", "Costs a tonne"); row("parts", "Parts", 152, 0, "4 t", 238, "on");
+y += 32; group("Not traded here", ""); row("ore", "Ore", 0, 0, "", 0, "off"); row("ice", "Ice", 0, 0, "", 0, "off");
+const to = document.getElementById("to");
+[["habitat", "Wren", "habitat, 11 km", 291], ["farm", "Plover", "farm, 17 km", 276], ["watch", "Rook", "the Watch, 9 km", 264]].forEach(([s, n, w, p], i) => {
+  to.insertAdjacentHTML("beforeend", `<div class="to" style="top:${i * 80}px"><div class="abs" style="left:0;top:16px;color:var(--value)">${sign(s, 46)}</div><div class="abs name" style="left:72px;top:23px;font-size:34px">${n}</div><div class="abs small" style="left:232px;top:25px;line-height:1">${w}</div><div class="abs val" style="right:252px;top:21px;font-size:38px;line-height:1">${p}</div><div class="abs val" style="right:0;top:21px;font-size:38px;line-height:1">+${p - 238}</div></div>`);
+});
+// the hold as a dial of 16 t: 4 are there, 12 come
+const s = E("svg", { width: 380, height: 360 }, document.getElementById("ring")), cx = 190, cy = 168;
+for (let i = 0; i < 16; i++) {
+  const a = -135 + i * 270 / 16 + 1.5, b = -135 + (i + 1) * 270 / 16 - 1.5;
+  E("path", { d: arc(cx, cy, 126, a, b), fill: "none", stroke: i < 4 ? "#9C7340" : "#FFC26B", "stroke-width": 28 }, s);
+}
+for (let i = 0; i <= 16; i += 1) { const a = -135 + i * 270 / 16, l = i % 4 == 0 ? 20 : 12, p = polar(cx, cy, 148, a), q = polar(cx, cy, 148 + l, a); E("line", { x1: p[0], y1: p[1], x2: q[0], y2: q[1], stroke: "#D9AE74", "stroke-width": i % 4 == 0 ? 3 : 2 }, s); }
+document.getElementById("ring").insertAdjacentHTML("beforeend", `<div class="abs val" style="left:0;width:380px;top:112px;text-align:center;font-size:82px;line-height:1">12<span style="font-size:44px"> t</span></div><div class="abs small" style="left:0;width:380px;top:202px;text-align:center;line-height:1">to buy</div><div class="abs" style="left:0;width:380px;top:254px;display:flex;justify-content:center;gap:12px"><span class="key">A</span><span class="key">D</span></div>
+<div class="abs small" style="left:0;width:380px;top:326px;text-align:center;line-height:1"><span style="display:inline-block;width:20px;height:20px;background:#9C7340;margin-right:12px;vertical-align:-1px"></span>4 t on board</div>`);
+document.getElementById("sum").innerHTML = [["You pay now", "2,856", ""], ["You get at Wren", "3,492", ""], ["Gain", "636", "1"]].map(([l, v, big], i) => `<div class="abs" style="left:0;width:404px;top:${i * 72}px;height:72px;${i == 2 ? "border-top:2px solid var(--rule)" : ""}"><span class="abs" style="left:0;top:${big ? 25 : 20}px;line-height:1">${l}</span><span class="abs val" style="right:0;top:${big ? 14 : 16}px;font-size:${big ? 50 : 38}px;line-height:1">${v}</span></div>`).join("");
+</script>

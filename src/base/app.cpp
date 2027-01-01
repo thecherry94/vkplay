@@ -421,7 +421,7 @@ void show_page(App& app, const std::string& doing)
     const FrameResult shown = presenter_frame(app.gpu, presenter, app.display.image, app.display.extent, [&](VkCommandBuffer cmd) {
         display_image_begin_frame(app.display, cmd);
         display_image_clear(app.display, cmd);
-        ui_render(app.ui, cmd, app.display.view_ui, app.display.extent);
+        ui_render(app.ui, cmd, app.display);
         display_image_end_frame(app.display, cmd);
     });
     if (shown != FrameResult::Presented) return;
@@ -530,7 +530,7 @@ void record_frame(App& app, VkCommandBuffer cmd, uint32_t slot, uint64_t index, 
     gpu_timer_end(&app.timers, cmd, scene_timer);
     if (ui_on) {
         const uint32_t ui_timer = gpu_timer_begin(&app.timers, cmd, "ui");
-        ui_render(app.ui, cmd, app.display.view_ui, extent);
+        ui_render(app.ui, cmd, app.display, &app.timers);
         gpu_timer_end(&app.timers, cmd, ui_timer);
     }
     display_image_end_frame(app.display, cmd);
