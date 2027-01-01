@@ -16,6 +16,7 @@ os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")       # else numpy keeps all 
 import numpy as np
 
 from girders import *           # noqa: F401,F403
+from whole import must_be_whole
 from stone import PICTURES, STONES, layers, normals_of, put_rock, skin
 
 seed(1313)
@@ -474,24 +475,26 @@ for way in (V(0.45, 0.62, 0.66), V(-0.55, 0.42, 0.72), V(0.86, -0.12, 0.48), V(-
 # ---- The files --------------------------------------------------------------------------------------------------------------------
 def head():
     """Of a turret: it looks along -Z, two barrels, and one red eye."""
-    ball("dark", V(0, 0, 0), 2.6, 16)
-    box("hull", V(0, 0.4, 0.8), X, Y, Z, (2.0, 1.7, 2.4), 0.6), box("paint", V(0, 2.15, 1.0), X, Y, Z, (1.1, 0.2, 1.5), 0.1)
+    ball("dark", V(0, 0, 0), 2.45, 16)                       # shows in front, between the barrels, and below, where the foot holds it
+    box("hull", V(0, 0.45, 0.75), X, Y, Z, (2.5, 2.15, 2.6), 0.7), box("paint", V(0, 2.65, 1.0), X, Y, Z, (1.4, 0.2, 1.6), 0.1)
     for x in (-1, 1):
-        box("steel", V(2.3 * x, 0, 0.2), X, Y, Z, (0.5, 1.1, 1.8), 0.2)
+        box("steel", V(2.7 * x, 0, 0.2), X, Y, Z, (0.5, 1.1, 1.8), 0.2)
         tube("dark", V(1.5 * x, -0.2, -1.4), V(1.5 * x, -0.2, -6.4), 0.42, 0.34, n=10), tube("steel", V(1.5 * x, -0.2, -5.6), V(1.5 * x, -0.2, -6.9), 0.55, 0.5, n=10)
         for z in (-2.2, -3.1, -4.0):
             tube("steel", V(1.5 * x, -0.2, z), V(1.5 * x, -0.2, z - 0.35), 0.62, n=10)
-    box("light ember", V(0, 1.2, -1.75), X, Y, Z, (0.45, 0.22, 0.12))
+    box("light ember", V(0, 1.55, -1.87), X, Y, Z, (0.45, 0.22, 0.12))
 
 
 def dish():
     """It stands along +Y and listens, half up, towards -Z."""
     for a in range(3):
         b = 2 * math.pi * a / 3 + 0.5
-        beam(V(4.6 * math.cos(b), 0, 4.6 * math.sin(b)), 11.5 * Y, 0.45, "machine")
+        tube("machine", V(4.9 * math.cos(b), -0.7, 4.9 * math.sin(b)), 11.5 * Y, 0.45, n=6)         # a little into the slab
     tube("steel", V(0, 0, 0), 12 * Y, 0.9, n=10), ball("dark", 12.2 * Y, 1.9, 10)
     look = unit(V(0, 0.75, -1))
     hub, (u, w) = 12.6 * Y + 1.6 * look, upright(look)
+    with own_dice():
+        tube("steel", 12.2 * Y, hub + 0.1 * look, 1.2, 0.85, n=10)                                 # the neck on which it sits
     rings = [(r, 0.034 * r * r) for r in (0.8, 3, 5.4, 7.8, 10, 12)]
     for (r0, h0), (r1, h1) in zip(rings, rings[1:]):
         tube("hull", hub + h0 * look, hub + h1 * look, r0, r1, n=28, caps=False, inside=True), tube("dark", hub + (h0 - 0.35) * look, hub + (h1 - 0.35) * look, r0, r1, n=28, caps=False)
@@ -527,6 +530,7 @@ def core(dead):
     for y in (-13, 0, 13):
         if not dead:
             tube("steel", (y - 1.1) * Y, (y + 1.1) * Y, 16.4, n=24, caps=False), tube("steel", (y + 1.1) * Y, (y - 1.1) * Y, 15.2, n=24, caps=False, inside=True)
+            flange("steel", (y + 1.1) * Y, Y, 16.4, 15.2, n=24), flange("steel", (y - 1.1) * Y, -Y, 16.4, 15.2, n=24)
 
 
 whole = taken()
@@ -540,6 +544,8 @@ for name, build in (("reactor", lambda: core(False)), ("reactor_dead", lambda: c
     if name == "dish":                                      # twice as large as it is written above: 50 metres across, or nobody finds it on two kilometres of rock
         for m in things[name].values():
             m["p"] = [q * 2.0 for q in m["p"]]
+    if name != "reactor_dead":                              # whose halves hold on to the rock
+        must_be_whole(name, things[name])
 
 # book-begin: nest-den
 MOUTHS = (("throat", 5), ("sun", 34), ("back", 7), ("chimney", 8))                      # caves by which they fly out, and at which place along them

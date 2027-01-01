@@ -11,6 +11,7 @@ import sys
 import numpy as np
 
 from girders import *           # noqa: F401,F403
+from whole import must_be_whole
 from stone import PICTURES, STONES, layers
 
 seed(77)
@@ -424,6 +425,8 @@ mine = taken()
 # A barge that brings ore up and out: a spine with six buckets, a cabin, two engines.
 lattice((0, 0, -13), (0, 0, 13), 1.6, 8, 0.3, up=Y)
 for i in range(3):
+    with own_dice():
+        box("dark", (0, 0, -8.5 + 8.5 * i), X, Y, Z, (2.6, 0.35, 0.7), 0.1)         # what the buckets hang on
     for s in (-1, 1):
         box("rust", (s * 5.2, 0, -8.5 + 8.5 * i), X, Y, Z, (3.2, 3.0, 3.8), 0.8)
         box("fresh rock", (s * 5.2, 2.5, -8.5 + 8.5 * i), X, Y, Z, (2.7, 1.1, 3.3), 0.7)
@@ -431,8 +434,7 @@ box("machine", (0, 0.4, -16.5), X, Y, Z, (3.6, 2.8, 3.6), 1.0)
 box("light warm", (0, 1.0, -20.1), X, Y, Z, (2.4, 0.5, 0.1))
 box("dark", (0, 0, 15), X, Y, Z, (6.5, 2.4, 2.6), 0.6)
 for s in (-1, 1):
-    tube("dark", (4.2 * s, 0, 17), (4.2 * s, 0, 21), 1.8, 2.3, n=14, caps=False)
-    tube("light sodium", (4.2 * s, 0, 18.0), (4.2 * s, 0, 18.2), 1.7, n=14)
+    bell((4.2 * s, 0, 17), Z, 4, 1.8, 2.3, "light sodium", n=14, deep=0.25)
 hauler = taken()
 
 # A ship that cuts with light: a heavy frame around a lamp of 12 metres, a cabin on one side, tanks on the other. It hovers, and gets smaller by nothing it cuts.
@@ -444,7 +446,7 @@ for z in (-10.5, -13, -15.5, -18):
 tube("mark", (0, 0, -19), (0, 0, -19.3), 0.9, n=14)
 for a in range(3):
     o = np.array([math.cos(2.0944 * a + 0.52), math.sin(2.0944 * a + 0.52), 0])
-    beam(o * 3.6 - 6 * Z, o * 2.3 - 18 * Z, 0.4, "machine")
+    tube("machine", o * 3.6 - 6 * Z, o * 2.3 - 18 * Z, 0.4, n=6)
 box("hull lit", (6.6, 1.6, -4), X, Y, Z, (2.3, 2.0, 3.6), 0.9)
 box("light warm", (6.6, 2.1, -7.7), X, Y, Z, (1.5, 0.6, 0.1))
 box("steel", (4.4, 0.8, -3), X, Y, Z, (1.0, 1.0, 1.6), 0.2)
@@ -462,17 +464,21 @@ miner = taken()
 for r0, r1, z0, z1 in ((12, 11.4, -13, -10.5), (11.4, 6, -10.5, 1)):
     tube("machine" if z0 == -13 else "rust", (0, 0, z0), (0, 0, z1), r0, r1, n=12, caps=False)
     tube("dark", (0, 0, z0), (0, 0, z1), r0 - 0.35, r1 - 0.35, n=12, caps=False, inside=True)
+flange("dark", (0, 0, -13), -Z, 12, 11.65, n=12)
 tube("dark", (0, 0, 1), (0, 0, 1.4), 6, n=12)
 box("rust", (0, 0, 9), X, Y, Z, (6.2, 6.2, 7.6), 1.5)
 for x in (-1, 1):
     for y in (-1, 1):
-        beam((x * 6.3, y * 6.3, 1.5), (x * 6.3, y * 6.3, 16), 0.5)
-        tube("dark", (x * 5, y * 5, 16), (x * 5, y * 5, 20), 1.6, 2.0, n=12)
-        tube("light sodium", (x * 5, y * 5, 17.6), (x * 5, y * 5, 17.7), 1.5, n=12)
+        tube("steel", (x * 5.65, y * 5.65, 3.2), (x * 5.65, y * 5.65, 14.8), 0.5, n=8)         # along the edges that are cut off
+        bell((x * 5, y * 5, 16), Z, 4, 1.6, 2.0, "light sodium", n=12, deep=0.4)
 box("hull lit", (0, 7.4, 6), X, Y, Z, (2.4, 1.6, 3), 0.6)
 for a in range(6):
     o = np.array([math.cos(math.pi / 3 * a), math.sin(math.pi / 3 * a), 0])
-    box("light white", o * 12.1 - 12 * Z, np.cross(Z, o), o, Z, (0.9, 0.3, 0.5))
+    box("light white", o * 11.9 - 12 * Z, np.cross(Z, o), o, Z, (0.9, 0.3, 0.5))
+
+catcher = taken()
+for name, body in (("hauler", hauler), ("miner", miner), ("catcher", catcher)):
+    must_be_whole(name, body)
 
 own = "station/textures/"
-write(sys.argv[1], "mine", {"mine": mine, "hauler": hauler, "miner": miner, "catcher": taken()}, [own + n for n in ("plate_color.jpg", "plate_normal.png", "plate_orm.jpg", "hull_color.jpg", "hull_normal.png", "hull_orm.jpg", "hull_light.png")] + PICTURES, "mine ", small=True)
+write(sys.argv[1], "mine", {"mine": mine, "hauler": hauler, "miner": miner, "catcher": catcher}, [own + n for n in ("plate_color.jpg", "plate_normal.png", "plate_orm.jpg", "hull_color.jpg", "hull_normal.png", "hull_orm.jpg", "hull_light.png")] + PICTURES, "mine ", small=True)
