@@ -37,8 +37,12 @@ def quad(material, a, b, c, d, own=None):
     put(material, p, np.tile(n, (4, 1)), np.tile(np.append(along, 1.0), (4, 1)), uv, [0, 1, 2, 0, 2, 3])
 
 
+CORNERS = np.array([(a, b, c) for a in (1, -1) for b in (1, -1) for c in (1, -1)])
+PLAIN = np.array([0.8945, 0.25])                # the middle of 3 metres in both pictures of the hull where nothing is drawn, as bright and as dull as the rest: with a dark hatch on it a corner looks as if it were open
+
+
 def box(material, middle, x, y, z, half, cut=0.0, sides=None):
-    """x, y, z: its axes. cut: edges are taken off by so many metres."""
+    """x, y, z: its axes. cut: edges and corners are taken off by so many metres."""
     middle = np.asarray(middle, float)
     axes = [unit(x), unit(y), unit(z)]
     if np.dot(np.cross(axes[0], axes[1]), axes[2]) < 0:            # or it would be inside out
@@ -63,6 +67,19 @@ def box(material, middle, x, y, z, half, cut=0.0, sides=None):
                     if np.dot(np.cross(b - a, d - a), s * axes[k] + q * w) < 0:
                         a, b, cc, d = b, a, d, cc
                     quad(material, a, b, cc, d)
+    if c > 0:                                   # and a triangle at each corner, where three of these edges meet. They throw no dice: until 2027 the corners were open, and nothing else shall move
+        p, n, t, uv, all_, size = [], [], [], [], np.array(axes), np.asarray(half, float)
+        for s in CORNERS:
+            if sides is not None and any((k, s[k]) not in sides for k in range(3)):
+                continue
+            q = np.array([middle + ((size - c + c * np.eye(3)[k]) * s) @ all_ for k in range(3)])[:: int(s.prod())]
+            out = unit(np.cross(q[1] - q[0], q[2] - q[0]))
+            along = unit(q[1] - q[0])
+            p.append(q), n.append(np.tile(out, (3, 1))), t.append(np.tile(np.append(along, 1.0), (3, 1)))
+            q = q - q.mean(0)
+            uv.append(np.stack([q @ along, -q @ np.cross(out, along)], 1) / METRES + PLAIN)
+        if p:
+            put(material, np.concatenate(p), np.concatenate(n), np.concatenate(t), np.concatenate(uv), np.arange(3 * len(p)))
 
 
 def tube(material, start, end, r0, r1=None, n=16, caps=True, turned=0.0, inside=False):
@@ -99,6 +116,29 @@ def tube(material, start, end, r0, r1=None, n=16, caps=True, turned=0.0, inside=
             if way < 0:
                 f = f[:, ::-1]
             put(material, q, np.tile(way * axis, (n + 1, 1)), np.tile(np.append(side, 1.0), (n + 1, 1)), np.stack([(q - where) @ side, -(q - where) @ other], 1) / METRES + own, f.reshape(-1))
+
+
+def flange(material, at, out, outer, inner=0.0, n=20):
+    """A flat ring, or a disc, seen from where `out` points to; its corners are those of a tube along `out` with as many. Throws no dice."""
+    out = unit(out)
+    side = unit(np.cross(out, [0, 1, 0] if abs(out[1]) < 0.9 else [1, 0, 0]))
+    other = np.cross(out, side)
+    a = 2 * math.pi * np.arange(n + 1) / n
+    d = np.cos(a)[:, None] * side + np.sin(a)[:, None] * other
+    p = np.concatenate([np.asarray(at, float) + outer * d, np.asarray(at, float) + inner * d])
+    i = np.arange(n)
+    tris = np.stack([i, i + 1, i + n + 2, i, i + n + 2, i + n + 1], 1) if inner > 0 else np.stack([i, i + 1, i + n + 1], 1)
+    put(material, p, np.tile(out, (2 * n + 2, 1)), np.tile(np.append(side, 1.0), (2 * n + 2, 1)), np.stack([p @ side, -p @ other], 1) / METRES, tris.reshape(-1))
+
+
+def bell(at, way, long_, throat, mouth, light, n=20, deep=0.155, shell="dark", lining="steel"):
+    """An engine: a shell from `at` along `way`, closed in front, open behind, with a lip and a lining, and light at its ground, which shows from behind and nowhere else. Throws no dice."""
+    at, way = np.asarray(at, float), unit(way)
+    end, ground, wide = at + way * long_, at + way * long_ * deep, 0.94 * mouth
+    r = 0.9 * throat + (wide - 0.9 * throat) * deep
+    with own_dice():
+        tube(shell, at, end, throat, mouth, n=n, caps=False), flange(shell, at, -way, throat, n=n), flange(shell, end, way, mouth, wide, n)
+        tube(lining, end, ground, wide, r, n=n, caps=False, inside=True), flange(light, ground, way, r, n=n)
 
 
 def beam(a, b, r=0.6, material="steel"):
@@ -180,21 +220,41 @@ def armour(z0, z1, r, sectors, lit=0.3, high=3.2, inside=False):
 
 
 def small_things(middle, out, along, up, wide, deep, count, high=(0.5, 3.5)):
-    """Boxes, pipes and domes that stand on a flat piece of hull, `wide` along it and `deep` across."""
+    """Boxes, pipes and domes that stand on a flat piece of hull. None of them reaches beyond that field, `wide` to both sides along it and `deep` across: what is too long is shorter, and the rest moves in."""
+    def into(x, half, reach):                   # where a thing of that size stands, and how large it may be. Places shrink towards the middle: no two of them end on the same line
+        half = min(half, reach)
+        return x * (1 - half / reach), half
+
     for _ in range(count):
-        p = middle + along * rng.uniform(-wide, wide) + up * rng.uniform(-deep, deep)
+        x, y = rng.uniform(-wide, wide), rng.uniform(-deep, deep)
         h = rng.uniform(*high) * rng.uniform(0.4, 1)
         kind = rng.random()
         if kind < 0.62:
-            box(rng.choice(["hull", "hull", "dark", "steel"]), p + out * h / 2, along, up, out, (rng.uniform(0.6, 4.5), rng.uniform(0.6, 3.5), h / 2 + 0.2), 0.12)
+            m = rng.choice(["hull", "hull", "dark", "steel"])
+            (x, a), (y, b) = into(x, rng.uniform(0.6, 4.5), wide), into(y, rng.uniform(0.6, 3.5), deep)
+            box(m, middle + along * x + up * y + out * h / 2, along, up, out, (a, b, h / 2 + 0.2), 0.12)
         elif kind < 0.84:
-            way = along if rng.random() < 0.6 else up
-            l = rng.uniform(3, 14)
-            for i in range(rng.integers(1, 4)):
-                q = p + (up if way is along else along) * 1.3 * i
-                tube("steel", q - way * l + out * 0.7, q + way * l + out * 0.7, 0.42, n=8)
+            lies = rng.random() < 0.6           # along the field, or across it
+            l, many = rng.uniform(3, 14), rng.integers(1, 4)
+            way, side, far, broad = (along, up, wide, deep) if lies else (up, along, deep, wide)
+            fit = min(many, 1 + int(max(2 * broad - 1.1, 0) / 1.3))
+            (x, l), (y, half) = into(x if lies else y, l + 0.55, far), into(y if lies else x, 0.65 * (fit - 1) + 0.55, broad)
+            for i in range(many):
+                if i >= fit:
+                    rng.random()                # nobody else shall notice that there is no room for it
+                    continue
+                q = middle + way * x + side * (y + 1.3 * i - 0.65 * (fit - 1))
+                a, b = q - way * (l - 0.55), q + way * (l - 0.55)
+                tube("steel", a + out * 0.7, b + out * 0.7, 0.42, n=8, caps=False)
+                for e in (a, b):                # a post at each end: it comes out of the hull and goes back into it
+                    with own_dice():
+                        tube("steel", e - out * 0.3, e + out * 1.2, 0.55, n=8, caps=False)
+                    flange("steel", e + out * 1.2, out, 0.55, n=8)
         else:
-            tube("hull", p, p + out * h, rng.uniform(1, 2.6), n=12)
+            r = rng.uniform(1, 2.6)
+            (x, r), (y, r) = into(x, min(r, deep), wide), into(y, min(r, wide), deep)
+            p = middle + along * x + up * y
+            tube("hull", p, p + out * h, r, n=12)
 
 
 # ---- What tells that somebody lives here ------------------------------------------------------------
@@ -355,7 +415,7 @@ def boat(place, ahead, up, size=1.0, paint="cargo blue"):
 
 def containers(middle, x, y, z, count, room=0.86, crates=False):
     """Stacked goods: `count` of them along each axis, 12 x 4.6 x 4.6 metres each, some are missing."""
-    half = np.array([5.8, 2.15, 2.15])
+    half = np.array([5.8, 2.27, 2.15])          # each stands on the one below
     for i in range(count[0]):
         for k in range(count[2]):
             high = count[1] if rng.random() < 0.55 else rng.integers(1, count[1] + 1)
@@ -403,8 +463,10 @@ def freighter(place, ahead, up):
     side = np.cross(ahead, up)
     at = lambda x, y, z: np.asarray(place) + side * x + up * y + ahead * z
     lattice(at(0, 0, -52), at(0, 0, 48), 3.6, 14, 0.5, up=up)
-    for s in (1, -1):                                               # goods above and below its spine
+    for s in (1, -1):                                               # goods above and below its spine, on floors
         for k in range(4):
+            with own_dice():
+                box("dark", at(0, s * 4.2, -36 + 24.8 * k), side, up, ahead, (12.2, 0.17, 12.2))
             containers(at(0, s * 4.4, -36 + 24.8 * k), ahead, up * s, side, (2, 2, 5), 0.95)
     box("hull lit", at(0, 0, 60), side, up, ahead, (9, 10, 12), 2.5)
     box("hull", at(0, 11, 63), side, up, ahead, (6, 3, 6), 1.2)
@@ -413,12 +475,13 @@ def freighter(place, ahead, up):
     tube("steel", at(0, 0, 72), at(0, 0, 77), 5, 2.4, n=20)
     box("hull", at(0, 0, -62), side, up, ahead, (13, 9, 10), 2)
     small_things(at(0, 9, -62), up, ahead, side, 8, 10, 12, (0.6, 2.6))
-    small_things(at(0, 10, 58), up, ahead, side, 5, 7, 6, (0.4, 2))
+    small_things(at(0, 10, 58), up, ahead, side, 5, 6.4, 6, (0.4, 2))
     for x in (-8, 8):
         for y in (-4.4, 4.4):
             tube("dark", at(x, y, -72), at(x, y, -80), 3.2, 4.1, n=20, caps=False)
             tube("steel", at(x, y, -80), at(x, y, -72), 3.9, 2.9, n=20, caps=False, inside=True)
             tube("dark", at(x, y, -73), at(x, y, -72.6), 3.0, n=20)
+            flange("dark", at(x, y, -80), -ahead, 4.1, 3.9), flange("dark", at(x, y, -72), ahead, 3.2)
 
 
 def building_site(a0, a1, first, last):

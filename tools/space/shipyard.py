@@ -12,6 +12,7 @@ import sys
 import numpy as np
 
 from girders import *           # noqa: F401,F403
+from whole import must_be_whole
 
 seed(41)
 X, Y, Z = np.eye(3)
@@ -357,11 +358,11 @@ box("hull lit", (0, 3.0, -0.6), X, Y, Z, (1.6, 1.2, 2.0), 0.5)
 box("light warm", (0, 3.3, -2.7), X, Y, Z, (1.2, 0.45, 0.1))
 box("dark", (0, 0, 6.6), X, Y, Z, (4.6, 1.8, 1.8), 0.4)
 for x in (-1, 1):
-    tube("dark", (3.9 * x, 0, 7.6), (3.9 * x, 0, 10.4), 1.5, 1.9, n=14, caps=False)
-    tube("light blue", (3.9 * x, 0, 8.6), (3.9 * x, 0, 8.8), 1.35, n=14)
+    bell((3.9 * x, 0, 7.6), Z, 2.8, 1.5, 1.9, "light blue", n=14, deep=0.35)
     for y in (-1, 1):
         beam((2.4 * x, 1.4 * y, -3), (5.4 * x, 3.6 * y, -6), 0.4, "crane")
         beam((5.4 * x, 3.6 * y, -6), (4.6 * x, 3.2 * y, -8.6), 0.32)
+        ball("dark", (5.4 * x, 3.6 * y, -6), 0.56, 12)
         box("dark", (4.6 * x, 3.2 * y, -8.7), X, Y, Z, (0.8, 0.8, 0.3), 0.05)
 tug = taken()
 
@@ -373,6 +374,8 @@ for y in (-5, 5):
     box("rib", (0, y, -0.4), X, Y, Z, (11.6, 0.3, 0.45), 0.05)
 box("red lead", (6, 2.6, -2.1), X, Y, Z, (3.2, 2.4, 0.3), 0.05)
 
+panel = taken()
+must_be_whole("tug", tug), must_be_whole("panel", panel)
 if "--hands" in sys.argv:
     print(",\n".join("{%.0f, %.1f, %.0f}" % tuple(p) for p in arms))
-write(sys.argv[1], "shipyard", {"shipyard": yard, "tug": tug, "panel": taken()}, [f"station/textures/{n}" for n in ("plate_color.jpg", "plate_normal.png", "plate_orm.jpg", "hull_color.jpg", "hull_normal.png", "hull_orm.jpg", "hull_light.png")], "yard ", small=True)
+write(sys.argv[1], "shipyard", {"shipyard": yard, "tug": tug, "panel": panel}, [f"station/textures/{n}" for n in ("plate_color.jpg", "plate_normal.png", "plate_orm.jpg", "hull_color.jpg", "hull_normal.png", "hull_orm.jpg", "hull_light.png")], "yard ", small=True)

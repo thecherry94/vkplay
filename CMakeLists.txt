@@ -385,7 +385,8 @@ if(Python3_Interpreter_FOUND)
             message(FATAL_ERROR "assets/game/${shape} is checked by no test: put it into one of the lists space_shapes_*")
         endif()
     endforeach()
-    # What large things in space look like is written by programs as well.
+    # What large things in space look like is written by programs as well. Each of them refuses craft of which something hangs in space or is open (tools/space/whole.py), and that is tried on boxes.
+    add_test(NAME space_whole_notices COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/space/whole.py)
     add_test(NAME space_station_is_what_is_written COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/space/station.py ${CMAKE_SOURCE_DIR}/assets/models/space/station --check)
     add_test(NAME space_mine_is_what_is_written COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/space/mine.py ${CMAKE_SOURCE_DIR}/assets/models/space --check)
     add_test(NAME space_shipyard_is_what_is_written COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/space/shipyard.py ${CMAKE_SOURCE_DIR}/assets/models/space --check)

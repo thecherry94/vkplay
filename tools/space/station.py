@@ -11,6 +11,7 @@ import sys
 import numpy as np
 
 from girders import *           # noqa: F401,F403
+from whole import must_be_whole
 
 seed(1200)
 
@@ -318,4 +319,6 @@ for i in range(3):
 # ---- The file -----------------------------------------------------------------------------------------
 station = taken()
 boat((0, 0, 0), (0, 0, -1), (0, 1, 0), 1.0, "cargo yellow")
-write(sys.argv[1], "station", {"station": station, "boat": taken()}, [f"textures/{n}" for n in ("plate_color.jpg", "plate_normal.png", "plate_orm.jpg", "hull_color.jpg", "hull_normal.png", "hull_orm.jpg", "hull_light.png")])
+shuttle = taken()
+must_be_whole("boat", shuttle)
+write(sys.argv[1], "station", {"station": station, "boat": shuttle}, [f"textures/{n}" for n in ("plate_color.jpg", "plate_normal.png", "plate_orm.jpg", "hull_color.jpg", "hull_normal.png", "hull_orm.jpg", "hull_light.png")])

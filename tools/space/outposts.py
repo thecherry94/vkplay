@@ -16,6 +16,7 @@ from girders import *           # noqa: F401,F403
 from girders import FONT
 import harbour as drums
 import quay as large
+from whole import must_be_whole
 
 X, Y, Z = np.eye(3)
 V = lambda *p: np.array(p, float)
@@ -39,7 +40,9 @@ def pier(root, out, long_, room, lit="light blue", clear=None):
     tube("steel", end, end + out * 5, 4.6, 3.6, n=16), tube("dark", end + out * 5, end + out * 6.5, 2.8, n=16)
     for k in range(4):
         box(lit, root + out * long_ * (k + 0.7) / 4 + 3.9 * Y, out, Y, side, (1.6, 0.25, 0.3))
-    small_things(root + out * long_ * 0.4 - 3.4 * Y, -Y, out, side, long_ * 0.3, 2, 4, (1, 3))
+    with own_dice():                            # the floor below it, from which its machines hang
+        box("dark", root + out * long_ * 0.4 - 3.3 * Y, out, side, Y, (long_ * 0.3 + 0.4, 3.4, 0.12))
+    small_things(root + out * long_ * 0.4 - 3.4 * Y, -Y, out, side, long_ * 0.3, 3.2, 4, (1, 3))
     # Along the pier, not across it: a long ship has its nose at the collar.
     docks.append((end + out * (12 + room / 2), out, room) + (() if clear is None else (clear,)))
 
@@ -372,12 +375,12 @@ def linnet():
 
 # ---- The ships ----------------------------------------------------------------------------------------------------------------
 def engines(at, r, light="light blue"):
-    """Seen from behind a bell with light in it; at: its middle, towards +Z."""
+    """Seen from behind a bell with light in it, and three collars around it; at: its middle, towards +Z. What it is fixed to may reach 0.3 r into it, or it hides the light."""
     at = np.asarray(at, float)
-    tube("dark", at, at + Z * r * 2.2, r * 0.78, r, n=20, caps=False), tube("steel", at + Z * r * 2.2, at, r * 0.94, r * 0.7, n=20, caps=False, inside=True)
-    tube(light, at + Z * r * 0.3, at + Z * r * 0.34, r * 0.7, n=20)
+    bell(at, Z, 2.2 * r, 0.78 * r, r, light)
     for k in range(3):
-        tube("steel", at + Z * r * (0.4 + 0.6 * k), at + Z * r * (0.52 + 0.6 * k), r * (0.9 + 0.045 * k), n=20)
+        a, b, wide = at + Z * r * (0.4 + 0.6 * k), at + Z * r * (0.52 + 0.6 * k), r * (0.9 + 0.045 * k)
+        tube("steel", a, b, wide, n=20, caps=False), flange("steel", a, -Z, wide, r * (0.81 + 0.06 * k)), flange("steel", b, Z, wide, r * (0.82 + 0.06 * k))
 
 
 def cabin(at, size, paint):
@@ -395,7 +398,7 @@ def hauler():
             box(rng.choice(["cargo red", "cargo blue", "cargo green", "hull"]), V(x, -1.8, z), Z, Y, X, (6.0, 2.2, 2.3), 0.12)
     box("hull", V(0, 0.4, 17.5), X, Y, Z, (4.6, 2.6, 4.2), 0.9), box("paint", V(0, 3.0, 17.5), X, Y, Z, (2.2, 0.3, 3.2), 0.1)
     for x in (-3.1, 3.1):
-        engines(V(x, 0.2, 20.5), 1.5)
+        engines(V(x, 0.2, 21.4), 1.5, "light warm")
         box("steel", V(1.9 * x, 0.4, 15.5), X, Y, Z, (2.2, 0.25, 2.6), 0.1), box("light red" if x < 0 else "light green", V(2.6 * x, 0.4, 15), X, Y, Z, (0.18, 0.18, 0.18))
     small_things(V(0, 3.0, 17), Y, X, Z, 2.6, 3, 5, (0.4, 1.4))
 
@@ -405,41 +408,49 @@ def freighter_craft():
     freighter(V(0, 0, 0), -Z, Y)
     for x in (-8, 8):
         for y in (-4.4, 4.4):
-            tube("light blue", V(x, y, 73.4), V(x, y, 73.8), 2.6, n=20)
-    box("light red", V(-9.6, 0, -52), X, Y, Z, (0.3, 0.6, 0.6)), box("light green", V(9.6, 0, -52), X, Y, Z, (0.3, 0.6, 0.6))
+            flange("light blue", V(x, y, 73.8), Z, 3.12)
+    box("light red", V(-9.2, 0, -52), X, Y, Z, (0.3, 0.6, 0.6)), box("light green", V(9.2, 0, -52), X, Y, Z, (0.3, 0.6, 0.6))
 
 
 def tanker():
-    """110 metres: five balls in a row."""
-    lattice(V(0, 0, -40), V(0, 0, 38), 2.6, 14, 0.42, up=Y)
+    """110 metres: five balls in a row, and rails around them that hold on to each ball, to the cabin and to the stern."""
+    lattice(V(0, 0, -41.5), V(0, 0, 39.5), 2.6, 14, 0.42, up=Y)
     for k in range(5):
         c = V(0, 0, -31 + 15.6 * k)
         ball("white", c, 8.6, 24), tube("blue paint" if k % 2 else "paint", c - 0.9 * Z, c + 0.9 * Z, 8.75, n=30)
         for a in range(4):
             b = math.pi / 4 + a * math.pi / 2
-            beam(c + V(9.2 * math.cos(b), 9.2 * math.sin(b), -7.8), c + V(9.2 * math.cos(b), 9.2 * math.sin(b), 7.8), 0.3)
+            out, side = V(math.cos(b), math.sin(b), 0), V(-math.sin(b), math.cos(b), 0)
+            rail = c + 9.2 * out
+            beam(rail - 7.8 * Z, rail + (7.8 if k < 4 else 11.5) * Z, 0.3), box("steel", c + 8.95 * out, side, out, Z, (0.75, 0.5, 1.3), 0.15)
+            if k == 0:
+                at = V(4.2 * math.copysign(1, out[0]), 4.9 if out[1] > 0 else -1.9, -41.6)
+                beam(rail - 7.8 * Z, at, 0.3), ball("steel", rail - 7.8 * Z, 0.42, 10)
     cabin(V(0, 1.5, -47), (5.6, 4.6, 6.4), "blue paint"), box("hull", V(0, 0, 45), X, Y, Z, (9.5, 6.4, 6.0), 1.6), small_things(V(0, 6.4, 45), Y, X, Z, 6, 4, 9, (0.6, 2.4))
     for x, y in ((-5.6, -2.2), (5.6, -2.2), (0, 3)):
-        engines(V(x, y, 49.5), 2.5)
+        engines(V(x, y, 50.5), 2.5)
 
 
 def digger():
     """34 metres: two arms with a cutter, and a hopper behind."""
     cabin(V(0, 2.4, -7.5), (2.6, 2.3, 3.4), "cargo yellow")
     box("rust", V(0, -0.4, 4), X, Y, Z, (5.0, 3.4, 7.6), 1.0), box("dark", V(0, 3.2, 4), X, Y, Z, (4.2, 0.4, 6.6), 0.1)
+    box("dark", V(0, 1.5, -3.9), X, Y, Z, (2.0, 1.2, 1.6), 0.3), box("steel", V(0, 1.5, -3.85), X, Y, Z, (2.25, 1.45, 0.2), 0.05)        # what holds the cabin
     for k in range(12):
         ball("dark", V(rng.uniform(-3.4, 3.4), 3.5, rng.uniform(-1.6, 9.6)), rng.uniform(0.7, 1.5), 6)
     for x in (-1, 1):
         beam(V(4.4 * x, -1, -2), V(6.6 * x, -1.6, -11), 0.7, "machine"), beam(V(6.6 * x, -1.6, -11), V(3.6 * x, -1.9, -17), 0.55, "machine")
+        ball("machine", V(6.6 * x, -1.6, -11), 0.95, 12)
         tube("steel", V(3.6 * x, -1.9, -17), V(3.4 * x, -1.9, -18.6), 1.1, 0.5, n=12), box("molten", V(3.4 * x, -1.9, -18.7), X, Y, Z, (0.3, 0.3, 0.15))
-        engines(V(3.4 * x, -0.4, 11.4), 1.5, "light sodium"), box("light sodium", V(2.6 * x, 4.9, -9), X, Y, Z, (0.5, 0.3, 0.3))
+        engines(V(3.4 * x, -0.4, 11.4), 1.5, "light sodium"), box("light sodium", V(1.2 * x, 4.95, -9.5), X, Y, Z, (0.5, 0.3, 0.3))
 
 
 def liner():
     """140 metres, white, with a thousand windows: people who can afford it."""
-    outline = [(-70, 1.2), (-62, 5.2), (-46, 8.6), (-10, 10.4), (34, 10.0), (56, 7.6), (66, 5.0)]
+    outline = [(-71.2, 0.3), (-70, 1.2), (-62, 5.2), (-46, 8.6), (-10, 10.4), (34, 10.0), (56, 7.6), (66, 5.0)]
     for (z0, r0), (z1, r1) in zip(outline, outline[1:]):
         tube("white", V(0, 0, z0), V(0, 0, z1), r0, r1, n=28, caps=False)
+    flange("white", V(0, 0, outline[0][0]), -Z, outline[0][1], n=28), flange("dark", V(0, 0, 66), Z, 5.0, n=28)
     for s in (-1, 1):
         for y in (-2.6, 0.2, 3.0):
             for z in np.arange(-44, 46, 2.6):
@@ -447,9 +458,24 @@ def liner():
                 if rng.random() < 0.82:
                     x = math.sqrt(max(r * r - y * y, 0.1))
                     box("light warm", V(s * (x + 0.02), y, z), Z, Y, X, (0.75, 0.42, 0.08))
-        box("white", V(s * 17, -1, 30), X, Y, Z, (9, 0.6, 9), 0.3), box("blue paint", V(s * 26, -1, 31), X, Y, Z, (0.6, 1.4, 10), 0.3), engines(V(s * 21, -1.2, 36), 3.4)
-    box("glass green", V(0, 9.6, -12), X, Y, Z, (4.6, 2.0, 20), 1.2), box("blue paint", V(0, 11, 42), X, Y, Z, (0.7, 6, 9), 0.3)
-    engines(V(0, 0, 65), 4.2), tube("blue paint", V(0, 0, -47), V(0, 0, -46), 8.7, n=28), box("light white", V(0, 1.6, -66), X, Y, Z, (1.6, 0.3, 0.4))
+        box("white", V(s * 17, -1, 29), X, Y, Z, (9, 0.6, 8), 0.3), box("blue paint", V(s * 26, -1, 31), X, Y, Z, (0.6, 1.4, 10), 0.3), engines(V(s * 21, -1.2, 36), 3.4)
+        tube("dark", V(s * 21, -1.2, 32.6), V(s * 21, -1.2, 36), 1.0, 2.65, n=20)
+    # A garden under glass: its panes lie behind a frame of ribs and rails.
+    box("glass green", V(0, 9.6, -12), X, Y, Z, (4.6, 2.0, 20), 0.9)
+    for z in np.linspace(-31.1, 7.1, 9):
+        box("white", V(0, 11.65, z), X, Y, Z, (3.8, 0.14, 0.2))
+        for s in (-1, 1):
+            box("white", V(4.18 * s, 11.18, z), V(s, -1, 0), V(s, 1, 0), Z, (0.72, 0.14, 0.2)), box("white", V(4.65 * s, 9.5, z), X, Y, Z, (0.14, 1.27, 0.2))
+    for x, y in ((0, 11.65), (-3.72, 11.6), (3.72, 11.6), (-4.62, 10.72), (4.62, 10.72)):
+        box("white", V(x, y, -12), X, Y, Z, (0.16, 0.16, 19.2))
+    for s in (-1, 1):
+        box("white", V(4.8 * s, 8.85, -12), X, Y, Z, (0.3, 0.75, 20.3), 0.1)
+    for z, y in ((-32.05, 9.5), (8.05, 10.2)):
+        box("white", V(0, y, z), X, Y, Z, (4.9, 0.4, 0.3), 0.1)
+        for x in (-2.4, 0, 2.4):
+            box("white", V(x, 10.1, z), X, Y, Z, (0.14, 0.66, 0.14))
+    box("blue paint", V(0, 11, 42), X, Y, Z, (0.7, 6, 9), 0.3)
+    engines(V(0, 0, 65), 4.2), tube("blue paint", V(0, 0, -47), V(0, 0, -46), 8.7, n=28), box("light white", V(0, 3.05, -66), X, unit(V(0, 1, -0.5)), unit(V(0, 0.5, 1)), (1.3, 0.3, 0.4))
 
 
 def courier():
@@ -464,10 +490,12 @@ def courier():
 def cutter():
     """19 metres, dark blue and white: somebody who may stop you."""
     box("blue paint", V(0, 0, 0), X, Y, Z, (1.7, 1.1, 6.4), 0.6), cabin(V(0, 0.5, -5.4), (1.25, 0.95, 2.8), "white"), box("white", V(0, 0.2, 0.6), X, Y, Z, (1.76, 0.24, 3.0), 0.05)
+    box("dark", V(0, 1.18, 1.2), X, Y, Z, (1.3, 0.15, 0.42), 0.05)
     for x in (-1, 1):
         q = V(1.6 * x, 0.1, 1.0)
         box("blue paint", q + V(2.6 * x, -0.5, 1.6), unit(V(1, -0.22 * x, 0.0)), Y, Z, (2.7, 0.16, 2.2), 0.08), tube("dark", V(1.9 * x, -0.1, 0.6), V(1.9 * x, -0.1, 6.6), 0.95, 1.1, n=16), engines(V(1.9 * x, -0.1, 6.4), 0.95)
-        tube("steel", V(4.9 * x, -1.1, -2.2), V(4.9 * x, -1.1, 1.6), 0.22, n=8), box("light blue", V(0.7 * x, 1.75, 1.2), X, Y, Z, (0.45, 0.14, 0.3))
+        tube("steel", V(4.9 * x, -1.1, -2.2), V(4.9 * x, -1.1, 1.6), 0.22, n=8), box("light blue", V(0.7 * x, 1.44, 1.2), X, Y, Z, (0.45, 0.14, 0.3))
+        box("dark", V(4.9 * x, -0.82, 0.95), X, Y, Z, (0.13, 0.3, 0.6), 0.04)                          # its gun hangs on the wing
 
 
 def ferry():
@@ -479,7 +507,7 @@ def ferry():
                 box("light warm" if rng.random() < 0.85 else "dark", V(s * 4.42, y, z), Z, Y, X, (0.8, 0.55, 0.06))
         box("cargo yellow", V(s * 4.44, 0.2, 0), Z, Y, X, (21.5, 0.3, 0.05))
         for z in (-9.6, 10.2):
-            box("steel", V(s * 4.6, -1.1, z), Z, Y, X, (1.5, 1.6, 0.35), 0.2), box("light green", V(s * 4.98, 0.85, z), Z, Y, X, (1.1, 0.12, 0.05))
+            box("steel", V(s * 4.6, -1.1, z), Z, Y, X, (1.5, 1.6, 0.35), 0.2), box("light green", V(s * 4.68, 0.66, z), Z, Y, X, (1.1, 0.12, 0.30))
         tube("dark", V(s * 6.2, -1.6, 11), V(s * 6.2, -1.6, 25), 1.9, 2.0, n=20), box("steel", V(s * 5, -1.4, 17), X, Y, Z, (1.2, 0.4, 4)), engines(V(s * 6.2, -1.6, 24.5), 1.8)
         box("light red" if s < 0 else "light green", V(s * 8.2, -1.6, 14), X, Y, Z, (0.15, 0.2, 0.2))
     box("hull", V(0, 3.7, 6), X, Y, Z, (2.6, 0.6, 12), 0.3), small_things(V(0, 4.2, 6), Y, X, Z, 2, 10, 9, (0.5, 1.6))
@@ -488,13 +516,21 @@ def ferry():
 def yacht():
     """28 metres, long and flat, with a roof of glass: somebody's own."""
     outline = [(-14, 0.12), (-11, 0.9), (-6, 1.65), (1, 2.0), (7, 1.8), (11, 1.35)]
+    radius = lambda z: np.interp(z, [p[0] for p in outline], [p[1] for p in outline])
     for (z0, r0), (z1, r1) in zip(outline, outline[1:]):
         tube("white", V(0, 0, z0), V(0, 0, z1), r0, r1, n=24, caps=False)
-    box("dark", V(0, 1.55, -3.2), X, unit(V(0, 1, -0.1)), unit(V(0, 0.1, 1)), (0.95, 0.55, 4.4), 0.45), box("light warm", V(0, 1.2, 4.4), X, Y, Z, (1.45, 0.28, 2.2), 0.1)
+    flange("white", V(0, 0, -14), -Z, 0.12, n=24)
+    box("dark", V(0, 1.55, -3.2), X, unit(V(0, 1, -0.1)), unit(V(0, 0.1, 1)), (0.95, 0.55, 4.4), 0.45)
     for s in (-1, 1):
-        box("white", V(s * 3.9, -0.5, 5.2), unit(V(1, -0.16 * s, 0)), Y, unit(V(0.25 * s, 0, 1)), (2.7, 0.14, 2.0), 0.06), box("blue paint", V(s * 6.4, -0.8, 7), X, Y, Z, (0.12, 0.7, 2.2), 0.05)
-        engines(V(s * 1.0, -0.1, 10.6), 0.85), box("blue paint", V(s * 1.96, 0.1, -0.5), Z, Y, X, (6.5, 0.12, 0.05))
-        box("light red" if s < 0 else "light green", V(s * 6.55, -0.8, 5.2), X, Y, Z, (0.1, 0.1, 0.1))
+        box("white", V(s * 3.9, -0.5, 5.2), unit(V(s, -0.16, 0.3)), Y, Z, (2.7, 0.14, 2.0), 0.06), box("blue paint", V(s * 6.46, -0.9, 6.3), X, Y, Z, (0.12, 0.7, 2.5), 0.05)        # swept back, and its end lies within the plate
+        tube("white", V(s, -0.1, 7.4), V(s, -0.1, 10.95), 0.3, 0.68, n=20, caps=False), engines(V(s * 1.0, -0.1, 10.85), 0.85)
+        for z0, z1 in ((-7, -6), (-6, 1), (1, 6)):              # a stripe that keeps to the hull
+            a, b = V(s * radius(z0), 0.1, z0), V(s * radius(z1), 0.1, z1)
+            box("blue paint", (a + b) / 2, b - a, Y, np.cross(b - a, Y), (np.linalg.norm(b - a) / 2 + 0.005, 0.12, 0.04))
+        for z in (2.2, 3.4, 4.6, 5.8):                          # windows, each on the curve of the hull
+            out = V(s * math.cos(0.6), math.sin(0.6), 0)
+            box("light warm", out * radius(z) + z * Z, Z, np.cross(out, Z), out, (0.44, 0.19, 0.05))
+        box("light red" if s < 0 else "light green", V(s * 6.6, -0.8, 5.2), X, Y, Z, (0.1, 0.1, 0.1))
     tube("dark", V(0, 0, 10.6), V(0, 0, 11), 1.35, n=24)
 
 
@@ -502,15 +538,16 @@ def frigate():
     """118 metres, dark blue and white: the Watch means it. Slabs of armour over a long keel, two double turrets, a bridge behind them, the name on both sides."""
     for s in (-1, 1):                                           # a bow like a wedge, out of slabs that lean
         box("blue paint", V(s * 4.6, 0.6, -30), unit(V(1, 0, 0.17 * s)), Y, unit(V(-0.17 * s, 0, 1)), (3.2, 4.2, 26), 1.0)
-        box("white", V(s * 7.9, 1.2, -26), unit(V(1, 0, 0.17 * s)), Y, unit(V(-0.17 * s, 0, 1)), (0.35, 1.0, 20), 0.1)
+        across, ahead = unit(V(1, 0, 0.17 * s)), unit(V(-0.17 * s, 0, 1))
+        box("white", V(s * 4.6, 1.2, -30) + across * s * 3.4 + ahead * 3.4, across, Y, ahead, (0.35, 1.0, 20), 0.1)        # on the slab, as far as the hull behind it
         box("blue paint", V(s * 7.4, 0, 14), X, Y, Z, (4.6, 5.4, 24), 1.4), box("dark", V(s * 11.6, -0.4, 16), X, Y, Z, (1.2, 3.4, 15), 0.5)
-        box("white", V(s * 12.1, 2.6, 6), X, Y, Z, (0.3, 0.9, 22), 0.1)
+        box("white", V(s * 12.1, 2.6, 14), X, Y, Z, (0.3, 0.9, 22.4), 0.1)
         sign("WATCH", V(s * 12.95, -0.4, 16), s * X, 0.62)
         for z in np.arange(-6, 34, 3.1):
-            box("light warm", V(s * 12.02, 4.1, z), Z, Y, X, (0.8, 0.32, 0.12))
+            box("light warm", V(s * 11.3, 4.7, z), Z, V(-s, 1, 0), V(s, 1, 0), (0.8, 0.32, 0.1))
         tube("steel", V(s * 9.4, -3.6, -4), V(s * 9.4, -3.6, -17), 0.55, 0.42, n=10), box("dark", V(s * 9.4, -3.6, 0), X, Y, Z, (1.5, 1.3, 5), 0.4)
         engines(V(s * 8.2, 0, 47), 3.4)
-        box("light red" if s < 0 else "light green", V(s * 13.0, 4.8, 28), X, Y, Z, (0.25, 0.25, 0.4))
+        box("light red" if s < 0 else "light green", V(s * 12.5, 2.6, 33.5), X, Y, Z, (0.25, 0.25, 0.4))
     box("dark", V(0, -1.6, -4), X, Y, Z, (4.4, 3.6, 50), 1.2), box("hull", V(0, 4.8, 8), X, Y, Z, (6.2, 1.8, 30), 0.8), box("hull", V(0, 0, 41), X, Y, Z, (11.5, 5.0, 7), 1.6)
     for z, y in ((-17, 6.0), (-2, 7.8)):                        # turrets
         tube("steel", V(0, y - 1.4, z), V(0, y, z), 3.0, n=20), box("blue paint", V(0, y + 1.1, z + 0.4), X, Y, Z, (2.7, 1.3, 3.2), 0.6)
@@ -578,7 +615,6 @@ for build in (wren, dipper, plover, siskin, rook, heron, harbour, swift, linnet,
             stations[part.__name__] = taken()
             print(f"{part.__name__}: {sum(sum(len(i) for i in m['i']) for m in stations[part.__name__].values()) // 3} triangles")
     texts[name] = (f"# Where ships stand at {name.capitalize()}, for src/game/life. Written by tools/space/outposts.py: change it there.\n" + "".join("dock " + " ".join(f"{x:.4g}" for x in (*at, *unit(out), room, *clear)) + "\n" for at, out, room, *clear in docks)).encode()
-seed(3141)                                                    # whatever is added to the stations, the ships stay the same: their shapes have been measured
 craft = {}
 def tube_ring():
     """Of the highway: a slim hoop with a line of light inside. There are a hundred of them, and one looks through all of them."""
@@ -588,12 +624,15 @@ def tube_ring():
         along, out = unit(q - p), unit(p + q)
         half = np.linalg.norm(q - p) / 2 + 0.1
         box("steel" if k % 9 else "dark", (p + q) / 2, along, Z, out, (half, 1.5 if k % 9 else 3.4, 0.7 if k % 9 else 1.8), 0.2)
-        box("light blue", (p + q) / 2 - 0.95 * out, along, Z, out, (half * 0.86, 0.25, 0.12))
+        box("light blue", (p + q) / 2 - (0.76 if k % 9 else 1.86) * out, along, Z, out, (half * 0.86, 0.25, 0.12))
 
 
 for name, build in (("tube_ring", tube_ring), ("hauler_craft", hauler), ("freighter_craft", freighter_craft), ("tanker", tanker), ("digger", digger), ("liner", liner), ("courier", courier), ("cutter", cutter), ("ferry", ferry), ("yacht", yacht), ("frigate", frigate)):
+    seed(3141 + len(craft))                                   # each has dice of its own: whatever is added to one or to a station, the others stay as they have been measured
     build()
     craft[name] = taken()
+    if "only=outposts" not in sys.argv:
+        must_be_whole(name, craft[name])
     print(f"{name}: {sum(sum(len(i) for i in m['i']) for m in craft[name].values()) // 3} triangles, {len(craft[name])} materials")
 places = os.path.join(sys.argv[1], "..", "..", "game", "places")
 for name, text in texts.items():

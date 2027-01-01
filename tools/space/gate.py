@@ -10,6 +10,7 @@ import sys
 import numpy as np
 
 from girders import *           # noqa: F401,F403
+from whole import must_be_whole
 
 seed(5)
 X, Y, Z = np.eye(3)
@@ -27,7 +28,15 @@ for i in range(3):
     for k in range(9):                                      # coils around the arc
         a = a0 + (a1 - a0) * (k + 0.5) / 9
         w = 0.022
-        swept("dark" if k % 2 else "steel", [(76.6, -11), (76.6, 11), (93, 13.5), (97.5, 7), (97.5, -7), (93, -13.5), (76.6, -11)], a - w, a + w, 1)
+        coil = [(76.6, -11), (76.6, 11), (93, 13.5), (97.5, 7), (97.5, -7), (93, -13.5), (76.6, -11)]
+        swept("dark" if k % 2 else "steel", coil, a - w, a + w, 1)
+        with own_dice():                                    # its two faces, from that outline down into the body
+            deep = [(86.5 + 0.7 * (r - 86.5), 0.7 * z) for r, z in coil]
+            for b, way in ((a - w, -1), (a + w, 1)):
+                at = lambda c: frame_at(b, *c)[0]
+                for (c, d), (e, f) in zip(zip(coil, coil[1:]), zip(deep, deep[1:])):
+                    face = [at(c), at(d), at(f), at(e)]
+                    quad("dark" if k % 2 else "steel", *(face if np.dot(np.cross(face[1] - face[0], face[3] - face[0]), way * frame_at(b, 1)[2]) > 0 else face[::-1]))
         p, out, along, up = frame_at(a + (a1 - a0) / 18, 77.6)
         if k < 8:
             box("light blue", p, along, up, out, (3.4, 0.7, 0.35))
@@ -38,7 +47,9 @@ for i in range(3):
     for s in (-1, 1):
         beam(p + along * 13 * s - out * 5, frame_at((a0 + a1) / 2 + 0.24 * s, 95)[0], 1.1)
         box("radiator", p + along * 21 * s + out * 4, along, up, out, (6, 15, 0.4), 0.1)
-    box("light red", p + out * 9.5, along, up, out, (0.9, 0.9, 0.6))
+    box("light red", p + out * 9.2, along, up, out, (0.9, 0.9, 0.6))
     q0, q1 = frame_at(a1, 88)[0], frame_at(a1 + 0.32, 88)[0]        # the gap, bridged outside
     lattice(q0, q1, 2.4, 5, 0.4, up=Z)
-write(sys.argv[1], "gate", {"lane_ring": taken()}, [f"station/textures/{n}" for n in ("plate_color.jpg", "plate_normal.png", "plate_orm.jpg", "hull_color.jpg", "hull_normal.png", "hull_orm.jpg", "hull_light.png")], "gate ", small=True)
+ring = taken()
+must_be_whole("lane_ring", ring)
+write(sys.argv[1], "gate", {"lane_ring": ring}, [f"station/textures/{n}" for n in ("plate_color.jpg", "plate_normal.png", "plate_orm.jpg", "hull_color.jpg", "hull_normal.png", "hull_orm.jpg", "hull_light.png")], "gate ", small=True)
