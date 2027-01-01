@@ -144,7 +144,7 @@ def bow(e):
     for s in (1, -1):
         f = (lambda l: l) if s > 0 else mir
         part(f([(27, 0), (95, 7)]), f([(27, 34), (66, 39)]), 9, 2, 88, "white", s), part(f([(98, 9), (134, 60)]), f([(69, 42), (90, 70)]), 9, 2, 88, "white", s), part(f([(134, 62), (134, 90)]), f([(91, 72), (91, 88)]), 7, 2, 88, "blue", s)
-        b.box((s * 84, 88, zz(44)), (58, 3, 88), "grey")
+        b.rings([[(s * x, y, zz(d)) for x, y in ((54, 86), (w, 86), (w, 89.4), (54, 89.4))] for d, w in ((0, 133), (88, 92))], "grey"), b.rings([[(s * x, y, zz(d)) for x, y in ((w, 86), (w + 1.2, 86), (w + 1.2, 91), (w, 91))] for d, w in ((0, 133), (88, 92))], "blue")
         for d in (30, 60):                                                       # two frames go round it
             t = (d - 2) / 86
             l0, l1 = [(25, -2), (95, 5), (136, 60), (136, 92)], [(25, 32), (67, 37), (92, 70), (92, 90)]
@@ -197,9 +197,12 @@ def bow(e):
     return b
 
 
+import parts
+CLOSE_BY = FINE
 town = [bay(TURN + 60 * i, R) for i in range(6)]
 for k in range(CELLS):
     places = [m @ Matrix.Translation((0, 0, FIRST + CELL * k)) for m in town]
+    parts.FINE = FINE = CLOSE_BY and k in (1, 2)
     if k < 4:
         kinds = globals().setdefault("KIND", {})
         kinds[k] = copies(cell([0, 1, 2, 3][k], 30 + k), places)
@@ -210,11 +213,12 @@ for k in range(CELLS):
             t.matrix_world = m
             bpy.context.scene.collection.objects.link(t)
             ship.append(t)
+parts.FINE = FINE = False
 for e, z in ((-1, FIRST), (1, LAST)):
     ship += copies(bow(e), [m @ Matrix.Translation((0, 0, z)) for m in town])
 for i, m in enumerate(town):
     for k in range(0, CELLS, 2):
-        glow((0, 170, FIRST + CELL * (k + 1)), 5.5e5, (1.0, 0.91, 0.72), 8, m)
+        glow((0, 170, FIRST + CELL * (k + 1)), 7.5e5, (1.0, 0.91, 0.72), 8, m)
     for s in (1, -1):
         for z in (FIRST - 100, LAST + 100):
             q = math.copysign(1, z - MID)
@@ -369,12 +373,11 @@ for r, z in ((196.6, -128), (220.6, -104)):
 ship.append(b.thing())
 def step_bay(k):
     b, rng, n = Bits(), random.Random(80 + k), 24
-    for r, z in ((196, -127), (220, -103)):
-        ww = r * math.tan(math.pi / n)
-        m = Bits()
-        decks(m, (0.92 * ww, -2.6, z), (-1, 0, 0), (0, 0, 1), (0, -1, 0), 1.84 * ww, 6, rng, 3.8, 0.8, 0.8)
-        b.add(m.turn(Matrix.Translation((0, HR - r, 0))))
-    for r0, r1, z in ((174, 196, -128), (196, 220, -104), (220, 240, -78)):
+    for r0, r1, z in ((177, 196, -129.2), (199, 220, -105.2)):                    # offices, seen from ahead: two warm rings around the way in
+        ww = r0 * math.tan(math.pi / n)
+        n_ = int((r1 - r0) / 3.6)
+        decks(b, (0.94 * ww, HR - r1 + 1.5, z), (-1, 0, 0), (0, 1, 0), (0, 0, -1), 1.88 * ww, n_, rng, 3.6, 0.5, (0.9, 0.75)[r0 > 180])
+    for r0, r1, z in ((220, 240, -78),):
         b.box(((r0 + r1) / 2 * math.tan(math.pi / n), HR - (r0 + r1) / 2, z - 0.3), (0.8, r1 - r0 - 3, 0.8), "dark")
     return b
 
@@ -431,16 +434,16 @@ rest += power(z + 440)
 to = lambda p, q: facing(p, V(q) - V(p))
 SHIPS = [seen_at(*FAR, (560, 640), 2050), seen_at(*FAR, (420, 470), 2150)]
 rest += place_fighter(SHIPS[0], V((-60, 0, -150)) - SHIPS[0]) + place_fighter(SHIPS[0] + V((-60, 20, -50)), V((-60, 0, -150)) - SHIPS[0]) + place_fighter((-420, 300, -430), (0.6, -0.1, 0.8)) + place_fighter((60, 20, -420), (-0.1, 0, 1))
-rest.append(freighter(9).thing(to(SHIPS[1], (-60, 0, -150))))
+rest.append(freighter_at(to(SHIPS[1], (-60, 0, -150))))
 LOW = bay(180, R)                                                               # the lowest town: there its people stand upright for us
 low = lambda x, y, z: tuple(LOW @ V((x, y, z)))
 CLOSE = (low(-330, 290, FIRST - 330), low(-10, 110, FIRST + 110))
 NEAR = (low(-182, 138, FIRST + 112), low(-88, 117, FIRST + 205))
 rest += place_fighter(low(-190, 190, FIRST - 30), LOW.to_3x3() @ V((0.25, 0.05, 0.95))) + place_fighter(low(-152, 108, FIRST + 196), LOW.to_3x3() @ V((0.06, 0.03, 0.99)))
 shows("gardens", "Kestrel, the gardens", "Each town is a valley of 530 m under one glass roof. Its tower divides in two, and carries it at both ends.", ship, rest, {
-    "far": dict(eye=FAR[0], fov=FAR[1], shift=FAR[2], side=True, notes=[(SHIPS[0], "a fighter, 26 m"), (SHIPS[1], "a freighter, 90 m")]),
-    "side": dict(eye=((-3300, 500, 760), (0, 0, 560)), fov=50, sun=(-50, 38)),
+    "far": dict(eye=FAR[0], fov=FAR[1], shift=FAR[2], side=True, notes=[(SHIPS[0], "a fighter, 26 m"), (SHIPS[1], "a freighter, 157 m")]),
+    "side": dict(eye=((-3650, 420, 760), (0, 60, 650)), fov=46, sun=(-50, 38), idea="From the side: the towns lie along the axis like ships; behind the harbour quays and tanks, radiators and the reactor."),
     "behind": dict(eye=((-1900, 1000, 3000), (40, -20, 480)), fov=54, sun=(44, 34)),
     "mouth": dict(eye=((-380, 190, -860), (10, -20, -120)), fov=62, sun=(-40, 40)),
-    "close": dict(eye=CLOSE, fov=60, sun=(-30, 30), notes=[(low(-190, 190, FIRST - 30), "a fighter, 26 m")]),
-    "near": dict(eye=NEAR, fov=64, sun=(-60, 24), notes=[(low(-152, 108, FIRST + 196), "a fighter, 26 m")])}, "1,980 m across, 2,040 long")
+    "close": dict(eye=CLOSE, fov=60, sun=(-30, 30), measures="from 400 m", idea="The end of a town: a window as high as the valley, homes at both sides, pads and a dock for boats below.", notes=[(low(-190, 190, FIRST - 30), "a fighter, 26 m")]),
+    "near": dict(eye=NEAR, fov=64, sun=(-12, 54), measures="from 60 m", idea="Beside the glass, with the valley behind it.", notes=[(low(-152, 108, FIRST + 196), "a fighter, 26 m")])}, "2,030 m across, 1,980 m long")

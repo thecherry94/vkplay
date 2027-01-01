@@ -198,8 +198,12 @@ def third_end(e):
 
 
 SEEDS = [11, 12, 13, 14, 15]
+import parts
+CLOSE_BY = FINE
 for k in range(-2, 3):
+    FINE = parts.FINE = CLOSE_BY and k in (-1, 0)
     ship += around(town(k, SEEDS[k + 2]), 6, R, turn=TURN + 5 * k)
+FINE = parts.FINE = False
 for e in (1, -1):
     rest += around(prow(e), 6, R, turn=TURN - 10 * e)
     rest += around(third_end(e), 6, R, turn=TURN - 5 * e)
@@ -274,7 +278,7 @@ def blade():
     def between(r0, r1, pts, stuff, steps=3):
         b.rings([level(r0 + (r1 - r0) * i / steps, pts) for i in range(steps + 1)], stuff)
     for i, (r0, r1) in enumerate(zip(CUTS, CUTS[1:])):
-        a, e = r0 + 3.5, r1 - 3.5
+        a, e = (r0 + 3.5, r1 - 3.5) if r1 < ENTERS else (r0 + 1.0, r1 - 1.0)
         between(r0, r1, lambda x, z: oct_(x - 7, z - 8, 9), "hull")
         paint = "blue" if i == 8 else "white"
         for s in (1, -1):                                                        # its front and its back edge: two plates around a shaft of glass
@@ -304,6 +308,16 @@ def blade():
             r += 4.2
         for i in range(1, len(CUTS) - 1):
             b.beam((-8, R - CUTS[i], m + s * at(CUTS[i])[1]), (-8, R - CUTS[i + 1], at(CUTS[i + 1])[2] + s * at(CUTS[i + 1])[1]), 1.2, 2.0, "frame", (1, 0, 0)), b.beam((8, R - CUTS[i], m + s * at(CUTS[i])[1]), (8, R - CUTS[i + 1], at(CUTS[i + 1])[2] + s * at(CUTS[i + 1])[1]), 1.2, 2.0, "frame", (1, 0, 0))
+    for s in (1, -1):                                                            # seams across its edge, and a round port beside each third of them
+        r = 330.0
+        while r < 940:
+            x, z, m = at(r)
+            if min(abs(r - c) for c in CUTS) > 6:
+                for t in (1, -1):
+                    b.beam((t * 9, R - r, m + s * (z + 0.05)), (t * (x - 10), R - r, m + s * (z + 0.05)), 0.35, 0.3, "dark", (0, 1, 0)), b.beam((t * (x - 10), R - r, m + s * (z + 0.05)), (t * (x + 0.05), R - r, m + s * (z - 12)), 0.35, 0.3, "dark", (0, 1, 0))
+                    if int(r / 9) % 3 == 0:
+                        b.box((t * (x - 13), R - r - 4, m + s * (z + 0.02 + (at(r + 4)[1] - z))), (2.4, 1.4, 0.5), "dark"), b.box((t * (x - 13), R - r - 4, m + s * (z + 0.1 + (at(r + 4)[1] - z))), (1.8, 0.8, 0.5), "frame")
+            r += 9.0
     for i, r in enumerate(CUTS[1:-1], 1):                                        # frames; in the town only what stands out before it
         x, z, m = at(r)
         h = 5 if i % 3 else 8
@@ -311,7 +325,7 @@ def blade():
             b.rings([[(p, R - r + d, m + q) for p, q in oct_(x + 4.5, z + 5, 13)] for d in (-h / 2, h / 2)], "grey")
         else:
             for s in (1, -1):
-                b.box((0, R - r, s * (z - 3)), (2 * x + 7, 5, 13), "grey")
+                b.box((0, R - r, s * (z - 2.5)), (2 * x + 2, 2.4, 7.5), "grey")
         for s in (1, -1):
             if r in BRIGHT:
                 b.box((0, R - r, m + s * (z + 5.6)), (5, 2.0, 1.4), "lamp")
@@ -320,13 +334,15 @@ def blade():
         for x in (-16.5, -5.5, 5.5, 16.5):
             b.box((x, 62.5, s * 177.6), (1.6, 11, 3), "white")
         b.box((0, 56.6, s * 172), (78, 1.4, 22), "stone")
-        for t in (1, -1):                                                        # and along the ring: an arch at each side goes down to the end of the highest decks; between them lie the pads
-            outer = [(24, 300), (28.5, 264), (40, 236), (60, 215), (86, 203), (120, 196)]
-            inner = [(24, 280), (37.5, 249), (48, 226), (66, 206.5), (89, 194), (120, 184)]
-            b.rings([[(t * x, y, s * 82 + d) for x, y in outer + inner[::-1]] for d in (-3.2, 3.2)], "white")
-            b.rings([[(t * x, y - 2.5, s * 82 + d) for x, y in outer[1:-1]] + [(t * x, y + 2.5, s * 82 + d) for x, y in inner[1:-1][::-1]] for d in (-3.6, 3.6)], "dark")
-            for (x, y), (x1, y1) in zip(inner[2:5], inner[3:6]):
-                b.beam((t * x, y, s * 82), (t * x, 175, s * 82), 2.2, 2.2, "frame", (1, 0, 0))
+        for t in (1, -1):                                                        # and along the ring: a wall at each side that falls in the same curve to the end of the highest decks; between both lies the court for boats
+            outer = [(24, 306), (29, 268), (40, 240), (60, 217), (86, 203), (121, 196)]
+            b.rings([[(t * x, y, s * 84 + d) for x, y in outer + [(121, 176), (24, 172)]] for d in (-2.6, 2.6)], "white")
+            b.rings([[(t * x, y, s * 84 + d) for x, y in [(x, y + 1.2) for x, y in outer] + [(x - 1, y - 4.5) for x, y in outer[::-1]]] for d in (-3.8, 3.8)], "frame")
+            for x0, x1, low, high in ((34, 43, 178, 224), (46, 57, 178, 209), (60, 80, 178, 201), (84, 112, 180, 192)):      # sunk fields, with homes in the lower half
+                for e in (1, -1):
+                    b.box((t * (x0 + x1) / 2, (low + high) / 2, s * 84 + e * 2.7), (x1 - x0, high - low, 0.5), "dark")
+                    n = min(int((high - low - 4) / 3.6), 4)
+                    decks(b, (t * (x0 if t * e > 0 else x1) + 0.8 * e, low + 1.5, s * 84 + e * 3.9), (e, 0, 0), (0, 1, 0), (0, 0, e), x1 - x0 - 1.6, n, rng, 3.6, 0.9, 0.7)
     return b
 
 
@@ -445,8 +461,8 @@ for i in range(72):                                                             
     off = abs((a + 30) % 60 - 30)
     m = bay(TURN + a, HR)
     near_ = math.exp(-(off / 11.0) ** 2)
-    pool((0, HR - 281 + 2.5, -249), (0, HR - 264, -234), 0.10 + 2.2 * near_, (1.0, 0.76, 0.50), 120, m)
-    pool((0, HR - 224 + 2.5, -193), (0, HR - 212, -178), 0.5 + 1.2 * near_, (0.55, 0.78, 1.0), 120, m)
+    pool((0, HR - 281 + 2.5, -249), (0, HR - 264, -234), 0.10 + 5.5 * near_, (1.0, 0.76, 0.50), 120, m)
+    pool((0, HR - 224 + 2.5, -193), (0, HR - 212, -178), 0.5 + 2.5 * near_, (0.55, 0.78, 1.0), 120, m)
 for i in range(6):                                                               # and what falls on the flanks of the ribs and up the towers
     m = bay(TURN + 60 * i, HR)
     for t in (1, -1):
@@ -508,9 +524,10 @@ for i in range(6):
         for a in (-10, -5, 0, 5, 10):
             q = bay(TURN + 60 * i + a, R)
             pool((0, 62, s * 174), (0, 34, s * 150), 0.26, m=q)
+        glow((s * 62, 212, 0), 6.0e4, (1.0, 0.86, 0.66), 5, m)                    # the courts for boats
         for r in BRIGHT:
             x, zz, c = curve(BLADE, r)[1:]
-            pool((0, R - r, c + s * (zz + 16)), (0, R - r - 34, c + s * zz), 1.3, m=m)
+            pool((0, R - r, c + s * (zz + 16)), (0, R - r - 34, c + s * zz), 0.9, m=m)
             for t in (1, -1):
                 pool((t * (x + 15), R - r, c + s * zz * 0.72), (t * x, R - r - 30, c + s * zz * 0.72), 0.8, m=m)
         for a in (-20, 20):
@@ -525,14 +542,14 @@ LOW = bay(180, R)
 low = lambda x, y, z: tuple(LOW @ V((x, y, z)))
 CLOSE = (low(330, 250, -470), low(-30, 86, -30))
 rest += place_fighter(low(96, 120, -262), LOW.to_3x3() @ V((-0.95, 0.10, 0.22)))
-NEAR = (low(112, 98, -206), low(54, 99, -140))
-rest += place_fighter(low(47, 88, -184), LOW.to_3x3() @ V((-0.93, 0.05, 0.30)))
-rest.append(freighter(9).thing(to(SHIPS[1], (-60, 0, -150))))
+NEAR = (low(112, 98, -206), low(44, 97, -146))
+rest += place_fighter(low(58, 91, -187), LOW.to_3x3() @ V((-0.98, 0.04, -0.06)))
+rest.append(freighter_at(to(SHIPS[1], (-60, 0, -150))))
 idea = "Six towers like blades. Their feet run on over the hub and into the well around the harbour's mouth, and the light of the harbour falls out of it."
 shows("star", "Kestrel, the star", idea, ship, rest, {
-    "far": dict(eye=FAR[0], fov=FAR[1], shift=FAR[2], side=True, notes=[(SHIPS[0], "a fighter, 26 m"), (SHIPS[1], "a freighter, 90 m")]),
-    "side": dict(eye=((-3300, 500, 760), (0, 0, 560)), fov=50, sun=(-50, 38)),
-    "behind": dict(eye=((-1900, 1000, 3000), (40, -20, 480)), fov=54, sun=(44, 34)),
-    "mouth": dict(eye=((-380, 190, -860), (10, -20, -120)), fov=62, sun=(-40, 40)),
-    "close": dict(eye=CLOSE, fov=60, sun=(-30, 30), notes=[(low(96, 120, -262), "a fighter, 26 m")]),
-    "near": dict(eye=NEAR, fov=66, sun=(-38, 34), notes=[(low(47, 88, -184), "a fighter, 26 m")])}, "2,080 m across, 2,080 long")
+    "far": dict(eye=FAR[0], fov=FAR[1], shift=FAR[2], side=True, notes=[(SHIPS[0], "a fighter, 26 m"), (SHIPS[1], "a freighter, 157 m")]),
+    "side": dict(eye=((-3750, 420, 740), (0, 60, 640)), fov=46, sun=(-50, 38), idea="From the side: the wheel, the quays with their tanks, radiators in a star like the towers, and the reactor far from everybody."),
+    "behind": dict(eye=((-2150, 1050, 3350), (40, 60, 480)), fov=52, sun=(44, 34), idea="From behind: the towers' feet, the quays where freighters lie, and the reactor behind its shield."),
+    "mouth": dict(eye=((-400, 200, -920), (10, 0, -120)), fov=62, sun=(-40, 40), measures="from 800 m", idea="The well. Warm light is where people are, blue light is the way in, and the ribs of the towers lead down to it."),
+    "close": dict(eye=CLOSE, fov=60, sun=(-30, 30), measures="from 400 m", idea="A town of 430 m. The tower widens into it by the same curve as into the hub; beside it the courts for boats, gardens under glass, the street.", notes=[(low(96, 120, -262), "a fighter, 26 m")]),
+    "near": dict(eye=NEAR, fov=66, sun=(-38, 34), measures="from 60 m", idea="Homes above the street, and the edge of the tower with its lifts.", notes=[(low(58, 96, -187), "a fighter, 26 m")])}, "2,070 m across, 2,040 m long")

@@ -79,7 +79,7 @@ def paint_all(plates=PLATES, more=None):
             l.new(sums("MULTIPLY", f.outputs[0], 0.55), s.inputs[0]), l.new(t.outputs[0], s.inputs[1]), l.new(g.outputs[0], s.inputs[2])
             film, sheen, turned_ = new("BsdfDiffuse"), new("MixShader"), new("LayerWeight")      # a faint sheen where one looks along it, or nobody sees that there is glass
             film.inputs[0].default_value, turned_.inputs[0].default_value = (0.42, 0.48, 0.52, 1), 0.5
-            l.new(sums("ADD", 0.025, sums("MULTIPLY", sums("POWER", turned_.outputs["Facing"], 3), 0.42)), sheen.inputs[0]), l.new(s.outputs[0], sheen.inputs[1]), l.new(film.outputs[0], sheen.inputs[2]), l.new(sheen.outputs[0], out.inputs[0])
+            l.new(sums("ADD", 0.010, sums("MULTIPLY", sums("POWER", turned_.outputs["Facing"], 4), 0.34)), sheen.inputs[0]), l.new(s.outputs[0], sheen.inputs[1]), l.new(film.outputs[0], sheen.inputs[2]), l.new(sheen.outputs[0], out.inputs[0])
             continue
         l.new(two.outputs[0], out.inputs[0])
         if kind != "plates":

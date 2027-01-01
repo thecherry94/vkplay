@@ -10,14 +10,14 @@ from kit import *
 kit.SHEET = ("out/draw/kestrel/plates_large.png", 160.0)
 kit.PLATES = 1.0
 STUFF.update({
-    "white": ("plates", (0.205, 0.207, 0.208), 0.25, 0.40, 0), "grey": ("plates", (0.112, 0.116, 0.122), 0.25, 0.44, 0), "hull": ("plates", (0.046, 0.048, 0.052), 0.2, 0.5, 0), "blue": ("plates", (0.016, 0.050, 0.150), 0.15, 0.36, 0),
+    "white": ("plates", (0.205, 0.207, 0.208), 0.12, 0.50, 0), "grey": ("plates", (0.112, 0.116, 0.122), 0.15, 0.50, 0), "hull": ("plates", (0.046, 0.048, 0.052), 0.2, 0.5, 0), "blue": ("plates", (0.016, 0.050, 0.150), 0.15, 0.36, 0),
     "frame": ("plain", (0.150, 0.152, 0.156), 0.35, 0.42, 0), "dark": ("plain", (0.030, 0.031, 0.034), 0.2, 0.55, 0), "stone": ("plain", (0.23, 0.215, 0.19), 0, 0.8, 0), "deck": ("plain", (0.075, 0.077, 0.083), 0.1, 0.6, 0),
     "warm": ("shine", (1.0, 0.74, 0.46), 0, 0, 1.9), "dim": ("shine", (1.0, 0.64, 0.36), 0, 0, 0.40), "cool": ("shine", (0.74, 0.88, 1.0), 0, 0, 1.5), "street": ("shine", (1.0, 0.80, 0.54), 0, 0, 4.5), "room": ("shine", (1.0, 0.70, 0.42), 0, 0, 0.62), "low": ("shine", (1.0, 0.62, 0.34), 0, 0, 0.20), "off": ("plain", (0.016, 0.017, 0.020), 0.1, 0.3, 0),
-    "cooler": ("plain", (0.085, 0.088, 0.094), 0.4, 0.42, 0), "grass": ("plain", (0.038, 0.068, 0.022), 0, 0.95, 0), "leaf": ("plain", (0.022, 0.052, 0.015), 0, 0.95, 0), "leaf light": ("plain", (0.046, 0.082, 0.022), 0, 0.95, 0), "lantern": ("shine", (1.0, 0.78, 0.50), 0, 0, 3.2), "ice": ("shine", (0.60, 0.82, 1.0), 0, 0, 7), "ice dim": ("shine", (0.45, 0.72, 1.0), 0, 0, 1.6), "people": ("plain", (0.10, 0.09, 0.09), 0, 0.8, 0), "rail": ("plain", (0.36, 0.36, 0.36), 0.6, 0.35, 0), "shade": ("plain", (0.055, 0.056, 0.060), 0.1, 0.7, 0)})
+    "cooler": ("plain", (0.085, 0.088, 0.094), 0.4, 0.42, 0), "grass": ("plain", (0.030, 0.050, 0.018), 0, 0.95, 0), "leaf": ("plain", (0.022, 0.052, 0.015), 0, 0.95, 0), "leaf light": ("plain", (0.046, 0.082, 0.022), 0, 0.95, 0), "lantern": ("shine", (1.0, 0.78, 0.50), 0, 0, 3.2), "ice": ("shine", (0.60, 0.82, 1.0), 0, 0, 7), "ice dim": ("shine", (0.45, 0.72, 1.0), 0, 0, 1.6), "people": ("plain", (0.10, 0.09, 0.09), 0, 0.8, 0), "rail": ("plain", (0.36, 0.36, 0.36), 0.6, 0.35, 0), "shade": ("plain", (0.055, 0.056, 0.060), 0.1, 0.7, 0)})
 kit.NAMES[:] = list(STUFF)
 kit.NUMBER.update({n: i for i, n in enumerate(kit.NAMES)})
-FINE = os.environ.get("LOOK", "far") in ("near", "close")
-FAR = (((-2480, 880, -3300), (60, -30, 300)), 50, (0.155, 0.01))
+FINE = os.environ.get("LOOK") == "near" and not os.environ.get("SEEN")          # people, doors, single leaves: only where one stands before them, or it takes more than the 2.5 GB that a drawing may have
+FAR = (((-2480, 880, -3300), (60, -30, 300)), 50, (0.205, 0.01))
 
 
 def decks(b, o, a, u, n, width, storeys, rng, h=3.6, deep=2.8, lit=0.55, mullion=3.0, low="warm", fine=None):
@@ -73,8 +73,15 @@ def railing(b, a, e, up=(0, 1, 0), high=1.15, step=2.5):
 
 
 def person(b, p, up=(0, 1, 0), rng=random):
-    p, up = V(p), V(up)
-    b.beam(p, p + up * 1.45, 0.45, 0.3, "people", (1, 0, 0)), b.ball(p + up * 1.66, 0.13, "stone", 6)
+    """One metre eighty, on two legs, turned anyhow."""
+    p = V(p)
+    a = rng.uniform(0, 6.28)
+    x, z = V((math.cos(a), 0, math.sin(a))), V((-math.sin(a), 0, math.cos(a)))
+    ax = (x, V((0, 1, 0)), z)
+    coat = rng.choice(("people", "people", "stone", "hull", "blue box", "red box", "shade"))
+    for s in (1, -1):
+        b.box(p + V((0, 0.43, 0)) + x * 0.10 * s + z * 0.11 * s, (0.15, 0.86, 0.17), "shade", axes=ax), b.box(p + V((0, 1.10, 0)) + x * 0.27 * s, (0.10, 0.62, 0.13), coat, axes=ax)
+    b.box(p + V((0, 1.14, 0)), (0.42, 0.62, 0.24), coat, 0.03, axes=ax), b.ball(p + V((0, 1.64, 0)), 0.125, "stone", 8)
 
 
 def leafy(b, c, r, rng, stuff):
@@ -139,16 +146,78 @@ def pool(at, to, strong=1.0, colour=(1.0, 0.80, 0.56), wide=90, m=None):
 
 
 SHIP = {}
+HARRIER_SKIN = "assets/models/space/harrier/base.png"
+IN_GAME = {"steel": "bare", "composite": "dark", "bay": "dark", "lamp": "lamp", "red lamp": "lamp red", "canopy": "pane", "glass": "pane", "copper": "pipe", "machinery": "pipe", "fire": "fire", "shell": "grey", "lower": "dark", "cushion": "shade", "flight suit": "stone", "helmet": "white", "visor": "pane", "cabin screen": "ice dim", "cabin amber": "amber",
+           "dark": "dark", "hull": "white", "hull lit": "white", "paint": "amber", "light warm": "warm", "light blue": "fire", "light red": "lamp red", "light green": "cool", "cargo red": "red box", "cargo blue": "blue box", "cargo yellow": "sand box", "cargo green": "green box"}
+
+
+def in_game(file, names, prefix, skin=None):
+    """A ship as it flies in the game: its shape out of our own file, its skin with its own picture, everything else in the paints of these drawings. The true size in the picture."""
+    import json
+    folder = "assets/models/space/"
+    g = json.load(open(folder + file))
+    data = [open(folder + b["uri"], "rb").read() for b in g["buffers"]]
+    def read(i):
+        a = g["accessors"][i]
+        v = g["bufferViews"][a["bufferView"]]
+        kind = {5126: np.float32, 5125: np.uint32, 5123: np.uint16}[a["componentType"]]
+        n = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}[a["type"]]
+        return np.frombuffer(data[v.get("buffer", 0)], kind, a["count"] * n, v.get("byteOffset", 0) + a.get("byteOffset", 0)).reshape(-1, n)
+    at, tri, uv, stuff, mats, n = [], [], [], [], [], 0
+    for p in [p for m in g["meshes"] if m["name"] in names for p in m["primitives"]]:
+        v = read(p["attributes"]["POSITION"])
+        t = read(p["indices"]).reshape(-1, 3).astype(np.int64)
+        name = g["materials"][p["material"]]["name"].replace(prefix + " ", "")
+        if name not in mats:
+            mats.append(name)
+        at.append(v), tri.append(t + n), uv.append(read(p["attributes"]["TEXCOORD_0"])[t.ravel()] if g["accessors"][p["attributes"]["TEXCOORD_0"]]["componentType"] == 5126 else np.zeros((t.size, 2), np.float32)), stuff.append(np.full(len(t), mats.index(name)))
+        n += len(v)
+    at, tri, uv, stuff = np.concatenate(at), np.concatenate(tri), np.concatenate(uv), np.concatenate(stuff)
+    mesh = bpy.data.meshes.new("k")
+    mesh.vertices.add(len(at)), mesh.loops.add(3 * len(tri)), mesh.polygons.add(len(tri))
+    mesh.vertices.foreach_set("co", at.ravel()), mesh.loops.foreach_set("vertex_index", tri.ravel())
+    mesh.polygons.foreach_set("loop_start", np.arange(0, 3 * len(tri), 3)), mesh.polygons.foreach_set("material_index", stuff)
+    uv[:, 1] = 1 - uv[:, 1]
+    mesh.uv_layers.new(name="m").data.foreach_set("uv", uv.ravel())
+    for name in mats:
+        mesh.materials.append(skin_of(skin) if name == "skin" else surface(IN_GAME[name]))
+    mesh.update(), mesh.validate()
+    return mesh
+
+
+def skin_of(path):
+    m = bpy.data.materials.new("k skin")
+    m.use_nodes = True
+    n, l = m.node_tree.nodes, m.node_tree.links
+    n.clear()
+    sheet, curve_, flat_, shiny, both, out = (n.new("ShaderNode" + q) for q in ("TexImage", "Gamma", "BsdfDiffuse", "BsdfAnisotropic", "MixShader", "OutputMaterial"))
+    sheet.image = bpy.data.images.load(os.path.abspath(path))
+    sheet.image.colorspace_settings.name = "Non-Color"
+    curve_.inputs[1].default_value, shiny.inputs["Roughness"].default_value, both.inputs[0].default_value = 2.2, 0.34, 0.22
+    l.new(sheet.outputs[0], curve_.inputs[0]), l.new(curve_.outputs[0], flat_.inputs[0]), l.new(curve_.outputs[0], shiny.inputs[0])
+    l.new(flat_.outputs[0], both.inputs[1]), l.new(shiny.outputs[0], both.inputs[2]), l.new(both.outputs[0], out.inputs[0])
+    return m
+
+
+def place(mesh, m):
+    t = bpy.data.objects.new("k", mesh)
+    t.matrix_world = m
+    bpy.context.scene.collection.objects.link(t)
+    return t
 
 
 def place_fighter(at, towards, up=(0, 1, 0)):
+    """The Harrier, 26 m."""
     if "f" not in SHIP:
-        SHIP["f"] = fighter().thing(facing(at, towards, up))
-        return [SHIP["f"]]
-    t = bpy.data.objects.new("k", SHIP["f"].data)
-    t.matrix_world = facing(at, towards, up)
-    bpy.context.scene.collection.objects.link(t)
-    return [t]
+        SHIP["f"] = in_game("harrier.gltf", ("harrier", "harrier_fire", "harrier_glass", "harrier_covers"), "harrier", HARRIER_SKIN)
+    return [place(SHIP["f"], facing(at, towards, up))]
+
+
+def freighter_at(m):
+    """A freighter of 157 m."""
+    if "g" not in SHIP:
+        SHIP["g"] = in_game("craft.gltf", ("freighter_craft",), "craft")
+    return place(SHIP["g"], m)
 
 
 def park(R, n, half, floor, seed):
@@ -163,7 +232,7 @@ def park(R, n, half, floor, seed):
         for t in (0.2, 0.5, 0.8):
             p = V((x0 * w, y, z0)).lerp(V((x1 * w, y, z1)), t) + V((3, 0, 0))
             b.beam(p, p + V((0, 3.4, 0)), 0.14, 0.14, "frame", (1, 0, 0)), b.box(p + V((0, 3.5, 0)), (0.6, 0.4, 0.6), "lantern")
-    for x, z, a, d, many, high in ((-0.62, -0.62, 11, 20, 9, (5, 14)), (0.10, -0.80, 9, 11, 5, (4, 10)), (0.78, -0.25, 6, 24, 8, (5, 13)), (-0.80, 0.42, 6, 17, 6, (4, 11)), (0.15, 0.62, 12, 13, 7, (6, 15)), (0.80, 0.80, 6, 11, 4, (4, 9))):
+    for x, z, a, d, many, high in ((-0.62, -0.62, 11, 20, 9, (5, 14)), (0.10, -0.80, 9, 11, 5, (4, 10)), (0.78, -0.25, 6, 24, 8, (5, 13)), (-0.80, 0.42, 6, 17, 6, (4, 11)), (0.15, 0.62, 12, 13, 7, (6, 15)), (0.80, 0.80, 6, 11, 4, (4, 9)), (-0.15, -0.35, 7, 10, 6, (4, 12)), (0.42, 0.12, 7, 9, 5, (5, 14)), (-0.35, 0.82, 9, 9, 6, (4, 12)), (0.45, -0.62, 6, 9, 5, (4, 11))):
         grove(b, (x * w, y, z * half), a, d, rng, many, high)
     return b
 
@@ -228,7 +297,7 @@ def quays(z, lengths=(150, 150, 150), gap=18, tanks="long"):
             out.append(pier_side(s, l, 10 * k + (s > 0)).thing(Matrix.Translation((s * 46, 0, q + l / 2))))
             for t, e in ((1, -0.02), (-1, 0.05)):
                 if (k + (s > 0) + (t > 0)) % 3:
-                    out.append(freighter(k * 4 + s + 2 * t + 5).thing(facing((s * (46 + 150 + 24), t * 18, q + l / 2 + e * l), (0, 0, -1), (0, t, 0))))
+                    out.append(freighter_at(facing((s * (46 + 150 + 25), t * 19, q + l / 2 + e * l), (0, 0, -1), (0, t, 0))))
         q += l + gap
     for k in range(len(lengths) + 1):                                            # bulkheads: what the piers hang on
         zz = z + gap / 2 + sum(lengths[:k]) + gap * k
@@ -332,7 +401,7 @@ def shows(name, title, idea, ship, rest, looks, measures):
     import ship_drawing
     game_sky(0.9)
     for which in (os.environ.get("SEEN") or os.environ.get("LOOK") or "far").split(";"):
-        q = dict(side=False, title=title, idea=idea, length=2000, measures=measures, samples=96, sun=(-36, 32))
+        q = dict(side=False, title=title, idea=idea, length=2000, measures=measures, samples=64, sun=(-36, 32))
         q.update(looks[which])
         if os.environ.get("SEEN"):
             q.update(notes=(), idea="", title="", measures=" ")
