@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+struct HoloSource;
 struct ImDrawList;
 struct Seat;
 struct ShipOutline;
@@ -24,6 +25,7 @@ EdgeMark edge_mark(const glm::mat4& view_proj, glm::vec3 place, glm::vec2 size, 
 
 struct Pen;
 struct HudFacts {
+    HoloSource* holo = nullptr;             // pictures of ships and things, as lines of light (holo.h); nullptr: there are none
     glm::mat4 view = glm::mat4(1);          // of the camera
     float fov_y = 60;
     bool alive = false, first_person = false;

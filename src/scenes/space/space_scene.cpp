@@ -17,6 +17,7 @@
 #include "game/sim/wrecks.h"
 #include "scenes/model/stage.h"
 #include "scenes/space/fight_shown.h"
+#include "scenes/space/holo_shown.h"
 #include "scenes/space/hud.h"
 #include "scenes/space/place_loader.h"
 #include "scenes/space/ship_outline.h"
@@ -154,6 +155,7 @@ private:
     World before_;                      // the world one step ago
     FightShown shown_;
     HudFacts facts_;
+    Holograms holo_;
     ChaseCamera camera_, seen_;     // behind the ship, or in its cockpit; and the same with a look around
     LookAround look_;
     CockpitState cockpit_;
@@ -1488,6 +1490,7 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
 {
     HudFacts& f = facts_;
     f = {};
+    f.holo = &holo_;
     f.view = view.view, f.fov_y = view.fov_y;
     f.first_person = first_person_;
     f.pointer = controls.pointer;
