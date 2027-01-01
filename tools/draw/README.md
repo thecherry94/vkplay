@@ -6,6 +6,9 @@ slats with cranks, a hull folded around a pin. So:
 
 **A drawing is a photograph of a ship that could fly beside ours tomorrow.** Look at the game first: `docs/book/figures/10-harrier.png`, `10-buzzard.png`, `10-shrike.png`, `10-gyrfalcon.png`, `10-lancer.png`. Then at the example.
 
+About the example beside this file he said: "Yes, that's the right direction. This is a good simplistic concept art of the Bulwark. But it needs to be much higher quality and polish for the actual game." So a drawing of that level is enough to talk about:
+work on the shape, not on more detail. What the model needs beyond it stands at the end.
+
 ## Read before the first line
 
 In `docs/superpowers/research/ships/`: `elite_looks.md` (why Elite's ships look right, with their proportions) and `space_shapes.md` (ships that never see air) in full; of `chassis_design.md` the parts on silhouette, on where guns sit and on light, medium and
@@ -33,3 +36,17 @@ heavy; of `second-draft.md` the tables of ships and raiders, for what the ship i
 - Shapes: `tools/space/shapes.py`, `facets.py` (`cage`, `chamfered`: **half** widths), `flowing.py` (`louvres`, `slots`, `jets`, `well`, `lip`, `outline`), `detail.py` (`Skin(...).hit(from, direction, along)` finds a place on a hull). What is cut into a shell: collect it, cut once.
   A thing that does not show is usually inside another one.
 - Sheet of all: `python3 tools/draw/lettering.py sheet <out.jpg> <a.png> <b.png> ...`
+
+## What the model has to have that a drawing has not
+
+The drawing decides the shape, its proportions, where things are and the paints. Nothing of its geometry is used. The model is made as `lancer.py` and `harrier.py` are, and is finished when pictures from 3 to 5 m away, from eight sides and from below, show nothing one would call
+simple:
+
+- a skin of its own at 4096, its seams following its own creases, edges rounded, wear only where something rubs or burns;
+- a shell with a thickness one sees at every edge, and a real gap with something in it below; brackets where it is held;
+- a cabin with seat, pilot and displays behind real glass in a frame with depth; for ships one flies a room of its own;
+- doors with hinges, a lip and an inside; the weapon on its jack, moving through every position without touching (`test_space`);
+- engines with an inside: vanes, a throat, a glow that lies deep, soot behind them, supports that carry them;
+- trenches filled with parts that go from somewhere to somewhere: pipes with clamps, flanges, pumps, tanks;
+- thrusters, lamps, grilles and lids sunk in, true to size, at places that make sense, none over an edge; words only on calm plates;
+- wreckage, hull, parts and lamps as for all others, and the limits of time.
