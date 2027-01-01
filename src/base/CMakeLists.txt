@@ -419,6 +419,7 @@ foreach(test accel pbr pbr_sample tonemap gbuffer dlss dlss_rr upload failures p
     set_tests_properties(gpu_${test} PROPERTIES ENVIRONMENT DISABLE_VULKAN_OBS_CAPTURE=1 TIMEOUT 60
         WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 endforeach()
+set_tests_properties(gpu_ui_light PROPERTIES TIMEOUT 240)     # calculates its blurs the slow way
 # Thirty starts, each with shaders made side by side while the driver is still waking up.
 add_executable(test_first_pipeline tests/test_first_pipeline.cpp)
 target_link_libraries(test_first_pipeline PRIVATE vkplay_base)
