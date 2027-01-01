@@ -1394,6 +1394,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
         glm::dquat facing = last_facing_;
         if (Ship* posed = posed_ ? world_find(fight_.world, posed_) : nullptr) {            // it turns before the camera, which so always has the sun behind it
             posed->facing = before_.ships.empty() ? posed->facing : me->facing * glm::angleAxis(a - glm::radians(70.0), dvec3(0, 1, 0)), posed->speed = posed->spin = {};
+            if (puts_away(posed->kind)) posed->armed = me->armed;                           // its weapons come out with his own: weapons=1
             if (Ship* was = world_find(before_, posed_)) was->facing = posed->facing, was->place = posed->place;
             place = posed->place, facing = posed->facing;
         } else if (photo_.theirs) {

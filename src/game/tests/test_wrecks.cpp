@@ -44,7 +44,7 @@ Ship a_ship(ShipKind kind, uint8_t side)
 
 void each_way()
 {
-    for (const ShipKind kind : {ShipKind::Light, ShipKind::Heavy, ShipKind::Sparrow, ShipKind::Harrier, ShipKind::Lancer})
+    for (const ShipKind kind : {ShipKind::Light, ShipKind::Heavy, ShipKind::Sparrow, ShipKind::Harrier, ShipKind::Lancer, ShipKind::Bulwark})
         for (uint64_t luck = 1; luck <= 12; ++luck) {
             {
                 Scene s;
