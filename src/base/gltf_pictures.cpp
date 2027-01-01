@@ -67,8 +67,14 @@ struct Opened {
     uint32_t width = 0, height = 0;
     bool open(const fs::path& gltf_file, const cgltf_image& image) { return picture_bytes(gltf_file, image, file, label); }
     bool unpack() { return read_image_memory(file.data(), file.size(), label.c_str(), width, height, rgba); }
+    uint64_t pixels_inside() const { return image_pixels_memory(file.data(), file.size()); }       // before it is unpacked
     Pixels pixels() const { return {rgba.data(), width, height}; }
 };
+
+// What textures that are being made may take, all files together that are read at the same time. A picture of 4096 x 4096 takes about 400 MB while its levels are made and compressed. Without a limit
+// the first start of the game, with hundreds of them on every core, took more than 11 GB.
+constexpr uint64_t kBakeBytes = 18, kBakeNormalBytes = 8;       // of a pixel: as it is stored, as it was unpacked, and two levels in floating point
+MemoryForWork g_bake_memory(3ull << 30);
 
 // Raised whenever the same picture and role lead to other bytes than before.
 constexpr uint64_t kBakeVersion = 1;
@@ -200,6 +206,7 @@ bool GltfPictures::bake(size_t number, uint32_t cores)
         }
         texture.coarse = 0;
     }
+    const MemoryForWork::Share memory(g_bake_memory, kBakeBytes * picture.pixels_inside() + (with_normals ? kBakeNormalBytes * normals.pixels_inside() : 0));
     if (!picture.unpack() || (with_normals && !normals.unpack())) return false;
     if (std::max(picture.width, picture.height) > kMaxTextureSize) {
         log_error("cannot use image '{}': more than {} pixels a side", picture.label, kMaxTextureSize);
