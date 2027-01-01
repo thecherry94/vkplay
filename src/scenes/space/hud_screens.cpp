@@ -117,16 +117,23 @@ void hud_talk(const HudFacts& f, Pen& pen)
 namespace {
 bool within(glm::vec2 p, glm::vec2 a, glm::vec2 b) { return p.x >= a.x && p.y >= a.y && p.x < b.x && p.y < b.y; }
 struct CardPlaces {
-    static constexpr float kEdge = 0.045f, kGap = 0.018f, kTop = 0.690f, kHigh = 0.170f, kWidest = 0.360f;
-    float unit, wide, left;
+    static constexpr float kGap = px(24), kTop = px(1010), kHigh = px(262), kWidest = px(540);
+    float unit, wide;
     CardPlaces(size_t many, glm::vec2 size) : unit(size.y)
     {
-        const float n = static_cast<float>(std::max<size_t>(many, 1)), room = size.x / unit - 2 * kEdge;
-        wide = std::min((room - (n - 1) * kGap) / n, kWidest), left = kEdge;
+        const float n = static_cast<float>(std::max<size_t>(many, 1)), room = size.x / unit - 2 * Pen::kSide;
+        wide = std::min((room - (n - 1) * kGap) / n, kWidest);
     }
-    glm::vec2 from(size_t i) const { return glm::vec2(left + (wide + kGap) * static_cast<float>(i), kTop) * unit; }
+    glm::vec2 from(size_t i) const { return glm::vec2(Pen::kSide + (wide + kGap) * static_cast<float>(i), kTop) * unit; }
     glm::vec2 to(size_t i) const { return from(i) + glm::vec2(wide, kHigh) * unit; }
 };
+// What a card is called is what it shows.
+std::string_view sign_of_card(std::string_view name)
+{
+    constexpr std::pair<std::string_view, std::string_view> kSigns[] = {{"Jobs", "credits"}, {"Trade", "hold"}, {"Bar", "person"}, {"Hangar", "fitting"}, {"Take off", "leave"}, {"Workshop", "fitting"}, {"Weapons", "gun"}, {"Ships", "ship"}, {"Training", "target"}};
+    for (const auto& [card, sign] : kSigns) if (card == name) return sign;
+    return {};
+}
 }   // namespace
 
 int card_at(size_t many, glm::vec2 size, glm::vec2 pointer)
@@ -138,19 +145,21 @@ int card_at(size_t many, glm::vec2 size, glm::vec2 pointer)
 
 void hud_cards(Pen& pen, const std::vector<Card>& cards, int chosen, int under, const char* goes)
 {
+    const DisplayLook& l = look();
     const CardPlaces p(cards.size(), pen.size);
-    pen.shade({-pen.unit(0.05f), pen.unit(0.580f)}, {pen.size.x + pen.unit(0.05f), pen.unit(1.05f)});
-    pen.text(pen.unit(1) * glm::vec2(p.left, 0.645f), 0.0340f, kPlain, "Where to?", 0, UiFace::SemiBold);
+    const float side = pen.unit(Pen::kSide);
+    pen.behind({0, pen.unit(px(846))}, pen.size, pen.unit(px(130)));          // the world stays as sharp as it is above them
+    pen.group({side, pen.unit(px(968))}, pen.size.x - side, "Where to?");
     for (size_t i = 0; i < cards.size(); ++i) {
-        const glm::vec2 a = p.from(i), b = p.to(i), in = pen.unit(1) * glm::vec2(0.024f, 0);
-        const bool is = static_cast<int>(i) == chosen, lit = static_cast<int>(i) == under;
-        pen.panel(a, b, 1, 0.024f, is ? kAmber : kCyan);
-        if (is || lit) {
-            pen.tint(a, b, 0.024f, is ? faded(kAmber, 0.24f) : faded(kCyan, 0.14f));
-            if (is) pen.line(a, {b.x - pen.unit(0.024f), a.y}, kAmber, 2.4f);
-        }
-        pen.text(a + in + glm::vec2(0, pen.unit(0.060f)), 0.0460f, kPlain, cards[i].name, 0, UiFace::Bold);
-        pen.text(a + in + glm::vec2(0, pen.unit(0.116f)), 0.0260f, is ? kPale : kSoft, cards[i].says, 0, UiFace::Medium);
+        const glm::vec2 a = p.from(i), b = p.to(i);
+        const float x = a.x + pen.unit(px(32));
+        const Pen::Row is = static_cast<int>(i) == chosen ? Pen::Row::Chosen : static_cast<int>(i) == under ? Pen::Row::Lit : Pen::Row::Plain;
+        pen.card(a, b, is);
+        pen.emblem({x + pen.unit(px(32)), a.y + pen.unit(px(66))}, pen.unit(px(68)), sign_of_card(cards[i].name), is == Pen::Row::Chosen && l.kind == LookKind::Signal ? l.button : Pen::ink(is, l.lit));
+        Letters name = l.type.name;
+        name.high = px(46);
+        pen.write({x, a.y + pen.unit(px(156))}, name, Pen::ink(is, l.title), cards[i].name);
+        pen.write({x, a.y + pen.unit(px(212))}, pen.fitted(cards[i].says, l.type.sentence, b.x - x - pen.unit(px(16)), px(24)), Pen::ink(is, l.text), cards[i].says);
     }
     hud_hints(pen, {{"A D", "choose"}, {"Enter", goes}});
 }
@@ -159,20 +168,28 @@ void hud_cards(Pen& pen, const std::vector<Card>& cards, int chosen, int under, 
 bool on_way_back(glm::vec2 size, glm::vec2 pointer) { const auto [from, to] = way_back_at(size); return within(pointer, from, to); }
 float hud_way_back(Pen& pen, bool lit)
 {
-    const float end = pen.key(kWayBack * pen.size.y, "Esc", 0.0240f) + pen.unit(0.010f);
-    pen.text({end, kWayBack.y * pen.size.y}, 0.0270f, lit ? kPlain : kSoft, "back", 0, UiFace::Medium);
-    return end + pen.width("back", 0.0270f, UiFace::Medium);
+    const auto [from, to] = way_back_at(pen.size);
+    const float y = (from.y + to.y) * 0.5f, end = pen.tap({pen.unit(Pen::kSide), y}, "Esc") + pen.unit(px(14));
+    pen.write({end, y}, look().type.sentence, lit ? look().title : look().text, "back");
+    return end + pen.wide("back", look().type.sentence);
 }
 void hud_hints(Pen& pen, std::initializer_list<std::pair<const char*, const char*>> keys)
 {
-    glm::vec2 at = glm::vec2(0.045f, 0.955f) * pen.size.y;
-    pen.shade({-pen.unit(0.05f), pen.unit(0.918f)}, {pen.size.x + pen.unit(0.05f), pen.unit(1.05f)});
-    for (const auto& [key, what] : keys) {
-        at.x = pen.key(at, key, 0.0225f) + pen.unit(0.009f);
-        pen.text(at, 0.0250f, kSoft, what, 0, UiFace::Medium), at.x += pen.width(what, 0.0250f, UiFace::Medium) + pen.unit(0.030f);
+    // "W S" are two keys.
+    glm::vec2 at = glm::vec2(Pen::kSide, Pen::kFoot) * pen.size.y;
+    for (const auto& [names, does] : keys) {
+        const std::string all = names;
+        for (size_t i = 0, end = 0; i <= all.size(); i = end + 1) end = std::min(all.find(' ', i), all.size()), at.x = pen.tap(at, all.substr(i, end - i)) + pen.unit(px(8));
+        at.x = pen.hint(at, {}, does);
     }
 }
-void hud_pointer(Pen& pen, glm::vec2 at) { pen.ring(at, pen.unit(0.007f), kPlain, 2), pen.list.AddCircleFilled(pen.at(at), pen.unit(0.002f), kPlain); }
+void hud_pointer(Pen& pen, glm::vec2 at)
+{
+    // Dark around, so that one sees it on a bright row as well.
+    const ImVec2 m = pen.at(at);
+    pen.list.AddCircle(m, pen.unit(px(11)), IM_COL32(0, 0, 0, 150), 0, pen.unit(px(6))), pen.list.AddCircle(m, pen.unit(px(11)), look().title, 0, pen.unit(px(2.6f)));
+    pen.list.AddCircleFilled(m, pen.unit(px(3)), look().title);
+}
 
 // ---- The screen of a station ----------------------------------------------------------------------------------------
 namespace {
