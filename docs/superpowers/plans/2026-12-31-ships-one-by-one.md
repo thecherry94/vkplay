@@ -24,6 +24,10 @@ The Stranger is drawn anew, in the same colours ("It's just a block in space"), 
 
 **Kestrel C** (Philipp, 2027-01-01: "Kestrel C"): six towns at the ends of six towers around the mouth of the harbour, joined by tubes; a quay of 600 m and the reactor behind. Drawings: `docs/superpowers/research/stations/drawn`. Its hall is drawn apart and chosen later.
 
+**Meridian B** (Philipp, 2027-01-01: "Yes B it is. Keep A as a later design for another faction or something."): three hulls, a corvette in the dock behind the middle one. Built with the other giants for the large battle; her end in the first night then follows her shape: the beams tear, the side hulls drift off. Her own weak places, said by who drew her: from the side the superstructure recalls a liner, the side hulls have long plain roofs, the underside is the least worked out, turrets want sliding lids. **Meridian A** waits for another faction: another paint, another name.
+
+**Kestrel C, again**: "scale it up a little and add more detail [...] The general shape is fine but the proportions feel off and it lacks the certain something of a good space station polished design": drawn anew before anything is modelled.
+
 Notes of the draughtsmen for whoever builds them: Marabou A needs a bow of its own (all raiders drawn share one), its shoulders' front faces are plain, and its belly was never drawn. Petrel B has five turrets where the rules have six, and its bow is that of the other two. Caracara B has nothing at its stern but engines; its hold just takes a fighter of 26 m.
 
 ## What each ship has from now on
