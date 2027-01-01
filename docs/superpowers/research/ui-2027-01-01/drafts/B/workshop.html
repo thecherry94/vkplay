@@ -1,0 +1,99 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="look.css">
+<style>
+/* the picture a little larger and to the left, as the camera of the hall would stand */
+.room{position:absolute;inset:0;background:url(../base/harrier_hall_10.png);background-size:2816px 1584px;background-position:-190px -130px}
+#sharp{filter:brightness(1.14) saturate(.95) sepia(.10)}
+#soft{filter:blur(12px) brightness(.62) saturate(.7) sepia(.26);-webkit-mask:linear-gradient(90deg,#000 0,#000 480px,transparent 640px,transparent 1600px,#000 1740px)}
+#warm{position:absolute;inset:0;background:
+  linear-gradient(180deg,rgba(10,7,3,.93) 0,rgba(10,7,3,.72) 156px,rgba(10,7,3,0) 330px,rgba(10,7,3,0) 980px,rgba(10,7,3,.84) 1110px,rgba(10,7,3,.90) 1440px),
+  linear-gradient(90deg,rgba(12,8,3,.72) 0,rgba(12,8,3,.64) 460px,rgba(12,8,3,0) 660px)}
+.pane{position:absolute;background:linear-gradient(180deg,rgba(13,8,3,.86),rgba(13,8,3,.80))}
+.place{position:absolute;left:0;width:452px;height:80px;background:linear-gradient(90deg,rgba(255,186,98,.15),rgba(255,186,98,.06))}
+.place .s{position:absolute;left:20px;top:16px;color:var(--value)} .place .name{position:absolute;left:84px;top:24px;font-size:32px;white-space:nowrap}
+.place .z{position:absolute;right:22px;top:21px;font-size:38px;line-height:1}
+.held{width:476px;background:linear-gradient(90deg,#8A5F2A,#6E4A1F);clip-path:polygon(0 0,calc(100% - 26px) 0,100% 50%,calc(100% - 26px) 100%,0 100%)}
+.held .z{right:46px;color:var(--title)} .held .s{color:var(--title)}
+.item{position:absolute;left:-36px;width:744px;height:88px;border-top:1px solid var(--faint)}
+.item .pic{position:absolute;left:30px;top:8px;width:170px;height:72px;background:#FFCB80}
+.item .name{position:absolute;left:226px;top:27px;font-size:35px} .item .val{position:absolute;right:36px;top:24px;font-size:40px;line-height:1}
+.item.on{background:linear-gradient(90deg,#FBC476,#F4B45D 60%,#EBA548);border:0} .item.on *{color:var(--black)!important;text-shadow:none!important} .item.on .pic{background:#2A1704}
+.cmp{position:absolute;left:0;width:672px;height:58px;line-height:1}
+.cmp>*{position:absolute}
+.stat{display:flex;align-items:baseline;gap:16px;line-height:1}
+</style>
+<body>
+<div class="room" id="sharp"></div><div class="room" id="soft"></div><div id="warm"></div>
+
+<div class="abs" style="left:96px;top:66px;display:flex;align-items:center;gap:14px"><span class="key">Esc</span><span style="font-size:28px;line-height:1">back</span></div>
+<div class="abs" style="left:300px;top:60px;display:flex;align-items:flex-end;gap:38px"><div class="h1">Workshop</div><div class="small" style="display:flex;gap:16px;align-items:center;line-height:1;height:40px" data-sign="kestrel" data-size="44">Kestrel, your Harrier</div></div>
+<div class="abs" style="right:96px;top:50px;text-align:right"><div class="lab">Credits</div><div class="val" style="font-size:42px;line-height:1;margin-top:16px">12,480</div></div>
+<div class="line" style="left:96px;width:2368px;top:156px"></div><div class="abs" id="edge" style="z-index:2;left:96px;top:158px"></div>
+
+<div class="abs" id="places" style="left:96px;top:196px;width:452px"></div>
+<svg class="abs" id="lead" style="left:0;top:0" width="2560" height="1440"></svg>
+
+<div class="pane" style="left:1720px;top:158px;width:744px;height:1132px"></div>
+<div class="abs" id="fit" style="left:1756px;top:196px;width:672px;height:1090px"></div>
+<div class="button" style="left:1756px;top:1166px;width:672px"><span class="key">Enter</span>Buy and fit<span style="margin-left:10px">6,960</span></div>
+<div class="line" style="left:1720px;width:744px;top:1290px"></div>
+
+<div class="abs lab" style="left:96px;top:1068px">With the lance</div><div class="abs" id="budgets" style="left:96px;top:1110px"></div>
+
+<div class="abs" style="left:96px;top:1346px"><span class="hint"><span class="key">W</span><span class="key" style="margin-left:-6px">S</span>choose</span><span class="hint"><span class="key">Enter</span>buy</span></div>
+<div class="abs" style="left:640px;right:96px;top:1350px;display:flex;justify-content:space-between;align-items:baseline">
+  <span class="lab">The ship as a whole</span>
+  <span class="stat"><span>Shield</span><span class="val" style="font-size:38px">175</span></span>
+  <span class="stat"><span>Hull</span><span class="val" style="font-size:38px">175</span></span>
+  <span class="stat"><span>Turns</span><span class="val" style="font-size:38px">64°</span><span class="small" style="margin-left:-6px">a second</span></span>
+  <span class="stat"><span>Top speed</span><span class="val" style="font-size:38px">350</span><span class="small" style="margin-left:-6px">m/s</span></span>
+</div>
+<script src="look.js"></script>
+<script>
+{ const s = E('svg', { width: 2368, height: 12 }, document.getElementById('edge')); for (let i = 0; i <= 148; i++) E('line', { x1: i * 16 + .5, x2: i * 16 + .5, y1: 0, y2: i % 10 ? 5 : 10, stroke: 'rgba(255,196,118,.42)', 'stroke-width': 2 }, s); }
+// the places of the ship
+const places = document.getElementById("places"); let y = 0;
+const head = (t, r) => { places.insertAdjacentHTML("beforeend", `<div class="abs lab" style="left:0;top:${y + 4}px">${t}</div>${r ? `<div class="abs lab" style="right:20px;top:${y + 4}px">${r}</div>` : ""}`); y += 40; };
+const place = (s, n, z, c = "") => { places.insertAdjacentHTML("beforeend", `<div class="place ${c}" style="top:${y}px"><div class="s">${sign(s, 48)}</div><div class="name">${n}</div><div class="z val">${z}</div></div>`); y += 87; };
+head("Weapons", "Size"); place("lasers", "Shoulder lasers", 2, "held"); place("gun", "Belly gun", 2); place("missile", "Missiles", 1);
+y += 24; head("Inside"); place("engine", "Engines", ""); place("shield", "Shield generator", ""); place("tank", "Tank", ""); place("hold", "Hold", "");
+// from the chosen place to where it is on the ship, left and right
+const L = document.getElementById("lead"), mark = (x, y) => { for (const [r, w] of [[34, 3]]) E("circle", { cx: x, cy: y, r, fill: "rgba(20,12,4,.25)", stroke: "#FFC26B", "stroke-width": w }, L); for (let a = 0; a < 360; a += 30) { const p = polar(x, y, 40, a), q = polar(x, y, a % 90 ? 46 : 54, a); E("line", { x1: p[0], y1: p[1], x2: q[0], y2: q[1], stroke: "#FFC26B", "stroke-width": a % 90 ? 2 : 3 }, L); } E("circle", { cx: x, cy: y, r: 5, fill: "#FFC26B" }, L); };
+window.MARKS = [[1025, 834], [1654, 740]];
+L.insertAdjacentHTML("afterbegin", '<defs><linearGradient id="fade" gradientUnits="userSpaceOnUse" x1="0" y1="276" x2="0" y2="780"><stop offset="0" stop-color="#FFC26B"/><stop offset=".45" stop-color="#FFC26B" stop-opacity=".30"/><stop offset=".85" stop-color="#FFC26B" stop-opacity=".30"/><stop offset="1" stop-color="#FFC26B"/></linearGradient></defs>');
+E("path", { d: `M574 276H1025`, fill: "none", stroke: "#FFC26B", "stroke-width": 2.5 }, L); E("rect", { x: 1023.75, y: 276, width: 2.5, height: 504, fill: "url(#fade)" }, L); E("path", { d: `M1025 276H1654V686`, fill: "none", stroke: "#FFC26B", "stroke-width": 2.5 }, L);
+MARKS.forEach(m => mark(...m));
+// what fits here
+const fit = document.getElementById("fit");
+fit.innerHTML = `<div class="h2" style="font-size:44px">Shoulder lasers</div><div class="abs small" style="left:0;top:58px;line-height:1">left and right, size 2</div>` +
+ [["beam", "Beam laser", "yours"], ["pulse", "Pulse laser", "2,560"], ["lance", "Lance", "6,960"], ["scatter", "Scatter gun", "3,100"]].map(([p, n, v], i) => `<div class="item ${p == "lance" ? "on" : ""}" style="top:${112 + i * 88}px"><div class="pic" style="-webkit-mask:url(holo/i_arm_${p}.png) center/contain no-repeat"></div><div class="name">${n}</div><div class="val">${v}</div></div>`).join("") +
+ `<div class="abs" style="left:0;top:486px;width:672px;line-height:41px">Hold the trigger for a second, then one huge hit. After three it has to cool down.</div>
+ <div class="abs lab" style="left:0;top:604px">Against your beam laser</div>`;
+// a meter with its zero in the middle: what he has is the middle, to the right is better
+const rows = [["Damage a second", "58", 1, "3.5 times"], ["On shields", "80 %", -.47, "47 % less"], ["On hulls", "90 %", .50, "50 % more"], ["Range", "2,000 m", .33, "33 % more"], ["Energy a second", "17", -.19, "19 % more"]];
+rows.forEach(([n, v, d, t], i) => {
+  const r = document.createElement("div"); r.className = "cmp"; r.style.top = 648 + i * 62 + "px"; fit.appendChild(r);
+  r.innerHTML = `<span style="left:0;top:16px">${n}</span><span class="val" style="right:330px;top:13px;font-size:35px">${v}</span><span style="right:0;top:16px;color:${d > 0 ? "var(--value)" : "var(--text)"};font-weight:${d > 0 ? 600 : 470}">${t}</span>`;
+  r.insertAdjacentHTML("beforeend", `<span style="${d > 0 ? "right:245px" : "left:441px"};top:9px;font-size:24px;color:${d > 0 ? "var(--label)" : "var(--title)"};font-weight:${d > 0 ? 500 : 650}">${d > 0 ? "better" : "worse"}</span>`);
+  const s = E("svg", { width: 160, height: 58, style: "left:354px;top:0" }, r), X = 80;
+  for (let k = -8; k <= 8; k++) E("line", { x1: X + k * 9.5, x2: X + k * 9.5, y1: 46, y2: k % 4 ? 42 : 38, stroke: "rgba(255,196,118,.45)", "stroke-width": 2 }, s);
+  const w = Math.abs(d) * 76;
+  E("rect", { x: d > 0 ? X : X - w, y: 14, width: w, height: 16, fill: d > 0 ? "#FFC26B" : "none", stroke: d > 0 ? "none" : "#F0DDBE", "stroke-width": 2.5 }, s);
+  if (w > 75) { s.lastChild.setAttribute("width", 58); E("path", { d: `M${X + 62} 10l15 12-15 12z`, fill: "#FFC26B" }, s); }
+  E("line", { x1: X, x2: X, y1: 8, y2: 46, stroke: "#FFF1DA", "stroke-width": 3 }, s);
+});
+// three budgets as dials: what is used now, what the lance adds, and the limit
+const B = document.getElementById("budgets");
+[["Energy", 31, 34, 40, "", ""], ["Weight", 46, 47, 60, " t", ""], ["Heat", 22, 29, 30, "", "close to the limit"]].forEach(([n, now, then, all, u, warn], i) => {
+  const d = document.createElement("div"); d.className = "abs"; d.style.cssText = `left:${i * 490}px;top:0;width:500px;height:270px`; B.appendChild(d);
+  const s = E("svg", { width: 260, height: 260 }, d), cx = 100, cy = 100, at = v => -135 + 270 * v / all, hot = warn != "";
+  E("path", { d: arc(cx, cy, 70, -135, 135), stroke: "rgba(255,196,118,.16)", "stroke-width": 16, fill: "none" }, s);
+  E("path", { d: arc(cx, cy, 70, -135, at(now)), stroke: "#8A6537", "stroke-width": 16, fill: "none" }, s);
+  E("path", { d: arc(cx, cy, 70, at(now) + 1, at(then)), stroke: hot ? "#FF6450" : "#FFC26B", "stroke-width": 16, fill: "none" }, s);
+  E("path", { d: arc(cx, cy, 84, at(all * .9), 135), stroke: "#FF6450", "stroke-width": 5, fill: "none" }, s);
+  const step = all / 20;
+  for (let k = 0; k <= 20; k++) { const a = at(k * step), p = polar(cx, cy, 84, a), q = polar(cx, cy, k % 5 ? 89 : 95, a); E("line", { x1: p[0], y1: p[1], x2: q[0], y2: q[1], stroke: k >= 18 ? "#FF6450" : "#D9AE74", "stroke-width": k % 5 ? 2 : 3 }, s); }
+  const p = polar(cx, cy, 56, at(then)), q = polar(cx, cy, 84, at(then)); E("line", { x1: p[0], y1: p[1], x2: q[0], y2: q[1], stroke: "#FFF1DA", "stroke-width": 5 }, s);
+  d.insertAdjacentHTML("beforeend", `<div class="abs val" style="left:0;width:200px;text-align:center;top:72px;font-size:46px;line-height:1;${hot ? "color:var(--red);text-shadow:0 0 16px rgba(255,80,50,.4)" : ""}">${then}</div><div class="abs small" style="left:0;width:200px;text-align:center;top:122px;line-height:1;font-size:25px">of ${all}${u}</div>
+  <div class="abs lab" style="left:214px;top:52px;font-size:26px;color:var(--title)">${n}</div><div class="abs" style="left:214px;top:88px;line-height:38px;width:240px">now ${now}${warn ? `<br><span style="color:var(--red);font-weight:600">${warn}</span>` : ""}</div>`);
+});
+</script>

@@ -1,0 +1,96 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="look.css">
+<style>
+.ware{position:absolute;left:120px;width:1320px;height:100px}
+.ware>*{position:absolute}
+.ware .e{left:24px;top:22px;color:var(--text)}
+.ware .n{left:116px;top:22px;font-size:38px;line-height:56px;font-stretch:106%;color:var(--light);font-weight:400}
+.ware .b{left:440px;top:62px;width:330px;height:5px;background:rgb(var(--i)/.2)}
+.ware .b i{display:block;height:100%;background:rgb(var(--i));box-shadow:0 0 10px rgb(var(--i)/.7)}
+.ware .s{left:440px;top:14px;width:330px;font-size:29px;line-height:44px;white-space:nowrap}
+.ware .s b{font-weight:500;color:var(--light)}
+.ware .p{left:830px;width:190px;top:18px;font-size:44px;line-height:64px;text-align:right}
+.ware .h{left:1080px;width:190px;top:22px;font-size:34px;line-height:56px;text-align:right;color:var(--light)}
+.ware.off *{color:var(--label)!important;text-shadow:none}
+.ware.on{background:linear-gradient(90deg,#fff,#cfeeff);box-shadow:0 0 44px rgb(var(--i)/.35)}
+.ware.on *{color:var(--ink)!important;text-shadow:none;font-weight:600}
+.ware.on .e svg{stroke-width:2.4}
+.group{position:absolute;left:120px;width:1320px;height:40px;line-height:40px;display:flex;align-items:center}
+.group:after{content:"";flex:1;height:2px;background:var(--line);margin-left:24px}
+.st{position:absolute;left:1560px;width:880px;height:92px}
+.st>*{position:absolute;white-space:nowrap}
+.cell{position:absolute;top:0;height:58px;width:47px}
+</style>
+<div class="world" style="background-image:url(../base/berth.png)"></div>
+<div class="shade" style="background:linear-gradient(90deg,rgb(2 8 13/.42) 0,rgb(2 8 13/.70) 7%,rgb(2 8 13/.70) 54%,rgb(2 8 13/.34) 58.6%,rgb(2 8 13/.70) 63%,rgb(2 8 13/.70) 94%,rgb(2 8 13/.42) 100%)"></div>
+<div class="shade" style="background:linear-gradient(180deg,rgb(2 8 13/.45) 0,rgb(2 8 13/.3) 14%,transparent 22%,transparent 86%,rgb(2 8 13/.5) 100%)"></div>
+
+<div class="back"><span class="key">Esc</span><span class="hint">back</span></div>
+<div class="abs title" style="left:114px;top:128px;font-size:78px">Trade</div>
+<div class="abs" style="left:640px;top:126px;color:var(--text)" data-em="kestrel" data-s="80"></div>
+<div class="abs" style="left:744px;top:122px;font-size:40px;font-stretch:112%;line-height:48px;color:var(--light)">Kestrel</div>
+<div class="abs label" style="left:744px;top:172px">Port, berth 01</div>
+<div class="abs cap num" style="right:120px;top:118px;width:330px">Credits</div>
+<div class="abs value num" style="right:118px;top:146px;width:400px;font-size:56px;line-height:64px">12,480</div>
+<div class="abs cap num" style="right:520px;top:118px;width:330px">Hold</div>
+<div class="abs value num" style="right:520px;top:146px;width:400px;font-size:56px;line-height:64px">4 <span style="font-size:32px;color:var(--label);text-shadow:none">of 16 t</span></div>
+<div class="hair" style="left:120px;right:120px;top:232px"></div>
+
+<div class="label abs" style="left:236px;top:262px">Ware</div>
+<div class="label abs" style="left:560px;top:262px">In store here</div>
+<div class="label abs num" style="left:890px;width:250px;top:262px">Price a tonne</div>
+<div class="label abs num" style="left:1200px;width:190px;top:262px">On board</div>
+<div id="wares"></div>
+
+<!-- the chosen ware -->
+<div class="hair" style="left:1499px;width:2px;height:860px;top:262px"></div>
+<div class="hair lit" style="left:1498px;width:4px;height:112px;top:378px"></div>
+<div class="hair lit" style="left:1440px;width:58px;height:2px;top:433px"></div>
+<div class="abs holo glowing" style="left:2068px;top:246px;width:372px;height:330px;-webkit-mask-image:url(holo/parts_c.png);mask-image:url(holo/parts_c.png)"></div>
+<div class="abs title" style="left:1556px;top:270px;font-size:60px">Parts</div>
+<div class="abs" style="left:1560px;top:352px;width:500px;line-height:42px">Pumps, bearings, seals: whatever turns wears out in the end. Everybody needs them, and only Kestrel makes them.</div>
+<div class="abs label" style="left:1560px;top:534px">Made in Kestrel’s own halls, from plates</div>
+
+<div class="abs cap" style="left:1560px;top:622px">Who wants them</div>
+<div class="abs label num" style="left:1960px;width:200px;top:620px">Away</div>
+<div class="abs label num" style="left:2240px;width:200px;top:620px">Pays a tonne</div>
+<div class="hair" style="left:1560px;width:880px;top:662px"></div>
+<div id="st"></div>
+
+<div class="abs cap" style="left:1560px;top:972px">How much</div>
+<div class="abs value white" style="left:1554px;top:1006px;font-size:96px;line-height:104px;font-weight:200">12<span style="font-size:44px;margin-left:14px">t</span></div>
+<div class="abs" id="cells" style="left:1764px;top:1028px;width:676px;height:58px"></div>
+
+<div class="foot"><span class="key">W</span> <span class="key">S</span><span class="hint">ware</span><span class="key">A</span> <span class="key">D</span><span class="hint">how much</span><span class="key">Enter</span><span class="hint">buy</span></div>
+<div class="button-glow" style="left:2060px;top:1310px;width:360px;height:60px"></div>
+<div class="button" style="left:2020px;top:1292px;width:420px">Buy 12 t</div>
+<script src="look.js"></script>
+<script>
+const W=[['g','Kestrel sells',430],['parts','Parts',152,0,238,'4 t',1],['g','Kestrel buys',420],['plates','Plates',1080,1610,117,'–'],['fuel','Fuel',805,910,82,'–'],['food','Food',758,1190,78,'–'],['g','Not traded here',470],['ore','Ore',0,0,0,'–'],['ice','Ice',0,0,0,'–']];
+let y=316,h='';const f=n=>n.toLocaleString('en-US');
+for(const w of W){ if(w[0]=='g'){h+=`<div class="group cap" style="top:${y+12}px">${w[1]}</div>`;y+=62;continue}
+ const[e,n,a,b,p,o,on]=w,off=!p;
+ const H=off?84:112,c=(H-100)/2;
+ h+=`<div class="ware ${on?'on':''} ${off?'off':''}" style="top:${y}px;height:${H}px"><div style="position:absolute;inset:0;transform:translateY(${c}px)"><div class="e abs">${em(e)}</div><div class="n abs soft">${n}</div>`+
+ (off?'':(b?`<div class="s abs"><b>${f(a)}</b> of ${f(b)} t</div><div class="b abs"><i style="width:${100*a/b}%"></i></div>`:`<div class="s abs" style="top:28px"><b>${a}</b> t</div>`)+`<div class="p abs value">${p}</div><div class="h abs">${o}</div>`)+
+ `</div></div>`;y+=H;
+ if(!on)h+=`<div class="hair" style="left:120px;width:1320px;top:${y-1}px;background:rgb(var(--i)/.13)"></div>`;else y+=8}
+put('wares',h);
+h='';y=668;
+for(const[n,k,d,p]of[['Wren','Habitat','11 km',291],['Plover','Farm','17 km',276],['Rook','The Watch','9 km',264]]){
+ const w=n=='Wren',u='url(holo/'+n.toLowerCase()+'_s.png)';
+ h+=`<div class="st" style="top:${y}px"><div class="holo" style="left:0;top:6px;width:124px;height:82px;-webkit-mask-image:${u};mask-image:${u}"></div>
+ <div style="left:156px;top:10px;font-size:36px;line-height:42px;color:${w?'#fff':'var(--light)'}">${n}</div><div class="label" style="left:156px;top:50px;font-size:26px;line-height:34px">${k}</div>
+ <div class="num" style="left:400px;width:200px;top:18px;font-size:34px;line-height:60px;color:var(--light)">${d}</div>
+ <div class="value num" style="left:680px;width:200px;top:17px;font-size:44px;line-height:60px;${w?'color:#fff;font-weight:400':''}">${p}</div></div>`;y+=96;
+ h+=`<div class="hair" style="left:1560px;width:880px;top:${y-2}px;background:rgb(var(--i)/.13)"></div>`}
+put('st',h);
+h='';for(let i=0;i<16;i++){const look=i<4?'background:rgb(var(--i)/.34)':'background:'+(i==15?'#fff':'rgb(var(--i)/.92)')+';box-shadow:0 0 14px rgb(var(--i)/.45)';
+ h+=`<div class="cell" style="left:${i*42.5}px;width:37px;${look}"></div>`}
+h+=`<div class="label" style="position:absolute;left:0;top:66px;font-size:26px;white-space:nowrap">4 t on board</div><div class="label" style="position:absolute;right:0;top:66px;font-size:26px;white-space:nowrap">12 t more, then it is full</div>`;
+put('cells',h);
+</script>
+<div class="abs" style="left:1560px;top:1156px;width:880px">
+ <div class="abs label" style="left:0;top:0;white-space:nowrap">You pay</div><div class="abs value" style="left:0;top:30px;font-size:48px">2,856</div>
+ <div class="abs label" style="left:300px;top:0;white-space:nowrap">Wren pays you</div><div class="abs value" style="left:300px;top:30px;font-size:48px">3,492</div>
+ <div class="abs label" style="left:640px;top:0;white-space:nowrap">You gain</div><div class="abs value white" style="left:640px;top:30px;font-size:48px;font-weight:400">636</div>
+</div>

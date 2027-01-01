@@ -1,0 +1,117 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="look.css">
+<style>
+#room{inset:0;background:url(../base/seat_none.png);background-size:2560px 1440px}
+.plane{line-height:1}
+.ice{color:var(--ice);text-shadow:0 0 16px rgba(110,190,255,.45)}
+.holo{position:absolute;-webkit-mask-repeat:no-repeat;-webkit-mask-size:100% 100%}
+.glass{line-height:1;text-shadow:0 0 10px rgba(0,0,0,.95),0 0 4px rgba(0,0,0,.95)}
+.plate{background:rgba(13,8,3,.76)}
+</style>
+<body>
+<div id="room"></div>
+<svg class="abs" id="under" style="left:0;top:0" width="2560" height="1440"></svg>
+
+<!-- on the glass: the target, where to aim, what is coming, who speaks, where to go -->
+<svg class="abs" id="sky" style="left:0;top:0" width="2560" height="1440"></svg>
+<div class="abs glass" style="left:1560px;top:408px"><div class="name" style="font-size:42px">Vargo</div><div class="val" style="font-size:42px;margin-top:14px;text-shadow:0 0 10px #000">640 m</div></div>
+<div class="abs glass plate" style="left:58px;top:384px;height:48px;padding:0 18px;display:flex;align-items:center;gap:16px;font-size:30px;font-weight:540"><span style="color:#FF8C7B">Marabou</span><span style="color:var(--title)">410 m</span></div>
+<div class="abs glass" style="left:980px;top:56px;width:600px;display:flex;align-items:center;justify-content:center;gap:24px"><span style="color:var(--red)" data-sign="raider" data-size="62"></span><div><div class="lab" style="color:var(--red)">Vargo</div><div style="font-size:36px;line-height:1;margin-top:12px;color:var(--title);font-weight:520">Last chance to run.</div></div></div>
+<div class="abs glass" style="left:1872px;top:846px;width:400px;text-align:center;font-size:32px;font-weight:560;color:var(--ice)">Kestrel <span style="margin-left:8px">18 km</span></div>
+<div class="abs plate" id="missile" style="left:990px;top:812px;width:580px;height:104px;background:rgba(24,6,3,.80);border-top:3px solid var(--red);border-bottom:3px solid var(--red)">
+  <div class="abs" style="left:112px;top:20px;line-height:1;font-size:36px;font-weight:620;font-stretch:108%;color:#FFE3DC">Missile</div><div class="abs" style="left:112px;top:62px;line-height:1;font-size:28px;color:#FFB9AC">on its way to you</div>
+  <div class="abs" style="right:28px;top:22px;display:flex;align-items:center;gap:16px;line-height:1;font-size:34px;font-weight:600;color:var(--title)"><span class="key" style="width:58px;height:58px;font-size:34px;border-width:3px;border-color:var(--title)">C</span>flare</div>
+</div>
+
+<!-- over the dashboard -->
+<div class="plane" id="lamp" style="background:linear-gradient(#FF7A64,#F04A34);box-shadow:0 0 16px 3px rgba(255,80,50,.55);color:#2A0500;font-size:16px;font-weight:750;font-stretch:112%;letter-spacing:.06em;display:flex;align-items:center;justify-content:center">MISSILE</div><div class="plane" id="left"></div><div class="plane" id="right"></div><div class="plane" id="middle"></div>
+<svg class="abs" id="back" style="left:0;top:0" width="2560" height="1440"></svg>
+<div class="holo" style="left:140px;top:1150px;width:300px;height:233px;transform:rotate(-7deg);background:linear-gradient(180deg,#FFE3B0,#FFBE62);-webkit-mask-image:url(holo/i_harrier_small.png);filter:drop-shadow(0 0 8px rgba(255,160,60,.6))"></div>
+<div class="holo" style="left:2112px;top:1218px;width:310px;height:134px;transform:rotate(4deg);background:linear-gradient(180deg,#FFB3A4,#FF6A55);-webkit-mask-image:url(holo/i_skua_small.png);filter:drop-shadow(0 0 8px rgba(255,80,50,.55))"></div>
+<svg class="abs" id="front" style="left:0;top:0" width="2560" height="1440"></svg>
+<div id="texts"></div>
+<script src="look.js"></script>
+<script>
+const $ = id => document.getElementById(id), AMBER = "#FFC26B", BRASS = "#D9AE74", ICE = "#A9DDF8", RED = "#FF6450", IVORY = "#FFF1DA";
+// ---- on the glass
+const sky = $("sky");
+const both = (tag, set, w, c) => { E(tag, { ...set, fill: "none", stroke: "rgba(0,0,0,.55)", "stroke-width": w + 4 }, sky); return E(tag, { ...set, fill: "none", stroke: c, "stroke-width": w }, sky); };
+const corners = (x0, y0, x1, y1, k, w, c) => both("path", { d: `M${x0} ${y0 + k}V${y0}H${x0 + k}M${x1 - k} ${y0}H${x1}V${y0 + k}M${x1} ${y1 - k}V${y1}H${x1 - k}M${x0 + k} ${y1}H${x0}V${y1 - k}` }, w, c);
+corners(1146, 402, 1534, 602, 46, 4.5, RED);        // the target
+corners(60, 444, 828, 690, 26, 2.5, "#E8705F");     // the other one: marked, not chosen
+{ // shield and hull of the target, as a scale under its bracket
+  const bar = (y, s, c) => { for (let i = 0; i < 40; i++) E("rect", { x: 1180 + i * 8, y, width: 5, height: 9, fill: i < s * 40 ? c : "rgba(20,10,5,.75)" }, sky); };
+  bar(618, .22, ICE); bar(634, .81, AMBER);
+  // where to aim, a little ahead of it
+  const [ax, ay] = [1052, 452];
+  both("path", { d: `M${ax + 52} ${ay + 5}L1142 468` }, 2.5, IVORY);
+  both("circle", { cx: ax, cy: ay, r: 30 }, 4, IVORY); E("circle", { cx: ax, cy: ay, r: 5.5, fill: IVORY }, sky);
+  for (let a = 0; a < 360; a += 90) { const p = polar(ax, ay, 36, a), q = polar(ax, ay, 48, a); both("line", { x1: p[0], y1: p[1], x2: q[0], y2: q[1] }, 3, IVORY); }
+  // where the nose points
+  const [bx, by] = [1280, 720];
+  both("path", { d: `M${bx - 64} ${by}h40M${bx + 24} ${by}h40M${bx} ${by - 54}v32M${bx} ${by + 22}v32` }, 3, AMBER); E("circle", { cx: bx, cy: by, r: 4, fill: AMBER }, sky);
+  // the way: Kestrel, on its hub
+  const [kx, ky] = [2072, 575]; both("path", { d: `M${kx - 92} ${ky}l26 -22M${kx - 92} ${ky}l26 22M${kx + 92} ${ky}l-26 -22M${kx + 92} ${ky}l-26 22` }, 4, ICE);
+}
+{ // the missile: four seconds as four parts of a ring
+  const s = E("svg", { width: 90, height: 98, style: "position:absolute;left:10px;top:0" }, $("missile"));
+  for (let i = 0; i < 4; i++) E("path", { d: arc(49, 49, 32, i * 90 + 5, i * 90 + 85), fill: "none", stroke: RED, "stroke-width": 9 }, s);
+  $("missile").insertAdjacentHTML("beforeend", `<div class="abs" style="left:10px;width:98px;top:33px;text-align:center;line-height:1;font-size:33px;font-weight:680;color:#FFE3DC">4<span style="font-size:24px"> s</span></div>`);
+}
+// ---- the panes, exactly on their glass
+onto($("lamp"), 92, 25, [[1702.5, 972.5], [1790.8, 978.7], [1790.5, 1004], [1702.5, 996.7]]);
+const L = $("left"), R = $("right"), M = $("middle");
+onto(L, 560, 340, [[160, 1243], [697, 1147], [714, 1447], [132, 1622]]);
+onto(R, 560, 340, [[1863, 1147], [2405, 1245], [2432, 1624], [1846, 1447]]);
+onto(M, 530, 340, [[1031, 1162], [1527, 1162], [1562, 1502], [996, 1502]]);
+const line = (into, x, y, w, name, v, c, share) => {
+  into.insertAdjacentHTML("beforeend", `<div class="abs" style="left:${x}px;top:${y}px;width:${w}px;height:60px"><span class="abs" style="left:0;bottom:12px;font-size:29px;font-weight:550;color:${c}">${name}</span><span class="abs val ${c == ICE ? "ice" : ""}" style="right:0;bottom:9px;font-size:46px;color:${c}">${v}<span style="font-size:28px"> %</span></span></div>`);
+  const d = document.createElement("div"); d.style.cssText = `position:absolute;left:${x}px;top:${y + 50}px`; into.appendChild(d);
+  const s = E("svg", { width: w, height: 16 }, d), n = 32; for (let i = 0; i < n; i++) E("rect", { x: i * w / n, y: 0, width: w / n - 2.5, height: 13, fill: i < Math.round(share * n) ? c : "rgba(255,226,190,.17)" }, s);
+};
+line(L, 312, 6, 226, "Shield", 64, ICE, .64); line(L, 312, 92, 226, "Hull", 100, AMBER, 1);
+L.insertAdjacentHTML("beforeend", `<div class="abs" style="left:312px;top:190px;width:226px;display:flex;justify-content:space-between;align-items:center;font-size:40px;color:var(--value)"><span style="display:flex;align-items:center;gap:10px" class="val">${sign("missile", 46)}4</span><span style="display:flex;align-items:center;gap:8px" class="val">${sign("flare", 44)}6</span></div>`);
+line(R, 24, 72, 226, "Shield", 22, ICE, .22); line(R, 24, 158, 226, "Hull", 81, AMBER, .81);
+R.insertAdjacentHTML("beforeend", `<div class="abs" style="left:24px;top:22px;display:flex;align-items:baseline;gap:14px"><span class="name" style="font-size:42px">Vargo</span><span class="small" style="font-size:27px">Skua</span></div>`);
+// ---- two ships in the rings of their shields
+const ring = (cx, cy, rx, ry, tilt, share) => {
+  const n = 40, r = tilt * Math.PI / 180, at = (a, k = 1) => { const t = a * Math.PI / 180, x = k * rx * Math.sin(t), y = -(1 + (k - 1) * 1.5) * ry * Math.cos(t); return [cx + x * Math.cos(r) - y * Math.sin(r), cy + x * Math.sin(r) + y * Math.cos(r)]; };
+  for (let i = 0; i < n; i++) {
+    const a = 360 * i / n + 1.6, b = 360 * (i + 1) / n - 1.6, m = (a + b) / 2, into = m > 90 && m < 270 ? $("front") : $("back"), on = i < share * n;
+    E("path", { d: `M${at(a)}L${at(b)}L${at(b, 1.055)}L${at(a, 1.055)}z`, fill: on ? ICE : "rgba(169,221,248,.20)", opacity: into.id == "back" ? .75 : 1, style: on ? "filter:drop-shadow(0 0 5px rgba(110,190,255,.7))" : "" }, into);
+  }
+};
+ring(290, 1298, 168, 60, -8, .64); ring(2272, 1298, 168, 60, 8, .22);
+// ---- the radar, lying in the air over the middle pane
+{ const B = $("under"), F = $("front"), cx = 1280, cy = 1206, rx = 262, ry = 98, at = (r, a, up = 0) => [cx + rx * r * Math.sin(a * Math.PI / 180), cy - ry * r * Math.cos(a * Math.PI / 180) - up];
+  B.insertAdjacentHTML("beforeend", `<defs><radialGradient id="sd"><stop offset=".80" stop-color="#050302" stop-opacity=".85"/><stop offset="1" stop-color="#050302" stop-opacity="0"/></radialGradient><radialGradient id="sm"><stop offset=".62" stop-color="#0B0703" stop-opacity=".90"/><stop offset=".86" stop-color="#0B0703" stop-opacity=".78"/><stop offset="1" stop-color="#0B0703" stop-opacity="0"/></radialGradient></defs>`);
+  E("ellipse", { cx, cy, rx: rx * 1.26, ry: ry * 1.34, fill: "url(#sm)" }, B);
+  for (const r of [1, .66, .33]) E("ellipse", { cx, cy, rx: rx * r, ry: ry * r, fill: r == 1 ? "rgba(255,186,98,.07)" : "none", stroke: AMBER, "stroke-opacity": r == 1 ? .95 : .38, "stroke-width": r == 1 ? 3 : 2 }, F);
+  for (let a = 0; a < 360; a += 5) { const p = at(1, a), q = at(a % 30 ? 1.05 : 1.10, a); E("line", { x1: p[0], y1: p[1], x2: q[0], y2: q[1], stroke: a % 30 ? BRASS : AMBER, "stroke-width": a % 30 ? 2 : 3 }, F); }
+  const v = [at(1, -36), at(1, 36)]; E("path", { d: `M${v[0]}L${cx} ${cy}L${v[1]}`, fill: "rgba(255,186,98,.08)", stroke: AMBER, "stroke-opacity": .5, "stroke-width": 2 }, F);
+  E("path", { d: `M${cx} ${cy - 12}l9 20h-18z`, fill: AMBER }, F);
+  const thing = (r, a, up, c, draw) => { const p = at(r, a), q = at(r, a, up); E("line", { x1: p[0], y1: p[1], x2: q[0], y2: q[1], stroke: c, "stroke-width": 2.5 }, F); E("ellipse", { cx: p[0], cy: p[1], rx: 7, ry: 3, fill: c }, F); draw(q[0], q[1], c); };
+  const rock = (x, y, c) => E("path", { d: `M${x - 9} ${y + 1}l4-9 9-1 6 7-3 8-10 2z`, fill: c }, F);
+  thing(.66, 8, 30, RED, (x, y, c) => { E("path", { d: `M${x} ${y - 13}l12 20h-24z`, fill: c }, F); E("path", { d: `M${x - 20} ${y - 12}v-8h8M${x + 12} ${y - 20}h8v8M${x + 20} ${y + 6}v8h-8M${x - 12} ${y + 14}h-8v-8`, fill: "none", stroke: c, "stroke-width": 3 }, F); });
+  thing(.47, -44, 20, RED, (x, y, c) => E("path", { d: `M${x} ${y - 11}l11 18h-22z`, fill: "#0B0703", stroke: c, "stroke-width": 3 }, F));
+  thing(.72, -72, 20, BRASS, rock); thing(.55, 96, 24, BRASS, rock);
+  const k = at(1, 50); E("circle", { cx: k[0], cy: k[1], r: 11, fill: "#0B0703", stroke: ICE, "stroke-width": 4 }, F); E("circle", { cx: k[0], cy: k[1], r: 3.5, fill: ICE }, F);
+}
+// ---- below it on the pane: what the triggers do, and where the power goes
+const mouse = right => `<svg width="25" height="34" viewBox="0 0 28 38"><path d="M2 14a12 12 0 0 1 24 0v10a12 12 0 0 1-24 0z" fill="none" stroke="${BRASS}" stroke-width="2.5"/><path d="${right ? "M15 2.500a12 12 0 0 1 11 11.500v2H15z" : "M13 2.500A12 12 0 0 0 2 14v2h11z"}" fill="${AMBER}"/></svg>`;
+const pips = (n, c) => [0, 1, 2, 3].map(i => `<span style="display:inline-block;width:20px;height:12px;margin-right:5px;background:${i < n ? c : "rgba(255,196,118,.20)"}"></span>`).join("");
+M.insertAdjacentHTML("beforeend", `<div class="abs" style="left:14px;top:158px;width:502px;display:flex;align-items:center;gap:9px;white-space:nowrap;font-size:25.5px;font-weight:540;color:var(--text)"><span style="margin-right:12px">Group <span class="val" style="font-size:33px">1</span></span>${mouse(0)}<span>Beam lasers</span><span style="flex:1"></span>${mouse(1)}<span>Autocannon</span></div>
+<div class="abs" style="left:14px;top:203px;width:502px;height:2px;background:var(--rule)"></div>
+<div class="abs" style="left:14px;top:212px;width:502px;display:flex;justify-content:space-between;font-size:25px;color:var(--label);font-weight:540"><span style="align-self:center;color:var(--text)">Power</span>${[["Engines", 2, AMBER], ["Weapons", 3, AMBER], ["Shield", 1, ICE]].map(([n, k, c]) => `<span><span style="display:block;margin-bottom:5px">${n}</span>${pips(k, c)}</span>`).join("")}</div>`);
+// ---- two round instruments in the gaps: speed, and energy for the weapons
+const dial = (cx, cy, share, big, unit, foot, majors, c = AMBER) => {
+  const B = $("under"), F = $("front"), r = 96, at = s => -135 + 270 * s;
+  E("circle", { cx, cy: cy + 8, r: 158, fill: "url(#sd)" }, B); E("circle", { cx, cy, r: 132, fill: "rgba(11,7,3,.90)", stroke: "rgba(217,174,116,.55)", "stroke-width": 3 }, B);
+  E("path", { d: arc(cx, cy, r, -135, 135), stroke: "rgba(255,196,118,.17)", "stroke-width": 16, fill: "none" }, F);
+  E("path", { d: arc(cx, cy, r, -135, at(share)), stroke: c, "stroke-width": 16, fill: "none", style: "filter:drop-shadow(0 0 6px rgba(255,160,60,.5))" }, F);
+  for (let i = 0; i <= majors * 5; i++) { const a = at(i / majors / 5), p = polar(cx, cy, 110, a), q = polar(cx, cy, i % 5 ? 116 : 123, a); E("line", { x1: p[0], y1: p[1], x2: q[0], y2: q[1], stroke: BRASS, "stroke-width": i % 5 ? 2 : 3.5 }, F); }
+  const p = polar(cx, cy, 72, at(share)), q = polar(cx, cy, 112, at(share)); E("line", { x1: p[0], y1: p[1], x2: q[0], y2: q[1], stroke: IVORY, "stroke-width": 5 }, F);
+  $("texts").insertAdjacentHTML("beforeend", `<div class="abs" style="left:${cx - 130}px;top:${cy - 44}px;width:260px;text-align:center;line-height:1"><div class="val" style="font-size:58px">${big}</div><div style="font-size:26px;color:var(--text);margin-top:4px">${unit}</div><div style="margin-top:${foot ? 20 : 0}px">${foot}</div></div>`);
+};
+dial(868, 1296, 212 / 350, "212", "m/s", `<span style="font-size:25px;color:var(--label);font-weight:540">burst</span><br><span style="display:inline-flex;gap:6px;margin-top:5px">${[1, 1, 0].map(k => `<span style="width:22px;height:12px;background:${k ? AMBER : "rgba(255,196,118,.22)"}"></span>`).join("")}</span>`, 7);
+dial(1692, 1296, .71, "71", "% energy", `<span style="font-size:25px;color:var(--label);font-weight:540">weapons</span>`, 10);
+</script>

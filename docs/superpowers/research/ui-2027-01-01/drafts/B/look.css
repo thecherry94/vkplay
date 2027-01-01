@@ -1,0 +1,37 @@
+/* "Ember": brass and amber, lit from behind. All sizes for 2560 x 1440. */
+@font-face{font-family:Arc;src:url("../fonts/Archivo-wdth_wght.ttf");font-stretch:62% 125%;font-weight:100 900}
+:root{
+  --title:#FFF1DA;   /* ivory: titles, names */
+  --value:#FFC26B;   /* amber: numbers, lines that carry one */
+  --text:#F0DDBE;    /* sand: sentences */
+  --label:#D9AE74;   /* brass: labels, quiet words */
+  --rule:rgba(255,196,118,.42);
+  --faint:rgba(255,196,118,.20);
+  --band:rgba(255,186,98,.115);
+  --ice:#A9DDF8;     /* shield and friends */
+  --red:#FF6450;     /* danger */
+  --black:#150D04;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:2560px;height:1440px;overflow:hidden;background:#000}
+body{position:relative;font-family:Arc;font-stretch:100%;font-weight:470;font-size:30px;line-height:1.4;color:var(--text);font-variant-numeric:tabular-nums lining-nums;-webkit-font-smoothing:antialiased}
+.abs{position:absolute}
+svg{display:block;overflow:visible}
+.ico{fill:none;stroke:currentColor;stroke-width:2.6;stroke-linejoin:round;stroke-linecap:round}
+
+.h1{font-stretch:125%;font-weight:560;font-size:58px;letter-spacing:.055em;line-height:1;color:var(--title);text-transform:uppercase;text-shadow:0 0 26px rgba(255,190,110,.30)}
+.h2{font-stretch:125%;font-weight:560;font-size:60px;line-height:1;color:var(--title);text-shadow:0 0 26px rgba(255,190,110,.28)}
+.name{font-stretch:112%;font-weight:560;font-size:37px;line-height:1;color:var(--title)}
+.val{font-stretch:115%;font-weight:600;color:var(--value);text-shadow:0 0 16px rgba(255,170,70,.38)}
+.lab{font-stretch:118%;font-weight:600;font-size:23px;letter-spacing:.075em;line-height:1;color:var(--label);text-transform:uppercase;text-shadow:0 2px 2px rgba(0,0,0,.65)}
+.small{font-size:28px;color:var(--label);font-weight:500}
+.key{display:inline-flex;align-items:center;justify-content:center;min-width:46px;height:46px;padding:0 13px;border:2px solid var(--label);border-radius:5px;font-size:25px;font-weight:650;color:var(--title);line-height:1;background:rgba(20,12,4,.55)}
+.hint{display:inline-flex;align-items:center;gap:14px;margin-right:48px;font-size:28px;color:var(--text);line-height:1}
+
+/* the room behind, out of focus and warm */
+#room{position:absolute;inset:-40px;background-size:2560px 1440px;background-position:40px 40px}
+.line{position:absolute;height:2px;background:var(--rule)}
+
+.button{position:absolute;height:96px;display:flex;align-items:center;justify-content:center;gap:22px;color:var(--black);font-stretch:118%;font-weight:700;font-size:38px;line-height:1;
+  background:linear-gradient(180deg,#FFE2AE,#FFC66F 42%,#F7B14C);clip-path:polygon(22px 0,100% 0,100% calc(100% - 22px),calc(100% - 22px) 100%,0 100%,0 22px)}
+.button .key{background:var(--black);border-color:var(--black);color:#FFD08A}

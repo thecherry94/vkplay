@@ -1,0 +1,105 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="look.css">
+<style>
+.pane{position:absolute;left:0;top:0;transform-origin:0 0}
+.own{color:var(--own)}
+.air{text-shadow:0 0 3px rgba(4,6,8,.95),0 0 14px rgba(4,6,8,.9),0 0 26px rgba(4,6,8,.8)}
+svg text{font-family:Archivo}
+.pw{display:flex;align-items:center;height:47px;width:270px;border-top:1.5px solid rgba(241,240,236,.22);font-size:31px;color:var(--white)}
+.pw b{margin-left:14px;font-weight:460}.pw i{width:22px;height:20px;margin-right:6px;background:var(--white)}.pw i.no{background:rgba(241,240,236,.20)}
+.num{font-weight:170;letter-spacing:-.03em;line-height:1}
+</style>
+<div class="scene" style="inset:0;background-image:url(../base/seat_none.png)"></div>
+
+<!-- in the view: as little as possible -->
+<svg id="view" width="2560" height="1440" style="left:0;top:0"></svg>
+<script>
+const S = '#ff5b2e', W = '#f1f0ec', B = '#9fd0ee', D = '#04060a';
+const glows = (n) => `<defs><filter id="soft${n}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="10"/></filter><filter id="lit${n}" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="0" stdDeviation="4" flood-color="#dfe9ee" flood-opacity=".5"/></filter><filter id="blue${n}" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="0" stdDeviation="6" flood-color="${B}" flood-opacity=".7"/></filter><filter id="sig${n}" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="0" stdDeviation="5" flood-color="${S}" flood-opacity=".65"/></filter><filter id="holo${n}" color-interpolation-filters="sRGB"><feComponentTransfer result="l"><feFuncA type="table" tableValues="0 .06 .28 .85 1 1"/></feComponentTransfer><feDropShadow in="l" dx="0" dy="0" stdDeviation="4" flood-color="#cfe3ee" flood-opacity=".45"/></filter><radialGradient id="pool${n}"><stop offset="0" stop-color="#05080b" stop-opacity=".85"/><stop offset=".55" stop-color="#05080b" stop-opacity=".6"/><stop offset="1" stop-color="#05080b" stop-opacity="0"/></radialGradient></defs>`;
+{ const q = [glows('')], C = [1280, 720], r = 300, rad = Math.PI / 180;
+  const p = (t, e = r) => [C[0] + e * Math.cos(t * rad), C[1] - e * Math.sin(t * rad)];
+  const arc = (a, b, col, w, o = 1) => `<path d="M${p(a)}A${r} ${r} 0 0 ${b > a ? 0 : 1} ${p(b)}" fill="none" stroke="${col}" stroke-width="${w}" stroke-opacity="${o}"/>`;
+  q.push(`<ellipse cx="966" cy="892" rx="120" ry="80" fill="url(#pool)"/><ellipse cx="1420" cy="636" rx="170" ry="44" fill="url(#pool)"/><ellipse cx="500" cy="402" rx="190" ry="46" fill="url(#pool)"/><g filter="url(#soft)">${arc(-24, 24, D, 38, .7)}${arc(204, 156, D, 38, .7)}</g>`);           // dark below the arcs: they have to be read before clouds
+  const full = (f, from, to, col) => arc(from, to, col, 3, .45) + arc(from, from + (to - from) * f, col, 8);
+  q.push(`<g filter="url(#lit)">${full(.64, 204, 156, B)}${full(.71, -24, 24, W)}</g>`);
+  for (const a of [204, 156, -24, 24]) { const u = p(a, r - 11), v = p(a, r + 11); q.push(`<line x1="${u[0]}" y1="${u[1]}" x2="${v[0]}" y2="${v[1]}" stroke="${a > 90 ? B : W}" stroke-width="2.5"/>`); }
+  // the sight
+  const sight = `<circle cx="1280" cy="720" r="11"/><path d="M1238 720h19M1303 720h19M1280 743v19"/>`;
+  q.push(`<g stroke="${D}" stroke-opacity=".55" stroke-width="9" fill="none">${sight}</g><g stroke="${W}" stroke-width="3" fill="none" filter="url(#lit)">${sight}</g><circle cx="1280" cy="720" r="2.6" fill="${W}"/>`);
+  // the target, and where to aim
+  const x0 = 1166, x1 = 1534, y0 = 410, y1 = 590, k = 36, br = `M${x0} ${y0 + k}V${y0}H${x0 + k}M${x1 - k} ${y0}H${x1}V${y0 + k}M${x1} ${y1 - k}V${y1}H${x1 - k}M${x0 + k} ${y1}H${x0}V${y1 - k}`;
+  q.push(`<g fill="none" stroke="${D}" stroke-opacity=".5" stroke-width="10"><path d="${br}"/><circle cx="1098" cy="508" r="21"/></g>`);
+  q.push(`<g filter="url(#sig)" fill="none" stroke="${S}"><path d="${br}" stroke-width="4.5"/><path d="M${x0 - 6} 504L1124 507" stroke-width="3" stroke-dasharray="7 6"/><circle cx="1098" cy="508" r="21" stroke-width="4"/></g><circle cx="1098" cy="508" r="5" fill="${S}"/>`);
+  for (const [x, f] of [[x1 - 188, .22], [x1 - 88, .81]]) q.push(`<rect x="${x}" y="${y1 + 20}" width="88" height="2" fill="${W}" fill-opacity=".5"/><rect x="${x}" y="${y1 + 17}" width="${88 * f}" height="8" fill="${W}"/>`);
+  // the second raider: marked, not chosen
+  q.push(`<path d="M352 394h24l-12 20z" fill="${D}" fill-opacity=".6" stroke="${S}" stroke-width="3" stroke-linejoin="round" filter="url(#sig)"/>`);
+  // Kestrel, his course
+  q.push(`<g filter="url(#blue)" fill="none" stroke="${B}" stroke-width="3"><path d="M2075 284V338"/><circle cx="2075" cy="270" r="13"/></g>`);
+  document.getElementById('view').innerHTML = q.join(''); }
+</script>
+<div class="at air num" style="left:1162px;top:318px;font-size:84px;font-weight:200">640<span style="font-size:34px;font-weight:430;letter-spacing:0;margin-left:8px">m</span></div>
+<div class="at air h r" style="left:1334px;width:200px;top:356px;font-size:34px">Vargo</div>
+<div class="at air l white" style="left:1346px;top:622px;font-size:25px">shield</div><div class="at air l white" style="left:1446px;top:622px;font-size:25px">hull</div>
+<div class="at air" style="left:390px;top:382px;white-space:nowrap;font-size:30px"><b style="font-weight:600">Marabou</b><span style="margin-left:14px;font-weight:420">410 m</span></div>
+<div class="at air own" style="left:870px;top:852px;width:140px;text-align:right;font-size:50px;font-weight:280;line-height:1">64</div><div class="at air l own" style="left:870px;top:902px;width:140px;text-align:right">shield</div>
+<div class="at air" style="left:1550px;top:852px;font-size:50px;font-weight:280;line-height:1">71</div><div class="at air l white" style="left:1550px;top:902px">energy</div>
+<div class="at air" style="left:2106px;top:249px;white-space:nowrap;font-size:32px"><b style="font-weight:600">Kestrel</b><span style="margin-left:14px;font-weight:420">18 km</span></div>
+
+<!-- the one thing to do now: it flashes -->
+<div class="at" style="left:1062px;top:846px;height:72px;width:436px;background:var(--signal);color:var(--ink);box-shadow:0 0 40px rgba(255,91,46,.5);display:flex;align-items:center;padding:0 18px 0 22px;font-size:32px;font-weight:680">
+ <svg width="36" height="33" style="position:static;margin-right:14px" viewBox="0 0 30 28"><path d="M15 2L29 26H1z" fill="none" stroke="#0b0705" stroke-width="3" stroke-linejoin="round"/><path d="M15 10v8M15 20.5v2.5" stroke="#0b0705" stroke-width="3"/></svg>Missile in 4 s<span style="flex:1"></span><span class="key" style="border-color:var(--ink);color:var(--ink);font-weight:700;margin-right:10px">C</span>flare</div>
+
+<!-- radio -->
+<svg width="60" height="40" style="left:112px;top:50px" viewBox="0 0 60 40"><path d="M2 16v8M10 8v24M18 2v36M26 12v16M34 5v30M42 14v12M50 17v6" stroke="#f1f0ec" stroke-width="3"/></svg>
+<div class="at air" style="left:190px;top:38px"><div class="l g1" style="font-size:26px">Vargo</div><div style="font-size:36px;font-weight:420;line-height:1.3">Last chance to run.</div></div>
+
+<!-- on the glass of the dashboard -->
+<div class="pane" id="L" style="width:660px;height:400px"></div><div class="pane" id="C" style="width:600px;height:336px"></div><div class="pane" id="R" style="width:660px;height:400px"></div>
+<svg id="air" width="2560" height="1440" style="left:0;top:0"></svg>
+<script>
+function lay(id, q) { // the matrix that lays a rectangle onto four corners: upper left, upper right, lower right, lower left
+  const e = document.getElementById(id), w = e.offsetWidth, h = e.offsetHeight, [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = q;
+  const dx1 = x1 - x2, dx2 = x3 - x2, sx = x0 - x1 + x2 - x3, dy1 = y1 - y2, dy2 = y3 - y2, sy = y0 - y1 + y2 - y3, d = dx1 * dy2 - dx2 * dy1, g = (sx * dy2 - dx2 * sy) / d, k = (dx1 * sy - sx * dy1) / d;
+  e.style.transform = `matrix3d(${(x1 - x0 + g * x1) / w},${(y1 - y0 + g * y1) / w},0,${g / w},${(x3 - x0 + k * x3) / h},${(y3 - y0 + k * y3) / h},0,${k / h},0,0,1,0,${x0},${y0},0,1)`; }
+lay('L', [[155, 1245], [690, 1148], [718, 1440], [126, 1623]]); lay('R', [[1870, 1148], [2405, 1245], [2434, 1623], [1842, 1440]]); lay('C', [[1030, 1160], [1530, 1160], [1552, 1440], [1008, 1440]]);
+const pips = (n, name) => `<div class="pw">${[0, 1, 2, 3].map(i => `<i class="${i < n ? '' : 'no'}"></i>`).join('')}<b>${name}</b></div>`;
+document.getElementById('L').innerHTML = `
+ <div class="at own num" style="left:372px;top:8px;font-size:110px">64</div><div class="at l own" style="left:378px;top:110px;font-size:30px">shield</div>
+ <div class="at num" style="left:520px;top:29px;font-size:84px;font-weight:200">100</div><div class="at l white" style="left:524px;top:110px;font-size:30px">hull</div>
+ <div class="at" style="left:378px;top:166px">${pips(2, 'Engines')}${pips(3, 'Weapons')}${pips(1, 'Shield')}</div>`;
+document.getElementById('R').innerHTML = `
+ <div class="at h" style="left:22px;top:22px;font-size:44px">Vargo</div><div class="at" style="left:22px;top:76px;font-size:31px;font-weight:460;color:var(--grey1)">raider, Skua</div>
+ <div class="at num" style="left:18px;top:144px;font-size:110px">22</div><div class="at l white" style="left:22px;top:250px;font-size:30px">shield</div>
+ <div class="at num" style="left:166px;top:166px;font-size:84px;font-weight:200">81</div><div class="at l white" style="left:168px;top:250px;font-size:30px">hull</div>`;
+document.getElementById('C').innerHTML = `
+ <div class="at num" style="left:24px;top:232px;font-size:100px;line-height:.9">212</div><div class="at l white" style="left:196px;top:284px;font-size:30px">of 350 m/s</div>
+ <div class="at r l white" style="right:28px;top:284px;font-size:30px">burst</div>
+ <div class="at" style="right:28px;top:250px;display:flex;gap:7px"><div style="width:34px;height:20px;background:var(--white)"></div><div style="width:34px;height:20px;background:var(--white)"></div><div style="width:34px;height:20px;background:rgba(241,240,236,.2)"></div></div>`;
+{ const q = [glows('a')];
+  // a ship of lines in the ring of its shield: the far half of the ring behind it, the near half before it
+  const ship = (cx, cy, pic, box, size, width, share, col, fil, tilt) => { const k = width / (box[2] - box[0]), mx = (box[0] + box[2]) / 2, my = (box[1] + box[3]) / 2, rx = width * .66, ry = rx * .46;
+    const clip = (id, y) => `<clipPath id="${id}${cx}"><rect x="${-rx - 20}" y="${y}" width="${2 * rx + 40}" height="${ry + 30}"/></clipPath>`;
+    const ring = `<ellipse rx="${rx}" ry="${ry}" fill="none" stroke="${col}" stroke-opacity=".38" stroke-width="2.5"/><ellipse rx="${rx}" ry="${ry}" fill="none" pathLength="100" stroke="${col}" stroke-width="7" stroke-dasharray="${share * 100} 100" transform="rotate(0)" stroke-dashoffset="${-(25 - share * 50)}" filter="url(#${fil})"/>`;
+    q.push(`<ellipse cx="${cx}" cy="${cy}" rx="${rx * 1.3}" ry="${ry * 2}" fill="url(#poola)"/><g transform="translate(${cx} ${cy}) rotate(${tilt})">${clip('b', -ry - 30)}${clip('f', 0)}<g clip-path="url(#b${cx})">${ring}</g><image href="${pic}" x="${-mx * k}" y="${-my * k - ry * .30}" width="${size * k}" height="${size * k}" filter="url(#holoa)"/><g clip-path="url(#f${cx})">${ring}</g></g>`); };
+  ship(296, 1328, '../holo/harrier_behind.png', [243, 327, 990, 895], 1100, 226, .64, B, 'bluea', -5);
+  ship(2264, 1328, 'skua_behind.png', [128, 289, 877, 857], 1100, 250, .22, S, 'siga', 5);
+  // the radar: a disc that lies before him; things stand on stems above or below it
+  const cx = 1280, cy = 1250, rx = 212, ry = 76, at = (a, d) => [cx + rx * d * Math.sin(a * Math.PI / 180), cy - ry * d * Math.cos(a * Math.PI / 180)];
+  q.push(`<g fill="none" stroke="${W}"><ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" stroke-opacity=".85" stroke-width="2.4"/><ellipse cx="${cx}" cy="${cy}" rx="${rx * .62}" ry="${ry * .62}" stroke-opacity=".32" stroke-width="1.6"/><ellipse cx="${cx}" cy="${cy}" rx="${rx * .28}" ry="${ry * .28}" stroke-opacity=".32" stroke-width="1.6"/></g>`);
+  for (let a = 0; a < 360; a += 30) { const p = at(a, 1), e = at(a, a % 90 ? .93 : .84); q.push(`<line x1="${p[0]}" y1="${p[1]}" x2="${e[0]}" y2="${e[1]}" stroke="${W}" stroke-opacity=".75" stroke-width="2"/>`); }
+  { const a = at(-46, 1), b = at(46, 1); q.push(`<path d="M${cx} ${cy}L${a[0]} ${a[1]}A${rx} ${ry} 0 0 1 ${b[0]} ${b[1]}Z" fill="${W}" fill-opacity=".08" stroke="${W}" stroke-opacity=".35" stroke-width="1.5"/>`); }
+  q.push(`<path d="M${cx} ${cy - 11}l9 17-9-5-9 5z" fill="${W}"/>`);
+  const thing = (a, d, high, col, fil, what) => { const p = at(a, d); q.push(`<line x1="${p[0]}" y1="${p[1]}" x2="${p[0]}" y2="${p[1] - high}" stroke="${col}" stroke-width="2.2" stroke-opacity=".8"/><ellipse cx="${p[0]}" cy="${p[1]}" rx="5" ry="2.2" fill="${col}" fill-opacity=".8"/><g transform="translate(${p[0]} ${p[1] - high})" ${fil ? `filter="url(#${fil})"` : ''}>${what}</g>`); };
+  const rock = `<circle r="5" fill="#0a0c0e" stroke="#969a9b" stroke-width="2.2"/>`;
+  thing(-96, .58, 12, '#969a9b', '', rock); thing(104, .74, -12, '#969a9b', '', rock);
+  thing(36, 1.0, 12, B, 'bluea', `<circle r="9" fill="#0a0c0e" stroke="${B}" stroke-width="3"/>`);
+  thing(-36, .62, 24, S, 'siga', `<path d="M0-11L10 8H-10z" fill="#120806" stroke="${S}" stroke-width="2.8" stroke-linejoin="round"/>`);
+  thing(6, .76, 30, S, 'siga', `<path d="M0-13L12 9H-12z" fill="${S}"/>`);
+  // the lamp of the cockpit that says so as well
+  q.push(`<g filter="url(#siga)"><path d="M1703 976L1789 980L1788 1001L1702 996Z" fill="${S}" fill-opacity=".92"/></g><text x="1746" y="995" text-anchor="middle" transform="rotate(3 1746 990)" font-size="17" font-weight="700" letter-spacing=".5" fill="#0b0705">MISSILE</text>`);
+  // weapons: left and right of the box on the rim, as on the mouse
+  const mouse = (x, y, left) => `<g transform="translate(${x} ${y})"><path d="M-11-8a11 9 0 0 1 22 0v16a11 9 0 0 1-22 0z" fill="none" stroke="${W}" stroke-width="2.2"/><path d="${left ? 'M-11 0V-8a11 9 0 0 1 10-9V0z' : 'M11 0V-8a11 9 0 0 0-10-9V0z'}" fill="${W}"/></g>`;
+  const T = (x, y, t, a, turn) => q.push(`<text x="${x}" y="${y}" text-anchor="${a}" transform="rotate(${turn} ${x} ${y})" font-size="28" font-weight="500" fill="${W}" style="text-shadow:0 0 10px #04060a,0 0 4px #04060a">${t}</text>`);
+  q.push(mouse(1164, 1046, true), mouse(1396, 1046, false)); T(1142, 1056, 'Beam lasers', 'end', -2); T(1418, 1056, 'Autocannon', 'start', 2);
+  T(944, 1070, '<tspan font-size="38" font-weight="300">6</tspan> flares', 'end', -6); T(1616, 1070, '<tspan font-size="38" font-weight="300">4</tspan> missiles', 'start', 6);
+  document.getElementById('air').innerHTML = q.join(''); }
+</script>
