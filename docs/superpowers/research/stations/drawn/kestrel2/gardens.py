@@ -41,7 +41,7 @@ def valley(b, k, rng, z0, z1):
         for w, y, stuff in ((11, 118.2, "stone"), (8, 118.5, "water")):
             b.face([(wind(a) - w, y, a), (wind(a) + w, y, a), (wind(e) + w, y, e), (wind(e) - w, y, e)], stuff)
     for s in (1, -1):
-        b.box((s * 84, 120.6, zc), (64, 5.4, l), "grass"), b.box((s * 101, 125, zc), (34, 4, l), "grass"), b.box((s * 52.5, 120.6, zc), (1.4, 5.8, l), "stone"), b.box((s * 84, 125.2, zc), (1.4, 4.8, l), "stone")
+        b.box((s * 84, 120.6, zc), (64, 5.4, l), "stone", 0, "grass"), b.box((s * 101, 125, zc), (34, 4, l), "stone", 0, "grass"), b.box((s * 52.5, 120.6, zc), (1.4, 5.8, l), "stone"), b.box((s * 84, 125.2, zc), (1.4, 4.8, l), "stone")
         for x, y in ((36, 118.1), (60, 123.4)):                                  # ways
             b.box((s * x, y, zc), (4.2, 0.3, l), "stone"), b.lights((s * (x + 3), y + 3.6, z0 + 7), (s * (x + 3), y + 3.6, z1 - 7), 15, (0.6, 0.4, 0.6), "lantern")
         for z in np.arange(z0 + 8, z1 - 5, 14.6):                                 # houses on both steps
@@ -202,7 +202,7 @@ CLOSE_BY = FINE
 town = [bay(TURN + 60 * i, R) for i in range(6)]
 for k in range(CELLS):
     places = [m @ Matrix.Translation((0, 0, FIRST + CELL * k)) for m in town]
-    parts.FINE = FINE = CLOSE_BY and k in (1, 2)
+    parts.FINE = FINE = CLOSE_BY and k in (1, 2, 3)
     if k < 4:
         kinds = globals().setdefault("KIND", {})
         kinds[k] = copies(cell([0, 1, 2, 3][k], 30 + k), places)
@@ -446,4 +446,4 @@ shows("gardens", "Kestrel, the gardens", "Each town is a valley of 530 m under o
     "behind": dict(eye=((-1900, 1000, 3000), (40, -20, 480)), fov=54, sun=(44, 34)),
     "mouth": dict(eye=((-380, 190, -860), (10, -20, -120)), fov=62, sun=(-40, 40)),
     "close": dict(eye=CLOSE, fov=60, sun=(-30, 30), measures="from 400 m", idea="The end of a town: a window as high as the valley, homes at both sides, pads and a dock for boats below.", notes=[(low(-190, 190, FIRST - 30), "a fighter, 26 m")]),
-    "near": dict(eye=NEAR, fov=64, sun=(-12, 54), measures="from 60 m", idea="Beside the glass, with the valley behind it.", notes=[(low(-152, 108, FIRST + 196), "a fighter, 26 m")])}, "2,030 m across, 1,980 m long")
+    "near": dict(eye=NEAR, fov=64, sun=(-12, 54), measures="from 60 m", idea="Beside the glass, with the valley behind it.", notes=[(low(-152, 114, FIRST + 206), "a fighter, 26 m")])}, "2,030 m across, 1,980 m long")
