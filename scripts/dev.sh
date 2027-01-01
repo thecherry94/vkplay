@@ -145,6 +145,42 @@ find_sound() {
     return 0
 }
 
+# ---- the memory is shared as well ------------------------------------------------------
+# Docker lets a container swap as much again as it may take, unless it is told not to. On 2027-01-01 that
+# was 6 GB for each of several, all onto the disk that the desktop lives on, until the computer stood still.
+# So nothing in here swaps, and whoever says how much it may take (VKPLAY_OPTIONS="--memory 6g") waits
+# until there is room for that beside all others. Nobody who wants to play waits, or is held back.
+memory_options=()
+room_in_memory() {
+    memory_options=()
+    [ -z "$on_windows" ] && [ "$command" != show ] && [ -r /proc/meminfo ] || return 0
+    case "${VKPLAY_OPTIONS:-}" in *--memory-swap*) return 0 ;; esac
+    local all said taken free told=
+    all=$(awk '/^MemTotal/ { print int($2 / 1048576) }' /proc/meminfo)
+    said=$(sed -nE 's/.*(-m|--memory)[ =]([0-9]+)g.*/\2/p' <<< "${VKPLAY_OPTIONS:-}")
+    if [ -z "$said" ]; then
+        [ "$all" -gt 16 ] && memory_options=(--memory "$((all - 8))g" --memory-swap "$((all - 8))g")
+        return 0
+    fi
+    memory_options=(--memory-swap "${said}g")
+    [ -n "$is_podman" ] && return 0
+    # One after the other: whoever has found room is in the list of containers a moment later.
+    exec 8> "${XDG_RUNTIME_DIR:-/tmp}/vkplay-memory.lock"
+    flock 8
+    while :; do
+        # A container without a limit, such as the game that somebody plays, counts as 6 GB.
+        taken=$("$engine" ps -q | xargs -r "$engine" inspect --format '{{.HostConfig.Memory}}' 2> /dev/null | awk '{ sum += $1 > 0 ? $1 / 1073741824 : 6 } END { print int(sum) }' || true)
+        free=$(awk '/^MemAvailable/ { print int($2 / 1048576) }' /proc/meminfo)
+        [ "$((${taken:=0} + said))" -le "$((all - 15))" ] && [ "$free" -ge "$((said < 8 ? said + 2 : 10))" ] && break
+        [ "$taken" -eq 0 ] && [ "$free" -ge 8 ] && break
+        [ -n "$told" ] || say "dev.sh: waiting for memory: $said GB wanted, $taken of $all GB promised to others, $free GB free" >&2
+        told=1
+        sleep 3
+    done
+    sleep 3 < /dev/null > /dev/null 2>&1 9>&- &
+    exec 8>&-
+}
+
 # ---- running something in the container ----------------------------------------------
 root=$PWD
 name=   # set while a container has the graphics card
@@ -169,9 +205,10 @@ in_container() {
     # The drivers' caches of compiled shaders end up in here. NVIDIA's keeps none
     # in a container unless it is told where: 20 seconds at each start instead of 3.
     options+=(-e HOME=/vkplay/build/linux-home -e __GL_SHADER_DISK_CACHE_PATH=/vkplay/build/linux-home)
+    room_in_memory
     # shellcheck disable=SC2086  # several words on purpose
     "$engine" run "${options[@]}" ${gpu_options[@]+"${gpu_options[@]}"} ${screen_options[@]+"${screen_options[@]}"} \
-        ${VKPLAY_OPTIONS:-} "$image" "$@" 9>&-   # 9 is the lock below; nothing that stays behind may keep it
+        ${VKPLAY_OPTIONS:-} ${memory_options[@]+"${memory_options[@]}"} "$image" "$@" 9>&-   # 9 is the lock below; nothing that stays behind may keep it
 }
 
 # ---- the graphics card is shared ------------------------------------------------------
@@ -188,14 +225,16 @@ heat() { nvidia-smi --query-gpu=clocks_event_reasons_counters.hw_thermal_slowdow
 # First come, first served. With the lock alone, a dozen programs waited, each
 # gave up after ten minutes and began anew behind the others, some for an hour.
 # A ticket is an empty file, named after the time and the process that waits.
-# VKPLAY_YIELDS=1 (tests in the background) is ended when somebody starts `show`, and has to begin again.
+# Whoever wants to play goes before everybody: what has the card then is ended, and has to begin again, unless it has said VKPLAY_KEEPS=1. On 2027-01-01 Philipp waited for somebody's pictures.
 # VKPLAY_FRONT=1 goes before all others: for the one run that a decision waits for, and only if whoever divides the work says so.
 line=${XDG_RUNTIME_DIR:-/tmp}/vkplay-gpu.line
 ticket=
 stand_in_line() {
     local first told=
     mkdir -p "$line"
-    ticket=$line/${VKPLAY_FRONT:+0}$(date +%s%N).$$
+    local first_of_all=${VKPLAY_FRONT:-}
+    [ "$command" = show ] && first_of_all=1
+    ticket=$line/${first_of_all:+0}$(date +%s%N).$$
     : > "$ticket"
     while [ -e "$ticket" ] && first=$(LC_ALL=C ls "$line" | head -n 1) && [ "$line/$first" != "$ticket" ]; do
         [ -d "/proc/${first##*.}" ] || { rm -f "$line/$first"; continue; }   # killed while it waited
@@ -241,9 +280,9 @@ on_card() {
     exec 9> "${XDG_RUNTIME_DIR:-/tmp}/vkplay-gpu.lock"
     local who=${XDG_RUNTIME_DIR:-/tmp}/vkplay-gpu.who
     if ! flock --nonblock 9; then
-        # Whoever wants to play goes before tests that run in the background and have said that they give way (VKPLAY_YIELDS=1). They begin that part anew later.
+        # Whoever wants to play goes before all that runs in the background. It begins anew later.
         if { [ "$command" = show ] || [ -n "${VKPLAY_FRONT:-}" ]; } && [ "$(head -n 1 "$who" 2> /dev/null)" = yields ]; then
-            say "dev.sh: tests in the background have the graphics card (they show no window). They give way now; a few seconds"
+            say "dev.sh: a job in the background has the graphics card. It gives way now; a few seconds"
             "$engine" stop -t 2 vkplay-on-the-card > /dev/null 2>&1 || true
         else
             say "dev.sh: another run of vkplay has the graphics card, perhaps without a window: $(tail -n 1 "$who" 2> /dev/null | cut -c1-90). Waiting up to half an hour"
@@ -251,7 +290,9 @@ on_card() {
         flock --timeout "${VKPLAY_WAIT:-1800}" 9 || { rm -f "$ticket"; fail "the graphics card is still taken (a window left open? see: $engine ps)"; }
     fi
     rm -f "$ticket"
-    printf '%s\n%s\n' "${VKPLAY_YIELDS:+yields}" "$*" > "$who"
+    local gives_way=yields
+    if [ "$command" = show ] || [ -n "${VKPLAY_KEEPS:-}" ]; then gives_way=; fi
+    printf '%s\n%s\n' "$gives_way" "$*" > "$who"
     may_draw "$@"       # once more: waiting may have taken half an hour
     room_for_shaders
     local before hot code=0

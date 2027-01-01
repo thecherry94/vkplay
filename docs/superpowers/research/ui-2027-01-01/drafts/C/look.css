@@ -1,0 +1,33 @@
+/* "Signal": white, three greys, and one colour for what is chosen and for the button */
+@font-face{font-family:Archivo;src:url("../fonts/Archivo-wdth_wght.ttf");font-weight:100 900;font-stretch:62% 125%}
+:root{
+  --ground:#08090a; --white:#f1f0ec; --grey1:#c3c5c4; --grey2:#969a9b; --line:#4b4f51;
+  --hair:rgba(241,240,236,.16); --grid:rgba(241,240,236,.065);
+  --signal:#ff5b2e; --ink:#0b0705; --own:#9fd0ee;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:2560px;height:1440px;overflow:hidden;background:var(--ground);color:var(--white)}
+body{font-family:Archivo;font-size:30px;font-weight:420;font-stretch:104%;font-feature-settings:"tnum","lnum","case";line-height:1.35;position:relative}
+.at{position:absolute}
+svg{position:absolute;overflow:visible}
+.scene{position:absolute;inset:-60px;background-size:2560px 1440px;background-position:center}
+/* letters */
+.t{font-size:84px;font-weight:200;font-stretch:112%;letter-spacing:-.015em;line-height:1}
+.h{font-size:36px;font-weight:600;font-stretch:108%;line-height:1.15}
+.b{font-size:30px;font-weight:420;color:var(--grey1);line-height:1.42}
+.l{font-size:25px;font-weight:480;font-stretch:106%;color:var(--grey2);letter-spacing:.005em;line-height:1.2}
+.n{font-weight:130;font-stretch:100%;letter-spacing:-.035em;line-height:.8;font-feature-settings:"lnum"}
+.v{font-size:44px;font-weight:300;letter-spacing:-.01em;line-height:1}
+.r{text-align:right}
+.white{color:var(--white)} .g1{color:var(--grey1)} .g2{color:var(--grey2)} .sig{color:var(--signal)}
+/* lines */
+.hr{position:absolute;height:1.5px;background:var(--hair)}
+.hr.strong{background:rgba(241,240,236,.5)}
+.spine{position:absolute;background:var(--signal)}
+.glow{filter:drop-shadow(0 0 7px rgba(255,91,46,.5))}
+/* keys and the one button */
+.key{display:inline-block;min-width:42px;height:42px;line-height:39px;padding:0 10px;text-align:center;border:1.5px solid var(--grey2);font-size:24px;font-weight:560;color:var(--white);vertical-align:middle;border-radius:3px}
+.hint{font-size:26px;font-weight:450;color:var(--grey1);white-space:nowrap}
+.hint .key{margin-right:12px}.hint span+span{margin-left:10px}
+.button{position:absolute;background:var(--signal);color:var(--ink);font-size:40px;font-weight:640;font-stretch:108%;display:flex;align-items:center;justify-content:space-between;padding:0 36px;box-shadow:0 0 44px rgba(255,91,46,.28)}
+.button .key{border-color:var(--ink);color:var(--ink);margin:0}

@@ -16,9 +16,7 @@ The first screen of a station listed everything that could be done there, and it
 
 ## The details
 
-**Glass that hides.** Real glass would show the stars behind the words. Ours lets five percent through, just enough to be felt, and that needs no blur. Two of its corners are cut off, always the same two.
-
-{{code: src/scenes/space/pen.cpp#glass}}
+**Glass that hides.** Real glass would show the stars behind the words. Ours let five percent through, just enough to be felt, and that needed no blur. Two of its corners were cut off, always the same two. It lasted three days: [Three looks](42-three-looks.md) tells what came instead. What the rest of this chapter tells is still so.
 
 **First where, then what.** Pages stood side by side as tabs, and each new thing to do became one more row somewhere. In the end parts of a ship and training fights lay in the same list. "Like why is there not a clean separation", the player asked, and there was no answer. Now a station asks one question, *Where to?*, with five large cards. Behind each card is one kind of thing, a list and a sheet. Esc goes back one step, from everywhere, and it is always written in the same corner.
 
@@ -26,15 +24,17 @@ The first screen of a station listed everything that could be done there, and it
 
 **Marks lie below glass.** Names of far stations are drawn all over the picture, in whatever order they come. A draw list has channels for that: marks go into the lower one, panels into the upper one, and nobody has to think about the order any more.
 
-**Letters.** The typeface is Rajdhani, under a free licence. The build fetches it at a fixed version and checks it, as it does with everything foreign. ImGui makes letters at any size when they are first needed, so all sizes are shares of the picture's height. What it calls the size of a letter is the height of the whole line, 1.28 times what a web page calls it. Without that number the copy never looks like the draft.
-
-{{code: src/scenes/space/pen.cpp#letters}}
+**Letters.** Typefaces under a free licence are fetched by the build at a fixed version and checked, as everything foreign is. ImGui makes letters at any size when they are first needed, so all sizes are shares of the picture's height.
 
 **Descriptions that are true.** Behind every job is a real shortage, so its description can say how much is left and what will stand still without it. The words for "is almost out of", "is running short of" and "is using up its" depend on the number that follows them.
 
 {{code: src/game/life/about.cpp#about}}
 
 **Passing over is not choosing.** On the old screen a row was chosen as soon as the pointer touched it. With a button at the foot of the sheet that is a trap: on the way to it the pointer crosses other rows. Now it lights them up, and a click chooses.
+
+**Words that find room.** In flight everything moves, and two names that stand apart now lie over each other in the next second. So there is a list of what is written already. The instruments of the ship take their place first, then the target, the goal and what he has to do, and last what only has a name. Each name knows some places beside its mark, takes the first one that is free, and is left out if none is. Its mark stays.
+
+{{code: src/scenes/space/hud_marks.cpp#room-for-words}}
 
 **What it costs.** Five pairs of runs with and without the new display, taking turns: 4.66 and 4.67 ms a frame at 2560x1440 in a fight. The pass that draws it takes 0.01 ms.
 
@@ -44,17 +44,23 @@ The first screen of a station listed everything that could be done there, and it
 
 ## In our code
 
-`src/scenes/space/pen.*` is the look: letters, panels, rows, keys, bars, icons. `hud_screens.cpp` holds what one stops to read (radio, talk, station), `hud.cpp` what lies over the world in flight. `cmake/Fonts.cmake` fetches the typeface.
+`src/scenes/space/pen.*` is what screens are made of: letters, rows, keys, bars, emblems. `hud_screens.cpp` holds what several screens share and what somebody says (cards, radio, talk), `hud_station.cpp` the pages of a station, `hud.cpp` what lies over the world in flight, `hud_marks.cpp` the marks in it. `cmake/Fonts.cmake` fetches the typefaces.
 
 {{code: src/scenes/space/hud_screens.cpp#talk}}
 
 ## Checking it
 
-One function knows where rows, pages and buttons lie, and whoever asks what is under the pointer uses the same numbers as whoever draws. `space_steering_and_marks` moves a pointer over the whole picture in steps of six pixels, at four shapes of screen: everything that is shown can be hit, never two things at once, and in a long list the chosen row and the next one can always be seen. `game_trade` reads the description of every job of every station, and asks whether it names where to go. It also presses Enter twice.
+One function knows where rows, pages and buttons lie, and whoever asks what is under the pointer uses the same numbers as whoever draws.
+
+{{code: src/scenes/space/hud_station.cpp#places}}
+
+`hud_station` draws every page in every look at five shapes of screen, with the longest words and with nothing in a list, and keeps a list of all that is written. No words may lie over other words, none may leave the picture or be smaller than 22 of 1440 lines. Then it moves a pointer over the whole picture and clicks into the middle of each row, card, key and button that it has read: each click has to find what stands there, never two things at once, and in a long list the chosen row and the next one can always be seen. It is run a second time with one name moved on purpose, and has to notice. `game_trade` reads the description of every job of every station, and asks whether it names where to go. It also presses Enter twice.
 
 The figure: `vkplay --scene space --size 1280x720 --set upscaler=3 --set render_lines=540 --set seed=2 --set ambush=0 --set visit=38 --set dock=2 --set page=1 --frames 1300 --screenshot jobs.png`.
 
 {{figure: figures/10-hail.png}}
+
+`hud_flight` reads what stands before a pilot. The pen writes down every line of words that it draws, how large, and where in the picture it has landed, also on a tilted pane. The test draws 32 states of a flight, each with ordinary, long and hardly any words, in all three looks and at four sizes of the picture, and asks: does a line lie over another one, does it leave the picture, does it come close to the sight, are its letters at least 22 of 1440 lines high, and are they all there? It takes a second and no graphics card. Before it asks, it commits each of these faults once itself.
 
 ## What went wrong
 

@@ -36,7 +36,7 @@ def lettered(path):
     d.text((58, 40), t["title"], font=font(56), fill=(232, 230, 224, 255))
     for i, line in enumerate(wrapped(d, t["idea"], font(29, False), 820)):
         d.text((60, 104 + 34 * i), line, font=font(29, False), fill=(190, 190, 186, 255))
-    long_ = f"{t['size'][2]:g} m long, {t['size'][0]:g} m wide, {t['size'][1]:g} m high" + (f"  ({t['size_of']})" if t["size_of"] else "")
+    long_ = t.get("measures") or f"{t['size'][2]:g} m long, {t['size'][0]:g} m wide, {t['size'][1]:g} m high" + (f"  ({t['size_of']})" if t["size_of"] else "")
     d.text((w - 60 - d.textlength(long_, font=font(29, False)), 52), long_, font=font(29, False), fill=(190, 190, 186, 255))
     # the small views, one beside the other at the lower edge
     x = 46

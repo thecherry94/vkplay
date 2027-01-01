@@ -1,0 +1,38 @@
+/* Ice: one cold hue in five strengths on near black, white for titles and the chosen thing, amber for the one button and the goal, red for danger */
+@font-face{font-family:S;src:url("../fonts/Saira-wdth_wght.ttf");font-stretch:50% 125%;font-weight:100 900}
+:root{
+  --i:127 216 255;
+  --ground:rgb(var(--i)/.075); --line:rgb(var(--i)/.27); --label:#93CDE8; --text:#B9E9FF; --light:#DFF6FF;
+  --white:#fff; --ink:#04121b; --goal:#FFB84D; --danger:#FF6B57;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:2560px;height:1440px;overflow:hidden;background:#02060a}
+body{font-family:S;font-size:30px;font-weight:400;font-stretch:100%;color:var(--text);position:relative;font-variant-numeric:tabular-nums lining-nums;-webkit-font-smoothing:antialiased}
+.abs{position:absolute}
+/* the picture behind a screen: a small blurred copy, darkened */
+.world{position:absolute;inset:-60px;background-size:2560px 1440px;background-position:center;filter:blur(24px) brightness(.55) saturate(.75)}
+.shade{position:absolute;inset:0}
+/* letters */
+.title{font-stretch:125%;font-weight:200;color:var(--white);letter-spacing:.15em;text-transform:uppercase;line-height:1;text-shadow:0 0 26px rgb(var(--i)/.55),0 0 4px rgb(var(--i)/.35)}
+.cap{font-size:24px;font-stretch:118%;font-weight:500;letter-spacing:.13em;text-transform:uppercase;color:var(--label)}
+.label{font-size:27px;color:var(--label)}
+.value{font-stretch:112%;font-weight:300;color:var(--light);text-shadow:0 0 16px rgb(var(--i)/.55)}
+.num{text-align:right}
+.white{color:var(--white)}
+.soft{text-shadow:0 0 12px rgb(var(--i)/.4)}
+/* lines of light */
+.hair{position:absolute;height:2px;background:var(--line)}
+.hair.lit{background:rgb(var(--i));box-shadow:0 0 10px 1px rgb(var(--i)/.55)}
+/* keys */
+.key{display:inline-block;min-width:42px;height:42px;padding:0 11px;line-height:38px;border:2px solid rgb(var(--i)/.5);font-size:23px;font-weight:500;text-align:center;color:var(--light);letter-spacing:.02em;vertical-align:middle}
+.hint{font-size:26px;color:var(--text);margin:0 46px 0 14px;vertical-align:middle}
+.back{position:absolute;left:120px;top:58px;line-height:42px;white-space:nowrap}
+.foot{position:absolute;left:120px;top:1342px;white-space:nowrap;line-height:42px}
+/* the one button */
+.button{position:absolute;height:92px;background:var(--goal);color:#1c1000;font-size:36px;font-stretch:112%;font-weight:600;line-height:92px;text-align:center;clip-path:polygon(0 0,100% 0,100% calc(100% - 26px),calc(100% - 26px) 100%,0 100%)}
+.button-glow{position:absolute;background:rgb(255 184 77/.35);filter:blur(28px)}
+/* holograms: white lines with alpha, coloured here */
+.holo{position:absolute;background:rgb(var(--i));-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center}
+.glowing{filter:drop-shadow(0 0 7px rgb(var(--i)/.6))}
+svg{overflow:visible}
+.em{width:56px;height:56px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:miter;stroke-linecap:butt}

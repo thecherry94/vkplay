@@ -1,0 +1,151 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="look.css">
+<style>
+body{background:#000}
+.dim{position:absolute;background:rgb(1 6 10/.62);filter:blur(22px)}
+.air{text-shadow:0 0 3px rgb(1 6 10/.95),0 0 9px rgb(1 6 10/.9),0 0 18px rgb(var(--i)/.35)}
+.pane{position:absolute;left:0;top:0;transform-origin:0 0}
+.pane>*{position:absolute;white-space:nowrap}
+.big{font-size:66px;line-height:70px}
+.red{color:var(--danger)}
+.goal{color:var(--goal)}
+.glow{filter:drop-shadow(0 0 5px rgb(var(--i)/.75))}
+.glowr{filter:drop-shadow(0 0 6px rgb(255 107 87/.8))}
+.glowa{filter:drop-shadow(0 0 6px rgb(255 184 77/.7))}
+</style>
+<img class="abs" src="../base/seat_none.png" style="left:0;top:0">
+
+<!-- soft shade where letters stand in the air; nowhere a box -->
+<div class="dim" style="left:90px;top:40px;width:560px;height:100px"></div>
+<div class="dim" style="left:1010px;top:110px;width:540px;height:150px;background:rgb(1 6 10/.5)"></div>
+<div class="dim" style="left:1560px;top:400px;width:250px;height:150px;background:rgb(1 6 10/.4)"></div>
+<div class="dim" style="left:560px;top:380px;width:290px;height:50px"></div>
+<div class="dim" style="left:40px;top:750px;width:330px;height:230px;background:rgb(1 6 10/.66)"></div>
+<div class="dim" style="left:190px;top:1000px;width:520px;height:190px;border-radius:50%;background:rgb(1 6 10/.72)"></div>
+<div class="dim" style="left:1870px;top:960px;width:540px;height:230px;border-radius:50%;background:rgb(1 6 10/.6)"></div>
+<div class="dim" style="left:960px;top:990px;width:640px;height:200px;border-radius:50%;background:rgb(1 6 10/.72)"></div>
+
+<svg class="abs" id="world" style="left:0;top:0" width="2560" height="1440" fill="none"></svg>
+
+<!-- radio -->
+<svg class="abs glow" style="left:118px;top:66px" width="52" height="48" fill="none" stroke="#7FD8FF" stroke-width="3"><path d="M2 20V28M10 12V36M18 4V44M26 16V32M34 8V40M42 18V30M50 21V27"/></svg>
+<div class="abs air" style="left:192px;top:46px;font-size:26px;line-height:34px;color:var(--label)">Vargo</div>
+<div class="abs air" style="left:192px;top:78px;font-size:34px;line-height:44px;color:var(--light)">“Last chance to run.”</div>
+
+<!-- the warning -->
+<div class="abs air red" style="left:1040px;top:120px;font-size:38px;line-height:50px;font-stretch:112%;font-weight:500;text-shadow:0 0 3px #01060a,0 0 18px rgb(255 107 87/.6)">Missile coming</div>
+<div class="abs air" style="left:1040px;top:178px;font-size:30px;line-height:44px;color:#fff"><span class="key" style="border-color:#fff;color:#fff;background:rgb(1 6 10/.5)">C</span>&ensp;throw a flare</div>
+<div class="abs air red num" style="left:1380px;top:108px;width:140px;font-size:96px;line-height:112px;font-stretch:112%;font-weight:200;text-shadow:0 0 3px #01060a,0 0 24px rgb(255 107 87/.8)">4<span style="font-size:40px;font-weight:300;margin-left:8px">s</span></div>
+
+<div class="abs" style="left:1709px;top:975px;font-size:16px;line-height:24px;font-stretch:122%;font-weight:600;letter-spacing:.02em;color:#ffe9e4;transform:rotate(3deg)">MISSILE</div>
+
+<!-- the target -->
+<div class="abs air" style="left:1562px;top:398px;font-size:38px;line-height:44px;font-stretch:112%;color:#fff">Vargo</div>
+<div class="abs air label" style="left:1594px;top:446px;color:var(--text)">Skua, raider</div>
+<div class="abs value air" style="left:1560px;top:482px;font-size:54px;line-height:64px;color:#fff">640<span style="font-size:30px;margin-left:8px">m</span></div>
+<!-- the other raider -->
+<div class="abs air num" style="left:540px;top:384px;width:300px;font-size:28px;line-height:36px;color:var(--light);white-space:nowrap">Marabou&ensp;410 m</div>
+<!-- the goal -->
+<div class="abs air goal num" style="left:1924px;top:254px;width:300px;text-align:center;font-size:32px;line-height:40px;font-stretch:108%">Kestrel&ensp;18 km</div>
+
+<!-- holograms over the dashboard -->
+<svg class="abs glow" id="back" style="left:0;top:0" width="2560" height="1440" fill="none"></svg>
+<div class="holo glowing" style="left:318px;top:984px;width:250px;height:190px;-webkit-mask-image:url(holo/harrier_seat_s.png);mask-image:url(holo/harrier_seat_s.png);background:#9FE2FF"></div>
+<div class="holo glowing" style="left:1980px;top:976px;width:330px;height:190px;-webkit-mask-image:url(holo/skua_side_c.png);mask-image:url(holo/skua_side_c.png)"></div>
+<svg class="abs glow" id="front" style="left:0;top:0" width="2560" height="1440" fill="none"></svg>
+<svg class="abs" id="radar" style="left:0;top:0" width="2560" height="1440" fill="none"></svg>
+
+<!-- on the glass of the real displays -->
+<div class="pane" id="L" style="width:600px;height:400px">
+ <div class="label" style="left:34px;top:34px">Shield</div><div class="value big white" style="left:32px;top:64px">64<span style="font-size:34px;margin-left:8px">%</span></div>
+ <div style="left:34px;top:146px;width:240px;height:10px;background:rgb(var(--i)/.18)"></div><div style="left:34px;top:146px;width:154px;height:10px;background:rgb(var(--i));box-shadow:0 0 12px rgb(var(--i)/.8)"></div>
+ <div class="label" style="left:326px;top:34px">Hull</div><div class="value big white" style="left:324px;top:64px">100<span style="font-size:34px;margin-left:8px">%</span></div>
+ <div style="left:326px;top:146px;width:240px;height:10px;background:rgb(var(--i));box-shadow:0 0 12px rgb(var(--i)/.8)"></div>
+ <div class="label" style="left:326px;top:170px;line-height:36px;font-size:29px">Missiles</div><div class="value num" style="left:452px;width:36px;top:166px;font-size:38px;line-height:44px">4</div>
+ <div class="label" style="left:326px;top:214px;line-height:36px;font-size:29px">Flares</div><div class="value num" style="left:452px;width:36px;top:210px;font-size:38px;line-height:44px">6</div>
+</div>
+<div class="pane" id="C" style="width:560px;height:430px">
+ <div class="value white" style="left:20px;top:46px;font-size:100px;line-height:104px;font-weight:200">212</div>
+ <div class="label" style="left:228px;top:92px;font-size:28px">of 350 m/s</div>
+ <div class="label num" style="right:24px;top:50px;width:150px">Burst</div>
+ <svg style="left:400px;top:92px" width="140" height="44" fill="none"><g fill="#7FD8FF" style="filter:drop-shadow(0 0 6px rgb(127 216 255/.8))"><path d="M4 4H24L40 22L24 40H4L20 22Z"/><path d="M50 4H70L86 22L70 40H50L66 22Z"/></g><path d="M97 5H115L130 22L115 39H97L112 22Z" stroke="#7FD8FF" stroke-opacity=".7" stroke-width="2"/></svg>
+ <div style="left:22px;top:160px;width:516px;height:10px;background:rgb(var(--i)/.18)"></div><div style="left:22px;top:160px;width:312px;height:10px;background:rgb(var(--i));box-shadow:0 0 12px rgb(var(--i)/.8)"></div>
+ <div id="ticks" style="left:22px;top:174px"></div>
+ <div id="power" style="left:22px;top:204px"></div>
+</div>
+<div class="pane" id="R" style="width:600px;height:400px">
+ <div style="left:34px;top:184px;font-size:32px;line-height:40px;color:var(--light)">Vargo’s Skua</div>
+ <div class="label" style="left:34px;top:34px">Shield</div><div class="value big white" style="left:32px;top:64px">22<span style="font-size:34px;margin-left:8px">%</span></div>
+ <div style="left:34px;top:146px;width:240px;height:10px;background:rgb(var(--i)/.18)"></div><div style="left:34px;top:146px;width:53px;height:10px;background:rgb(var(--i));box-shadow:0 0 12px rgb(var(--i)/.8)"></div>
+ <div class="label" style="left:326px;top:34px">Hull</div><div class="value big" style="left:324px;top:64px">81<span style="font-size:34px;margin-left:8px">%</span></div>
+ <div style="left:326px;top:146px;width:240px;height:10px;background:rgb(var(--i)/.18)"></div><div style="left:326px;top:146px;width:194px;height:10px;background:rgb(var(--i));box-shadow:0 0 12px rgb(var(--i)/.8)"></div>
+</div>
+
+<!-- his weapons, at the left above his ship -->
+<div id="arms"></div>
+<script src="look.js"></script>
+<script>
+// a flat rectangle onto four corners of the picture
+function onto(id,q){const e=document.getElementById(id),w=e.offsetWidth,h=e.offsetHeight,[[x0,y0],[x1,y1],[x2,y2],[x3,y3]]=q;
+ const dx1=x1-x2,dx2=x3-x2,dy1=y1-y2,dy2=y3-y2,sx=x0-x1+x2-x3,sy=y0-y1+y2-y3,D=dx1*dy2-dx2*dy1,g=(sx*dy2-dx2*sy)/D,k=(dx1*sy-sx*dy1)/D;
+ const a=x1-x0+g*x1,b=x3-x0+k*x3,d=y1-y0+g*y1,f=y3-y0+k*y3;
+ e.style.transform=`matrix3d(${a/w},${d/w},0,${g/w},${b/h},${f/h},0,${k/h},0,0,1,0,${x0},${y0},0,1)`}
+onto('L',[[160,1240],[698,1140],[732,1437],[118,1630]]);
+onto('C',[[1030,1158],[1535,1158],[1573,1560],[992,1560]]);
+onto('R',[[1862,1140],[2400,1240],[2442,1630],[1828,1437]]);
+let h='';for(let i=0;i<=7;i++)h+=`<div style="position:absolute;left:${i*516/7-1}px;top:0;width:2px;height:${i%7?7:12}px;background:rgb(var(--i)/.55)"></div>`;put('ticks',h);
+
+// marks in the world
+const corner=(x0,y0,x1,y1,n,c,w)=>`<path d="M${x0} ${y0+n}V${y0}H${x0+n}M${x1-n} ${y0}H${x1}V${y0+n}M${x1} ${y1-n}V${y1}H${x1-n}M${x0+n} ${y1}H${x0}V${y1-n}" stroke="${c}" stroke-width="${w}"/>`;
+const bar=(x,y,w,f,c)=>`<path d="M${x} ${y}h${w}" stroke="rgb(1 6 10)" stroke-opacity=".7" stroke-width="12"/><path d="M${x} ${y}h${w}" stroke="${c}" stroke-opacity=".3" stroke-width="6"/><path d="M${x} ${y}h${w*f}" stroke="${c}" stroke-width="6"/>`;
+put('world',`<defs><radialGradient id="dk"><stop offset=".4" stop-color="#01060a" stop-opacity=".62"/><stop offset="1" stop-color="#01060a" stop-opacity="0"/></radialGradient></defs>
+ <g class="glow">${corner(1180,408,1544,592,34,'#fff',4)}${bar(1180,618,364,.22,'#DFF6FF')}${bar(1180,636,364,.81,'#7FD8FF')}</g>
+ <circle cx="1078" cy="512" r="82" fill="url(#dk)"/>
+ <path d="M1174 506L1138 509" stroke="#fff" stroke-width="2.5" stroke-dasharray="8 7"/>
+ <g class="glow" stroke="#fff" stroke-width="5"><circle cx="1078" cy="512" r="40"/><path d="M1078 458v26M1078 540v26M1024 512h26M1106 512h26"/><circle cx="1078" cy="512" r="5.5" fill="#fff" stroke="none"/></g>
+ <circle cx="1280" cy="720" r="52" fill="url(#dk)"/><g class="glow" stroke="#DFF6FF" stroke-width="3.5"><path d="M1280 690v20M1280 730v20M1250 720h20M1290 720h20"/></g>
+ <g class="glowr">${corner(150,436,840,700,26,'#FF6B57',3)}<path d="M596 393l10 10-10 10-10-10z" fill="#FF6B57"/><path d="M1572 456l10 10-10 10-10-10z" fill="#FF6B57"/></g>
+  <g class="glowa" stroke="#FFB84D"><path d="M2074 302V346" stroke-width="3"/><path d="M2074 561l14 14-14 14-14-14z" stroke-width="3.5" fill="#01060a" fill-opacity=".5"/></g>
+ <g style="mix-blend-mode:screen"><path d="M1698 972L1786 977L1786 1002L1699 997Z" fill="#ff3a24" fill-opacity=".7" style="filter:drop-shadow(0 0 16px #ff3a24) drop-shadow(0 0 5px #ff3a24)"/></g>`);
+// something flat that lies over the dashboard: x to the right, z ahead, y up
+const P=(cx,cy,rx,ry,k)=>(x,z,y=0)=>{const d=1+k*z;return[(cx+rx*x/d),(cy-ry*z/d-y/d)]};
+const line=(p,r,a,b,n=60)=>{let s='';for(let i=0;i<=n;i++){const t=a+(b-a)*i/n,[x,y]=p(r*Math.sin(t),r*Math.cos(t));s+=(i?'L':'M')+x.toFixed(1)+' '+y.toFixed(1)}return s};
+const T=2*Math.PI;
+// shields as rings: so much of the ring as there is of the shield
+function rings(cx,cy,rx,ry,f,n){const p=P(cx,cy,rx,ry,.2);let b='',g='';
+ const arc=(r,a0,a1,w,o)=>`<path d="${line(p,r,a0,a1,8)}" stroke="#7FD8FF" stroke-opacity="${o}" stroke-width="${w}"/>`;
+ for(let i=0;i<n;i++){const a=Math.PI-T*f/2+T*(i+.12)/n,e=Math.PI-T*f/2+T*(i+.88)/n,on=i<Math.round(f*n),m=(a+e)/2,ahead=Math.cos(m)>0;
+  const s=arc(1,a,e,on?9:4,on?1:.28);if(ahead)b+=s;else g+=s}
+ b+=arc(1.14,-T/4,T/4,1.5,.45)+arc(.84,-T/4,T/4,1.5,.3);b=b.replace(/$/,'');g+=`<path d="${line(p,1.14,T/4,3*T/4)}" stroke="#7FD8FF" stroke-opacity=".45" stroke-width="1.5"/><path d="${line(p,.84,T/4,3*T/4)}" stroke="#7FD8FF" stroke-opacity=".3" stroke-width="1.5"/>`;
+ b=b.replace(arc(1.14,-T/4,T/4,1.5,.45),`<path d="${line(p,1.14,-T/4,T/4)}" stroke="#7FD8FF" stroke-opacity=".45" stroke-width="1.5"/>`).replace(arc(.84,-T/4,T/4,1.5,.3),`<path d="${line(p,.84,-T/4,T/4)}" stroke="#7FD8FF" stroke-opacity=".3" stroke-width="1.5"/>`);
+ return[b,g]}
+const A=rings(443,1106,236,66,.64,50),B=rings(2146,1098,236,66,.22,50);
+put('back',A[0]+B[0]);put('front',A[1]+B[1]);
+// the radar
+{const p=P(1280,1088,272,88,.2);let s=`<path d="${line(p,1,0,T)}Z" fill="#03121b" fill-opacity=".62" stroke="#7FD8FF" stroke-width="3"/>`;
+ s+=`<path d="${line(p,1.07,0,T)}Z" stroke="#7FD8FF" stroke-opacity=".3" stroke-width="1.5"/>`;
+ for(const r of[.333,.667])s+=`<path d="${line(p,r,0,T)}Z" stroke="#7FD8FF" stroke-opacity=".42" stroke-width="2"/>`;
+ const q=(x,z,y)=>p(x,z,y).map(v=>v.toFixed(1)).join(' ');
+ s+=`<path d="M${q(0,-1)}L${q(0,1)}M${q(-1,0)}L${q(1,0)}" stroke="#7FD8FF" stroke-opacity=".3" stroke-width="1.5"/>`;
+ const a=.78;s+=`<path d="M${q(0,0)}L${line(p,1,-a,a).slice(1)}Z" fill="#7FD8FF" fill-opacity=".13"/>`;
+ const at=(deg,r)=>[r*Math.sin(deg*Math.PI/180),r*Math.cos(deg*Math.PI/180)];
+ const stalk=(x,z,y,c)=>`<path d="M${q(x,z)}L${q(x,z,y)}" stroke="${c}" stroke-width="2"/><ellipse cx="${p(x,z)[0]}" cy="${p(x,z)[1]}" rx="6" ry="2.5" fill="${c}" fill-opacity=".7"/>`;
+ const dia=(x,z,y,c,n,f)=>{const[u,v]=p(x,z,y);return stalk(x,z,y,c)+`<path d="M${u} ${v-n}L${u+n} ${v}L${u} ${v+n}L${u-n} ${v}Z" fill="${f?c:'#03121b'}" stroke="${c}" stroke-width="3"/>`};
+ for(const[d,r]of[[-62,.5],[58,.42]]){const[x,z]=at(d,r),[u,v]=p(x,z);s+=`<path d="M${u-8} ${v+4}L${u-5} ${v-6}L${u+5} ${v-7}L${u+9} ${v+2}L${u+2} ${v+7}Z" stroke="#93CDE8" stroke-width="2"/>`}
+ let[x,z]=at(-31,.41);s+=`<g class="glowr">${dia(x,z,14,'#FF6B57',9,1)}</g>`;
+ [x,z]=at(5,.66);s+=`<g class="glow">${dia(x,z,34,'#fff',11,1)}</g>`;
+ [x,z]=at(32,1);s+=`<g class="glowa">${dia(x,z,22,'#FFB84D',10,0)}</g>`;
+ const[u,v]=p(0,0);s+=`<path class="glow" d="M${u} ${v-14}L${u+12} ${v+9}L${u} ${v+3}L${u-12} ${v+9}Z" fill="#DFF6FF"/>`;
+ put('radar',s)}
+// power: six units on three things
+h='';[['Engines',2],['Weapons',3],['Shield',1]].forEach(([n,k],i)=>{h+=`<div class="label" style="position:absolute;left:${i*186}px;top:0;line-height:32px;white-space:nowrap">${n}</div>`;
+ for(let j=0;j<4;j++)h+=`<div style="position:absolute;left:${i*186+j*35}px;top:40px;width:29px;height:17px;${j<k?'background:rgb(var(--i));box-shadow:0 0 12px rgb(var(--i)/.7)':'border:2px solid rgb(var(--i)/.4)'}"></div>`});
+put('power',h);
+// weapons
+const mouse=s=>`<svg width="30" height="42" viewBox="0 0 30 42" fill="none" stroke="#DFF6FF" stroke-width="2.4"><path d="${s=='l'?'M2 16V12A12 11 0 0 1 14 2V16Z':'M28 16V12A12 11 0 0 0 16 2V16Z'}" fill="#DFF6FF" stroke="none"/><path d="M2 14A13 12 0 0 1 28 14V27A13 13 0 0 1 2 27ZM2 17H28M15 2V17"/></svg>`;
+h='';const X=70,Y=756;
+h+=`<div class="abs air cap" style="left:${X}px;top:${Y}px;color:var(--text);line-height:34px">Weapon group 1</div>`;
+[[mouse('l'),'2 beam lasers'],[mouse('r'),'Autocannon']].forEach(([m,t],i)=>h+=`<div class="abs air" style="left:${X}px;top:${Y+48+i*52}px">${m}</div><div class="abs air" style="left:${X+50}px;top:${Y+48+i*52}px;font-size:29px;line-height:42px;color:var(--light);white-space:nowrap">${t}</div>`);
+h+=`<div class="abs air label" style="left:${X}px;top:${Y+160}px;color:var(--text)">Energy</div><div class="abs air value num" style="left:${X+90}px;width:180px;top:${Y+148}px;font-size:42px;line-height:54px">71<span style="font-size:28px;margin-left:6px">%</span></div>
+<div class="abs" style="left:${X}px;top:${Y+204}px;width:270px;height:8px;background:rgb(1 6 10/.6)"></div><div class="abs" style="left:${X}px;top:${Y+204}px;width:270px;height:8px;background:rgb(var(--i)/.25)"></div><div class="abs" style="left:${X}px;top:${Y+204}px;width:192px;height:8px;background:rgb(var(--i));box-shadow:0 0 12px rgb(var(--i)/.8)"></div>`;
+put('arms',h);
+</script>

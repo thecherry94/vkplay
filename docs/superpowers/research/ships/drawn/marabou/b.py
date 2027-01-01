@@ -57,5 +57,5 @@ for s in (1, -1):
     ship += [moved(t, Matrix.Diagonal((s, 1, 1, 1))) for t in nozzle(SIDE, 15.2, 2.0, 0.25, vanes=2) + ribs(SIDE, (13.3, 13.7), high=0.04)]
 ship += nozzle(MIDDLE, 16.0, 1.9) + ribs(MIDDLE, (13.6, 14.0, 14.4))
 eyes(ship, (-0.72, 0, 0.72), -1.85, -16.05)
-show("b", ship, title="Marabou B", idea="The raiders' all-round fighter. Its back is high and thick, its engines sit inside the armour: no side is weak.", length=33, view=(-38, 22), seed=2,
+show("b", ship, title="Marabou B", idea="The raiders' all-round fighter. Its back is high and thick and covers the engines up to their mouths: no side is weak.", length=33, view=(-38, 22), seed=2,
      notes=[((-6.7, 1.9, -7.45), "a gun behind each door"), ((0, 5.4, 0.3), "six missiles, flush"), ((-1.0, 2.2, -10.5), "crew of two, side by side")])

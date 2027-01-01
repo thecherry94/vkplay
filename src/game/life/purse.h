@@ -99,7 +99,8 @@ double sells(Journey& journey, uint32_t post, Ware ware, double tonnes);
 
 // What a station has to offer just now: the same for a while, whoever asks and however often.
 std::vector<Job> jobs_at(const Journey& journey, uint32_t post);
-// Empty: he has it. Else why not.
+// Empty: he has it. Else why not; job_refused only says so.
+std::string job_refused(const Journey& journey, const Job& job);
 std::string job_taken(Journey& journey, const Job& job);
 void job_dropped(Journey& journey, size_t which);
 // Once in a step: what has been done, what is too late, and a patrol that looks into HIS hold.

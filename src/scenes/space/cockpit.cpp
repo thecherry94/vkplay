@@ -46,14 +46,14 @@ constexpr Seat kHarrier = {
     .lamps = {{{0, 0.40f, 0.04f}, {0, -1, 0.10f}, 50, 0.85f * vec3(0.94f, 0.96f, 1.0f)}, {{-0.95f, -0.05f, 0.85f}, {0.1f, -1, -0.15f}, 62, 0.32f * vec3(0.92f, 0.95f, 1.0f)}, {{0.95f, -0.05f, 0.85f}, {-0.1f, -1, -0.15f}, 62, 0.32f * vec3(0.92f, 0.95f, 1.0f)},
               {{0, -0.62f, -0.52f}, {0, -1, -0.30f}, 75, 0.22f * vec3(0.34f, 0.56f, 1.0f)}}};
 
-// Nobody of ours has ever sat in a Lancer: it has no room of its own to be seen from inside, but there is glass, and somebody behind it.
-constexpr Seat lancer_seat()
+// Nobody of ours has ever sat in a ship of the raiders: these have no room of their own to be seen from inside, but there is glass, and somebody behind it. In a Bulwark two.
+constexpr Seat raiders_seat(const char* glass, const char* cabin, const glm::dvec3& eyes)
 {
     Seat s = kSparrow;
-    s.glass = "lancer_glass", s.cabin = "lancer_cabin", s.eyes = {0, 3.47, 1.25};
+    s.glass = glass, s.cabin = cabin, s.eyes = eyes;
     return s;
 }
-constexpr Seat kLancer = lancer_seat();
+constexpr Seat kLancer = raiders_seat("lancer_glass", "lancer_cabin", {0, 3.47, 1.25}), kBulwark = raiders_seat("bulwark_glass", "bulwark_cabin", {-0.66, 4.34, -7.95});
 
 // A tub beside the engine: one bulb over his shoulder, and what the small screens throw at him.
 constexpr Seat kGnat = {
@@ -67,7 +67,7 @@ constexpr Seat kGnat = {
 
 const Seat& seat_of(ShipKind kind)
 {
-    return kind == ShipKind::Shrike ? kShrike : kind == ShipKind::Gyrfalcon ? kGyrfalcon : kind == ShipKind::Buzzard ? kBuzzard : kind == ShipKind::Harrier ? kHarrier : kind == ShipKind::Lancer ? kLancer : is_gnat(kind) ? kGnat : kSparrow;
+    return kind == ShipKind::Shrike ? kShrike : kind == ShipKind::Gyrfalcon ? kGyrfalcon : kind == ShipKind::Buzzard ? kBuzzard : kind == ShipKind::Harrier ? kHarrier : kind == ShipKind::Lancer ? kLancer : kind == ShipKind::Bulwark ? kBulwark : is_gnat(kind) ? kGnat : kSparrow;
 }
 
 // book-begin: screens

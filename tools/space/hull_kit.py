@@ -207,8 +207,20 @@ def finish(name, what, hull, parts, bays, skin=None, size=4096, twins=None, glas
     write(file, out, folder, name, f"{name}.py")
 
 
+def freed_at_once():
+    """Blender's allocator keeps what has been freed, for the next time. With sheets of 16 million pixels that is a third of all it holds, and computers have other things to do."""
+    import ctypes
+    try:
+        tbb = ctypes.CDLL("libtbbmalloc.so.2")
+        tbb.scalable_allocation_mode.argtypes = [ctypes.c_int, ctypes.c_ssize_t]
+        tbb.scalable_allocation_mode(1, 1), tbb.scalable_allocation_mode(2, 1 << 20)           # a soft limit of nothing; whatever is larger than a megabyte goes back to the system
+    except (OSError, AttributeError):
+        pass                                                            # another system, another allocator: then it takes more
+
+
 def paint_sheet(sheet, colours, paint, folder, only=None):
     """only: nothing but a picture of its colours, under this name."""
+    freed_at_once()
     from surface import save, srgb
     os.makedirs(folder, exist_ok=True)
     t = sheet.texels()

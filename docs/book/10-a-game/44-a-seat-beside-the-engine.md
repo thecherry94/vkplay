@@ -58,6 +58,8 @@ The raider keeps his numbers. For somebody who owns one there is a kind of its o
 
 **Shots that began behind the ship.** A shot is drawn from the barrel and slides within a third of a second to where the rules have it. For that the picture has to know where the rules let it begin: half a ship ahead of its middle. It took 18 metres for the length of every light ship, and a Gnat has six. So its shots seemed to begin six metres behind its barrels.
 
+**Figures behind the dials.** The displays came from another branch and met this seat for the first time when both were joined. In the look called Ember two round instruments stand between the screens. Here the screens are so close together that the hull's "100" and half of the enemy's name lay behind them. The test that looks for words over words said nothing, because a dial is no word. Now it knows dials as well, and it found a second place at once: while docking, on a picture of 1920 by 1200, an answer ran under the speed. In a tub as narrow as this one the words now move outwards, as far as the dials need; on no other ship does anything change, not by a pixel.
+
 ## Further reading
 
 - Photographs of the Rutan Boomerang and of the Blohm & Voss BV 141: two aircraft whose sides have next to nothing in common, and which flew well.

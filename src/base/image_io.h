@@ -14,6 +14,9 @@ bool read_image(const std::filesystem::path& file, uint32_t& width, uint32_t& he
 bool read_image_memory(const uint8_t* data, size_t size, const char* name, uint32_t& width, uint32_t& height,
                        std::vector<uint8_t>& rgba);
 
+// How many pixels it has, without unpacking it. 0: not a PNG or JPEG that we read.
+uint64_t image_pixels_memory(const uint8_t* data, size_t size);
+
 // Reads a Radiance .hdr file as linear light, top row first. Logs and returns
 // false if it is missing, damaged, cut off, or wider or higher than max_size.
 bool read_hdr(const std::filesystem::path& file, uint32_t max_size, uint32_t& width, uint32_t& height,

@@ -584,6 +584,17 @@ const ArrivedMesh* Meshes::find(Handle mesh) const
     return found != parts_->items.end() && found->second->handle == mesh && found->second->state == Parts::State::Ready && !found->second->unwanted ? &found->second->mesh : nullptr;
 }
 
+MeshShape shape_of(const ArrivedMesh& mesh)
+{
+    MeshShape shape;
+    for (const ArrivedPiece& piece : mesh.pieces) {
+        const Arrival& a = piece.arrival;
+        for (size_t i = 0; i < a.rows.size() && i < a.draws.size(); ++i) shape.parts.push_back({a.rows[i].first_index, a.draws[i].index_count, a.rows[i].first_vertex, a.draws[i].double_sided});
+        for (const Primitive& part : a.data.primitives) shape.min = glm::min(shape.min, part.min), shape.max = glm::max(shape.max, part.max);
+    }
+    return shape;
+}
+
 bool Meshes::ready(Handle mesh) const { return find(mesh) != nullptr; }
 
 std::string Meshes::refused(Handle mesh) const

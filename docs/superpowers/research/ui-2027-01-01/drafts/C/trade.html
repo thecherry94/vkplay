@@ -1,0 +1,98 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="look.css"><script src="grid.js"></script>
+<style>
+.veil{inset:0;background:linear-gradient(90deg,rgba(8,9,10,.80) 0,rgba(8,9,10,.80) 40%,rgba(8,9,10,.72) 47%,rgba(8,9,10,.88) 54%,rgba(8,9,10,.92) 100%)}
+.row.on{z-index:0}.row.on::before{content:'';position:absolute;inset:0 -114px 0 -14px;z-index:-1;background:linear-gradient(90deg,rgba(255,91,46,.22),rgba(255,91,46,.08))}
+.row{position:absolute;left:112px;width:954px;height:88px;border-top:1.5px solid var(--hair)}
+.row .ic{left:0;top:20px;width:48px;height:48px}
+.row .nm{position:absolute;left:84px;top:24px}
+.row .st{position:absolute;left:394.7px;top:27px;width:400px;font-size:28px;color:var(--grey1)}
+.row .pr{position:absolute;right:0;top:20px;font-size:44px;font-weight:300;line-height:1.1}
+.row.off .nm,.row.off .st{color:var(--grey2);font-weight:450}
+.ic *{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+</style>
+<div class="scene" style="background-image:url(../base/berth.png);background-position:-345px 20px;background-size:3840px;filter:blur(30px) saturate(.15) brightness(.72)"></div>
+<div class="at veil"></div>
+<script>grid([196], [0, 2, 6, 9, 12])</script>
+
+<!-- head: who and where, and what he has -->
+<div class="at hint" style="left:112px;top:84px"><span class="key">Esc</span><span>back</span></div>
+<div class="at t" style="left:506.7px;top:62px">Trade</div>
+<div class="at l" style="left:760px;top:106px;font-size:30px">Kestrel</div>
+<div class="at r" style="right:506px;top:68px"><div class="v" style="font-size:60px;font-weight:220">4<span class="g2" style="font-size:36px;font-weight:350;letter-spacing:0"> of 16 t</span></div></div>
+<div class="at l r" style="right:506px;top:140px">in the hold</div>
+<div class="at r" style="right:112px;top:68px"><div class="v" style="font-size:60px;font-weight:220">12,480</div></div>
+<div class="at l r" style="right:112px;top:140px">credits</div>
+
+<!-- what is traded -->
+<div id="list"></div>
+<script>
+const icon = {
+ parts:'<circle cx="24" cy="24" r="17"/><circle cx="24" cy="24" r="6.5"/><path d="M24 2v5M24 41v5M2 24h5M41 24h5M8.4 8.4l3.6 3.6M36 36l3.6 3.6M39.6 8.4L36 12M12 36l-3.6 3.6"/>',
+ plates:'<path d="M4 15L24 6l20 9-20 9zM4 24l20 9 20-9M4 33l20 9 20-9"/>',
+ fuel:'<path d="M12 10h24v32H12zM18 10V5h12v5M12 19h24M12 33h24"/>',
+ food:'<path d="M24 44V20M24 30c-9 0-13-5-13-12 8 0 13 4 13 12zM24 23c0-9 5-14 13-15 0 9-4 15-13 15z"/>',
+ ore:'<path d="M6 31L13 13l15-7 14 11 1 15-12 10-17-1zM13 13l12 11 17-7M25 24l-11 17M25 24l6 18"/>',
+ ice:'<path d="M24 4v40M6.7 14l34.6 20M41.3 14L6.7 34M18 7l6 6 6-6M18 41l6-6 6 6"/>'};
+let h = '', y = 250;
+const head = (a, b, c) => { h += `<div class="at l" style="left:112px;top:${y}px;${b ? '' : ''}">${a}</div>` + (b ? `<div class="at l" style="left:506.7px;top:${y}px">${b}</div><div class="at l r" style="left:766px;width:300px;top:${y}px">${c}</div>` : ''); y += 48; };
+const row = (k, name, store, price, full, cls = '') => {
+  h += `<div class="row ${cls}" style="top:${y}px"><svg class="ic" viewBox="0 0 48 48" style="color:${cls == 'off' ? 'var(--line)' : cls == 'on' ? 'var(--signal)' : 'var(--white)'}">${icon[k]}</svg><div class="nm h">${name}</div><div class="st">${store}</div><div class="pr">${price}</div>` +
+    (full ? `<div class="at" style="left:394.7px;top:70px;width:300px;height:2px;background:var(--line)"></div><div class="at" style="left:394.7px;top:68.5px;width:${300 * full}px;height:5px;background:var(--white)"></div>` : '') + `</div>`; y += 88; };
+head('Kestrel sells', 'In store', 'You pay a tonne'); var chosen = y; row('parts', 'Parts', '152 t', '238', 0, 'on'); y += 52;
+head('Kestrel buys', 'In store', 'You get a tonne'); row('plates', 'Plates', '1,080 of 1,610 t', '117', 1080 / 1610); row('fuel', 'Fuel', '805 of 910 t', '82', 805 / 910); row('food', 'Food', '758 of 1,190 t', '78', 758 / 1190); y += 52;
+head('Not traded here'); row('ore', 'Ore', '', '', 0, 'off'); row('ice', 'Ice', '', '', 0, 'off');
+document.getElementById('list').innerHTML = h;
+// the signal line: what is chosen, and all about it, stand on the same line
+document.write(`<svg class="glow" width="2560" height="1440" style="left:0;top:0"><path d="M112 ${chosen + 88}H1960" fill="none" stroke="#ff5b2e" stroke-width="3"/><rect x="92" y="${chosen}" width="6" height="88" fill="#ff5b2e"/></svg>`);
+</script>
+
+<!-- the chosen one -->
+<div class="at t" style="left:1296px;top:250px;font-size:112px;font-weight:140;margin-left:-6px">Parts</div>
+<div class="at b" style="left:1296px;top:412px;width:690px">Pumps, bearings, seals: whatever turns wears out in the end. Everybody needs them, and only Kestrel makes them.</div>
+<div class="at l" style="left:1296px;top:552px">Made in Kestrel’s own halls, from plates</div>
+<svg id="draw" width="480" height="340" style="left:1984px;top:226px" viewBox="0 0 480 340"></svg>
+<script>{ // a bearing, drawn apart along its axis; the nearest last, each hides what is behind
+ const d = [], ax = Math.cos(-.42), ay = Math.sin(-.42), K = .36, rot = -24, a = rot * Math.PI / 180, X = 232, Y = 176, INK = '#0c0d0e';
+ const el = (t, r, w = 1.7, o = 1, f = 'none') => d.push(`<ellipse cx="${X + t * ax}" cy="${Y + t * ay}" rx="${r * K}" ry="${r}" transform="rotate(${rot} ${X + t * ax} ${Y + t * ay})" fill="${f}" stroke="#f1f0ec" stroke-width="${w}" stroke-opacity="${o}"/>`);
+ const axis = (p, q) => d.push(`<line x1="${X + p * ax}" y1="${Y + p * ay}" x2="${X + q * ax}" y2="${Y + q * ay}" stroke="#969a9b" stroke-width="1.4" stroke-dasharray="26 7 4 7"/>`);
+ const tube = (t, r, len) => { const nx = -Math.sin(a) * r, ny = Math.cos(a) * r, c = [X + t * ax, Y + t * ay], e = [X + (t + len) * ax, Y + (t + len) * ay];
+  d.push(`<path d="M${c[0] - nx} ${c[1] - ny}L${e[0] - nx} ${e[1] - ny}A${r * K} ${r} ${rot} 0 1 ${e[0] + nx} ${e[1] + ny}L${c[0] + nx} ${c[1] + ny}Z" fill="${INK}" stroke="#f1f0ec" stroke-width="1.7"/>`); el(t, r, 1.9, 1, INK); };
+ axis(214, 246); tube(186, 36, 16); el(186, 22); axis(130, 186);
+ tube(86, 62, 44); el(86, 56, 1, .55); el(86, 44); axis(18, 86);
+ el(14, 78, 1, .5);
+ for (let i = 0; i < 14; i++) { const q = i / 14 * 2 * Math.PI, x = Math.cos(q) * 78 * K, y = Math.sin(q) * 78; d.push(`<circle cx="${X + 14 * ax + x * Math.cos(a) - y * Math.sin(a)}" cy="${Y + 14 * ay + x * Math.sin(a) + y * Math.cos(a)}" r="12" fill="${INK}" stroke="#f1f0ec" stroke-width="1.7"/>`); }
+ axis(-50, 2); tube(-96, 104, 44); el(-96, 84); el(-96, 78, 1, .55); axis(-152, -96);
+ tube(-182, 46, 26); el(-182, 30); axis(-236, -182);
+ document.getElementById('draw').innerHTML = d.join(''); }</script>
+
+<!-- who pays what, how far away -->
+<svg id="map" width="1152" height="330" style="left:1296px;top:626px"></svg>
+<script>{
+ const W = 1152, base = 262, km = 52, per = 3.6, s = [];
+ s.push(`<line x1="0" x2="${W}" y1="${base}" y2="${base}" stroke="#f1f0ec" stroke-width="2"/>`);
+ for (let k = 0; k <= 22; k++) s.push(`<line x1="${k * km}" x2="${k * km}" y1="${base}" y2="${base + (k % 5 ? 7 : 14)}" stroke="#969a9b" stroke-width="1.5"/>`);
+ const T = (x, y, t, size, w, c = '#f1f0ec', a = 'start', e = '') => s.push(`<text x="${x}" y="${y}" font-size="${size}" font-weight="${w}" fill="${c}" text-anchor="${a}" ${e}>${t}</text>`);
+ const at = (k, pays, name, what, side, best) => { const x = k * km, y = base - (pays - 238) * per, a = side < 0 ? 'end' : 'start', dx = side * 20;
+  s.push(`<line x1="${x}" x2="${x}" y1="${base}" y2="${y}" stroke="#f1f0ec" stroke-width="${best ? 5 : 2}"/><circle cx="${x}" cy="${y}" r="${best ? 9 : 6}" fill="${best ? '#f1f0ec' : '#0b0c0d'}" stroke="#f1f0ec" stroke-width="2"/>`);
+  T(x + dx, y + 16, pays, best ? 76 : 56, best ? 170 : 220, '#f1f0ec', a, 'letter-spacing="-2"'); T(x + dx, y + 57, `${name}<tspan font-weight="460" font-size="26" fill="#969a9b">  ${what}</tspan>`, 30, 620, '#f1f0ec', a, 'xml:space="preserve"');
+  T(x, base + 48, k + ' km', 25, 480, '#c3c5c4', 'middle'); };
+ at(9, 264, 'Rook', 'the Watch', -1); at(11, 291, 'Wren', 'a habitat', 1, true); at(17, 276, 'Plover', 'a farm', 1);
+ T(0, base - 65, '238', 56, 220, '#f1f0ec', 'start', 'letter-spacing="-2"'); T(0, base - 24, 'Kestrel<tspan font-weight="460" font-size="26" fill="#969a9b">  here</tspan>', 30, 620, '#f1f0ec', 'start', 'xml:space="preserve"');
+ document.getElementById('map').innerHTML = s.join(''); }</script>
+<div class="at l" style="left:1296px;top:620px">What others pay for a tonne, and how far away they are</div>
+
+<!-- how much -->
+<div class="at l" style="left:1296px;top:984px">How much</div>
+<svg id="hold" width="1152" height="90" style="left:1296px;top:1034px"></svg>
+<script>{ const s = [], w = 60.75, g = 12; for (let i = 0; i < 16; i++) { const x = i * (w + g); s.push(`<rect x="${x}" y="0" width="${w}" height="28" fill="${i < 4 ? '#c3c5c4' : '#ff5b2e'}"/>`); }
+ s.push(`<text x="0" y="64" font-size="26" font-weight="480" fill="#c3c5c4">4 t on board</text><text x="${4 * 72.75}" y="64" font-size="26" font-weight="480" fill="#c3c5c4">12 t more, and the hold is full</text>`);
+ document.getElementById('hold').innerHTML = s.join(''); }</script>
+
+<div class="at hint r" style="right:112px;top:972px"><span class="key">A</span><span class="key" style="margin-left:-4px">D</span>less, more</div>
+
+<!-- what comes of it, and the one button -->
+<div class="at n" style="left:1284px;top:1158px;font-size:204px">636</div>
+<div class="at h" style="left:1640px;top:1156px;line-height:1.2;font-size:34px">credits more<br>at Wren</div>
+<div class="at l" style="left:1640px;top:1250px;line-height:1.36">pay 2,856 here<br>get 3,492 there</div>
+<div class="at button" style="left:1888px;top:1228px;width:560px;height:106px"><span>Buy 12 t</span><span class="key">Enter</span></div>
+<div class="at hint" style="left:112px;top:1368px"><span class="key">W</span><span class="key" style="margin-left:-4px">S</span>choose</div>

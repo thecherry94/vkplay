@@ -57,9 +57,10 @@ size_t ship_in_row(const Purse& purse, int row);
 
 // All that is said on the screen there.
 struct WorkshopBar {
-    std::string name, value; float now = 0, then = 0;       // shares of the best there is: what he has, and what he looks at
+    std::string name, value;
     std::string says = {};              // against his own, in words: "53 % more"; empty: there is nothing to compare
     int better = 0;                     // 1 better, -1 worse than his own
+    float by = 0;                       // and by how much, as a share of his own: 0.5 is half as much again, or half of it gone
 };
 struct Card { std::string name, says; };
 struct WorkshopRow {
@@ -68,14 +69,20 @@ struct WorkshopRow {
     std::string group = {};             // over the first one of a group
     int level = 0, of = 0;              // small blocks: how far it is, or how hard
     int bay = -1;                       // of a place: its number
+    int size = 0;                       // of a place for weapons: 1 to 4; 0: nobody asks
+    uint8_t buttons = 0;                // that fire it: 1 the left one, 2 the right one
 };
+struct WorkshopFact { std::string name, value, unit; };
 struct WorkshopSeen {
     std::vector<Card> cards;            // the rooms, while he chooses one
     std::vector<WorkshopRow> places, offers;
     bool aims = false, by_hand = false; // there are two ways to aim this one, and which of them he looks at
     std::string title, kind, text, how, button;     // of what he looks at; button: empty if there is nothing to pay
     std::string ability, does;          // of a ship: what the key B does there, its name and in words
-    std::string needs;                  // in place of a button that he cannot press: what is missing
+    std::string needs, advice;          // in place of a button that he cannot press: what is missing, or that it is his already; and what he can do instead
     std::vector<WorkshopBar> bars;
+    std::string than;                   // what they are measured against: "your beam laser"; empty: with nothing, he looks at his own
+    std::string ship;                   // the one that stands there,
+    std::vector<WorkshopFact> whole;    // and what it can do as a whole, whatever part he looks at
 };
 WorkshopSeen workshop_seen(const Journey& journey);

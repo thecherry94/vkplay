@@ -6,7 +6,10 @@
 #include "base/log.h"
 #include "base/mesh.h"
 #include "base/pipeline.h"
+#include "base/ui.h"
+#include "base/ui_light.h"
 #include "base/vk_util.h"
+#include "scenes/shapes/sample_display.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <imgui.h>
@@ -64,6 +67,7 @@ public:
     bool resize(Gpu& gpu, VkExtent2D extent) override;
     bool draw(const SceneFrame& frame) override;
     void ui() override;
+    bool set(std::string_view name, float value) override;
     CameraPose start_pose() const override;
     void destroy(Gpu& gpu) override;
 
@@ -86,6 +90,8 @@ private:
     float sun_azimuth_ = glm::degrees(std::atan2(kToSun.x, kToSun.z));
     float sun_elevation_ = glm::degrees(std::asin(kToSun.y));
     bool show_normals_ = false;
+    int display_ = 0;                         // a display over the picture, and its light (base/ui_light.h)
+    UiLight light_;
 };
 
 bool ShapesScene::create(Gpu& gpu, const SceneInit& init)
@@ -295,6 +301,22 @@ void ShapesScene::ui()
     ImGui::SliderFloat("sun azimuth", &sun_azimuth_, -180.0f, 180.0f, "%.0f deg");
     ImGui::SliderFloat("sun elevation", &sun_elevation_, 0.0f, 90.0f, "%.0f deg");
     ImGui::Checkbox("show normals", &show_normals_);
+    ImGui::Combo("a display", &display_, "none\0beside the picture\0over all of it\0");
+    if (display_ == 0) return;
+    ImGui::SliderFloat("its glow", &light_.glow, 0, 1);
+    ImGui::Checkbox("the picture behind it", &light_.backdrop);
+    ui_light_want(light_);
+    const glm::vec2 size = ui_size();
+    sample_display(*ImGui::GetBackgroundDrawList(), {size.x, size.y}, ui_backdrop(), display_ == 2);
+}
+
+bool ShapesScene::set(std::string_view name, float value)
+{
+    if (name == "display") display_ = value >= 2 ? 2 : value >= 1 ? 1 : 0;
+    else if (name == "glow") light_.glow = value;
+    else if (name == "backdrop") light_.backdrop = value != 0;
+    else return false;
+    return true;
 }
 
 CameraPose ShapesScene::start_pose() const

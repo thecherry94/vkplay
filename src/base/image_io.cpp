@@ -27,6 +27,13 @@ bool read_image(const std::filesystem::path& file, uint32_t& width, uint32_t& he
     return read_image_memory(bytes.data(), bytes.size(), path_text(file).c_str(), width, height, rgba);
 }
 
+uint64_t image_pixels_memory(const uint8_t* data, size_t size)
+{
+    int w = 0, h = 0, channels = 0;
+    if (size > INT_MAX || !stbi_info_from_memory(data, static_cast<int>(size), &w, &h, &channels) || static_cast<uint32_t>(std::max(w, h)) > kMaxTextureSize) return 0;
+    return static_cast<uint64_t>(w) * static_cast<uint64_t>(h);
+}
+
 bool read_image_memory(const uint8_t* data, size_t size, const char* name, uint32_t& width, uint32_t& height,
                        std::vector<uint8_t>& rgba)
 {

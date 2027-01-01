@@ -190,7 +190,7 @@ void holes_clear(ShipKind kind)
 {
     const bool gnat = is_gnat(kind);
     const float small = gnat ? 0.4f : 1;                   // of its holes, jacks and doors, against those of the others
-    const std::string name = kind == ShipKind::Shrike ? "shrike" : kind == ShipKind::Buzzard ? "buzzard" : kind == ShipKind::Harrier ? "harrier" : kind == ShipKind::Lancer ? "lancer" : gnat ? "gnat" : "gyrfalcon", folder = VKPLAY_SOURCE_ASSETS "/models/space/";
+    const std::string name = kind == ShipKind::Shrike ? "shrike" : kind == ShipKind::Buzzard ? "buzzard" : kind == ShipKind::Harrier ? "harrier" : kind == ShipKind::Lancer ? "lancer" : kind == ShipKind::Bulwark ? "bulwark" : gnat ? "gnat" : "gyrfalcon", folder = VKPLAY_SOURCE_ASSETS "/models/space/";
     std::map<std::string, std::vector<glm::vec3>> points;
     std::map<std::string, std::pair<glm::vec3, glm::vec3>> boxes;
     std::vector<std::array<glm::vec3, 3>> hull;
@@ -225,7 +225,8 @@ void holes_clear(ShipKind kind)
     }
     const auto is_door = [](const std::string& mesh) { return mesh.find("_door_") != std::string::npos; };
     const auto weapon = [](const std::string& mesh) { return mesh.starts_with("arm_") || mesh.starts_with("fighter_") || mesh == "lancer_lance"; };
-    const bool lancer = kind == ShipKind::Lancer;
+    const bool lancer = kind == ShipKind::Lancer, raiders = lancer || kind == ShipKind::Bulwark || kind == ShipKind::Gnat;
+    const int weapons_of_it = gnat ? 2 : lancer ? 3 : kind == ShipKind::Shrike || kind == ShipKind::Bulwark ? 4 : 5;
     struct Hole { glm::mat4 in; float wide, long_, floor = 0; };           // from the ship into its frame
     std::vector<Hole> holes;
     const Mounts shut = mounts_of(kind, 0, 0, {0, 0, -1}, 0, arms_built(kind));
@@ -241,7 +242,7 @@ void holes_clear(ShipKind kind)
         const float wide = -2 * boxes[mesh].first.x, deep = 2 * boxes[mesh].second.z;
         holes.push_back({glm::inverse(glm::translate(part.at, glm::vec3(-wide / 2, 0, 0))), wide, deep});
     }
-    expect(holes.size() == (gnat ? 2u : lancer ? 3u : kind == ShipKind::Shrike ? 4u : 5u), "a hole for each weapon");
+    expect(holes.size() == static_cast<size_t>(weapons_of_it), "a hole for each weapon");
     // book-begin: open-holes
     // Nothing of the hull lies over its floor: from outside one looks into each, in the middle and beside it.
     float shallow = 9;
@@ -270,7 +271,7 @@ void holes_clear(ShipKind kind)
         for (const bool fixed : {false, true})
             for (const glm::vec2 turns : {glm::vec2(0), glm::vec2(1, 0), glm::vec2(-1, 0), glm::vec2(0, 1), glm::vec2(0, -1), glm::vec2(0.7f, 0.7f), glm::vec2(-0.7f, 0.7f), glm::vec2(0.7f, -0.7f), glm::vec2(-0.7f, -0.7f)})
                 for (int step = 0; step <= 44; ++step) {
-                    if (lancer && (made > 0 || fixed)) continue;               // nobody gives him other weapons
+                    if (raiders && (made > 0 || fixed)) continue;              // nobody gives them other weapons
                     if ((step < 34 || fixed) && turns != glm::vec2(0)) continue;                 // before that they all look ahead
                     Arms arms = arms_built(kind);
                     for (size_t slot = 0; slot < 3; ++slot) arm_put(arms, slot, made);
@@ -329,13 +330,13 @@ void holes_clear(ShipKind kind)
                 }
     std::printf("%s: %.1f cm into a door, %.1f cm into a wall; shut, all of it lies %.0f cm below the skin; %s; %s\n", name.c_str(), static_cast<double>(100 * worst_door), static_cast<double>(100 * worst_wall), static_cast<double>(-100 * highest), which.c_str(), wall.c_str());
     std::printf("%s: %d jacks, joints %.1f mm apart at most, %.0f cm of each rod in reserve, %.1f cm into a floor\n", name.c_str(), jacks, static_cast<double>(1000 * worst_joint), static_cast<double>(100 * least_rod), static_cast<double>(100 * worst_floor));
-    expect(worst_joint < 0.002f && jacks == (gnat ? 2 : lancer ? 3 : kind == ShipKind::Shrike ? 4 : 5), "every joint holds");
+    expect(worst_joint < 0.002f && jacks == weapons_of_it, "every joint holds");
     expect(least_rod > 0.03f, "the ram is long enough, and not too long");
     expect(worst_floor < 0.012f, "nothing goes through a floor");
     expect(worst_door < 0.012f, "nothing goes through a door");
     expect(worst_wall < 0.012f, "nothing goes through a wall");
     expect(highest < -0.09f * small, "it lies below its doors");
-    if (lancer || kind == ShipKind::Gnat) return;                        // the rules shoot out of the middle of raiders
+    if (raiders) return;                        // the rules shoot out of the middle of raiders
     Hulls hulls;                                       // the rules shoot from where one sees the mouths
     expect(hulls_load(VKPLAY_SOURCE_ASSETS "/game/hulls", hulls).empty(), "shapes and parts");
     const Mounts out = mounts_of(kind, 0, 1, {0, 0, -1}, 0, arms_built(kind));
@@ -1029,43 +1030,7 @@ void spots()
     expect(corners > 50000 && off < corners / 50 && far_apart < corners / 50 && around > 50, "a net lies on the shield");
 }
 
-// The pointer on the screen of a station: every page, every row that is shown and every button can be hit, on wide and narrow pictures, and nothing beside them.
-void desk_pointer()
-{
-    for (const glm::vec2 size : {glm::vec2(2560, 1440), glm::vec2(1280, 720), glm::vec2(1024, 768), glm::vec2(3440, 1440)}) {
-        HudFacts::Desk d;
-        d.on = true, d.home = true, d.cards.resize(5);
-        const auto hits = [&] {
-            std::set<int> cards, rows, buttons;
-            bool back = false;
-            for (float y = 0; y < size.y; y += 6) for (float x = 0; x < size.x; x += 6) {
-                const DeskAt at = desk_at(d, size, {x, y});
-                cards.insert(at.card), rows.insert(at.row), buttons.insert(at.button), back |= at.back;
-                expect((at.card >= 0) + (at.row >= 0) + (at.button != 0) + at.back <= 1, "one thing at a time");
-            }
-            expect(back != d.home, "a way back from everywhere but the cards");
-            return std::tuple(cards, rows, buttons);
-        };
-        using Ints = std::set<int>;
-        expect(hits() == std::tuple(Ints{-1, 0, 1, 2, 3, 4}, Ints{-1}, Ints{0}), "five cards, and nothing else");
-        d.home = false;
-        expect(hits() == std::tuple(Ints{-1}, Ints{-1}, Ints{0}), "an empty list");
-        d.rows.resize(3), d.rows[1].more = "Buy", d.rows[2].more = "Buy", d.rows[2].less = "Sell";
-        expect(std::get<1>(hits()) == Ints{-1, 0, 1, 2} && std::get<2>(hits()) == Ints{0}, "three rows, and the first has no button");
-        d.row = 1;
-        expect(std::get<2>(hits()) == Ints{0, 1}, "one button");
-        d.row = 2;
-        expect(std::get<2>(hits()) == Ints{-1, 0, 1}, "two buttons");
-        d.rows.resize(12);
-        for (d.row = 0; d.row < 12; ++d.row) {
-            const Ints rows = std::get<1>(hits());
-            expect(rows.size() == 7 && rows.contains(d.row) && (d.row == 11 || rows.contains(d.row + 1)), "a long list shows the chosen row and the next one");
-        }
-        expect(desk_at(d, size, {-5, 1e6f}).row == -1 && desk_at({}, size, size * 0.5f).row == -1, "nothing there");
-    }
-}
-
-// The same in the hall below the pad: every card, part, offer, way to aim and button can be hit, one at a time, on wide and narrow pictures.
+// The pointer in the hall below the pad: every card, part, offer, way to aim and button can be hit, one at a time, on wide and narrow pictures.
 void shop_pointer()
 {
     using Ints = std::set<int>;
@@ -1104,7 +1069,7 @@ int main(int argc, char** argv)
     arrivals();
     lasers_of_a_harrier();
     a_trigger_loads_first();
-    holes_clear(ShipKind::Shrike), holes_clear(ShipKind::Gyrfalcon), holes_clear(ShipKind::Buzzard), holes_clear(ShipKind::Harrier), holes_clear(ShipKind::Lancer), holes_clear(ShipKind::Gnat), holes_clear(ShipKind::GnatOwn);
+    holes_clear(ShipKind::Shrike), holes_clear(ShipKind::Gyrfalcon), holes_clear(ShipKind::Buzzard), holes_clear(ShipKind::Harrier), holes_clear(ShipKind::Lancer), holes_clear(ShipKind::Bulwark), holes_clear(ShipKind::Gnat), holes_clear(ShipKind::GnatOwn);
     nothing_clips(VKPLAY_SOURCE_ASSETS "/models/space/fighter/fighter.gltf");
     helping();
     following(), looking(), what_hands_hold();
@@ -1119,7 +1084,7 @@ int main(int argc, char** argv)
     advice();
     explosions();
     spots();
-    desk_pointer(), shop_pointer();
+    shop_pointer();
     if (g_failures == 0) std::printf("hands, eyes and marks agree\n");
     return g_failures ? 1 : 0;
 }

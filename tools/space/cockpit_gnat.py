@@ -284,6 +284,6 @@ def rear():
 if __name__ == "__main__":
     begin()
     room(EYES, [(r[0] + EYES[2], (r[1], r[2] + EYES[1]), (s[1], s[2] + EYES[1]), r[2] + EYES[1]) for r, s in zip(ROOF, SILL)], STUFF, wall=WALL, back=BACK)
-    lining(), coaming(), board(), consoles(), below(), seat(), rear()
+    lining(), coaming(), board(), consoles(), below(), seat(soft=(0.015, 0.018)), rear()
     kit.throttle = lever
     finish(sys.argv[sys.argv.index("--") + 1], "gnat", lights=(1.0, 0.78, 0.50))

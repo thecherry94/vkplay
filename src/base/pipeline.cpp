@@ -100,7 +100,7 @@ static bool make(Gpu& gpu, const GraphicsPipelineDesc& desc, VkPipeline& out)
         .alphaBlendOp = VK_BLEND_OP_ADD,
         .colorWriteMask = no_blending.colorWriteMask,
     };
-    std::vector<VkPipelineColorBlendAttachmentState> blend_attachments(color_count, desc.adds ? adding : no_blending);
+    std::vector<VkPipelineColorBlendAttachmentState> blend_attachments(color_count, desc.blend ? *desc.blend : desc.adds ? adding : no_blending);
     for (uint32_t i = desc.written_colors; i < color_count; ++i) blend_attachments[i].colorWriteMask = 0;
     const VkPipelineColorBlendStateCreateInfo blend = {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,

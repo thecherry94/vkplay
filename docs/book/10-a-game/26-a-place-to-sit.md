@@ -38,7 +38,7 @@ The panels for radio and talk go the same way, onto a pane that floats beside th
 **A radar.** A disc floats before the middle screen. Ahead is away from the pilot, and what is above or below stands on a stalk. The distance is squeezed by a logarithm, so that two kilometres and a half
 have more than half of the room: that is where a fight happens.
 
-{{code: src/scenes/space/hud_cockpit.cpp#radar}}
+{{code: src/scenes/space/hud_parts.cpp#radar}}
 
 **A heavy head.** A push into the seat moves the eyes back by a few centimetres, a turn moves them to the side. The cockpit stays, so near things move against far ones, and one feels the ship without a
 number changing.
@@ -51,7 +51,7 @@ The model comes from `tools/space/cockpit.py`, its pictures from `tools/space/pa
 
 {{code: src/scenes/space/cockpit.cpp#screens}}
 
-{{file: src/scenes/space/hud_cockpit.cpp}} says what is on them. `LookAround` in `steering.h` turns the head. The weapons are still aimed with the camera that has not looked around, or a glance to the
+{{file: src/scenes/space/hud_cockpit.cpp}} says what is on them and what floats over them, in each of the three looks; the instruments themselves (`hud_parts.h`) are the same that stand at the lower edge when one looks from behind. `LookAround` in `steering.h` turns the head. The weapons are still aimed with the camera that has not looked around, or a glance to the
 side would move the aim.
 
 On an RTX 3080 at 2560x1440 a picture takes 5.5 milliseconds in first person and 4.9 from behind the ship. Most of the difference is light: 0.74 instead of 0.28 milliseconds for the paths, since a
@@ -66,6 +66,10 @@ middle of the picture, where they must meet nothing. It also turns the head, let
 
 **A board without screens.** In the first picture there was a black hole under the hood. The screens were there, but the deck that lies before the windscreen began 20 centimetres too far back, and its end
 stood in front of them. Black on black does not tell what it is. A small program that sends a ray for each letter and prints what it meets showed it at once.
+
+**Letters that were left out.** ImGui does not draw a letter that lies outside of the picture, which saves work. On a pane a letter is not yet where it seems to be: it is moved afterwards. What was written above the upper edge of a screen, to float over it, had a height below zero and was not there. A test that only noted what had been written found nothing wrong, so now it counts the letters as well.
+
+**Panes for one pilot only.** Radio and talk hung before the eyes of the Sparrow's pilot, whose place was written into the code. Then ships got seats of their own, with the eyes elsewhere, and in the Harrier the panes hung almost three metres behind the pilot. Whatever is behind him is not drawn, so nothing looked wrong. Now they are counted from the eyes of whoever sits there.
 
 **Letters that were too narrow.** The panes beside the frame were turned by 24 degrees, away from the pilot instead of towards him. It looked fine from afar, only the words were hard to read.
 

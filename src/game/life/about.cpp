@@ -1,6 +1,7 @@
 #include "game/life/about.h"
 
 #include "game/journey.h"
+#include "game/life/market.h"
 
 #include <algorithm>
 #include <format>
@@ -38,23 +39,6 @@ const char* is(Ware w)
 }
 std::string percent(double share) { return std::format("{:.0f} percent", 100 * share); }
 
-// All stations where that is wanted, or made, the ones that pay best first.
-std::string where(const Journey& j, uint32_t but, Ware ware, bool wanted)
-{
-    const Life& life = *j.traffic.life;
-    const auto w = static_cast<size_t>(ware);
-    std::vector<std::pair<double, std::string>> all;
-    for (uint32_t i = 0; i < life.posts.size(); ++i) {
-        const Post& p = life.posts[i];
-        if (i == but || p.keeps_away <= 0 || (wanted ? p.makes[w] >= 0 : p.makes[w] <= 0)) continue;
-        all.push_back({wanted ? -price_middle(p, ware) : price_middle(p, ware), p.name});
-    }
-    std::ranges::sort(all);
-    std::string out;
-    for (size_t i = 0; i < std::min<size_t>(all.size(), 3); ++i) out += (i ? ", " : "") + all[i].second;
-    return out.empty() ? "nobody near" : out;
-}
-
 }   // namespace
 
 const char* post_is(Post::Kind k)
@@ -73,6 +57,22 @@ const char* post_is(Post::Kind k)
     }
 }
 
+const char* post_in_short(Post::Kind k) { return k == Kind::Watch ? "the Watch" : k == Kind::Shabby ? "not registered" : post_is(k); }
+const char* post_sign(const Post& p)
+{
+    switch (p.kind) {
+    case Kind::Port: return "kestrel";
+    case Kind::Habitat: return "habitat";
+    case Kind::Smelter: return "smelter";
+    case Kind::Farm: return "farm";
+    case Kind::Depot: return "tank";
+    case Kind::Store: return "store";
+    case Kind::Watch: return "watch";
+    case Kind::Power: return "power";
+    default: return "unlisted";
+    }
+}
+
 std::string minutes(double seconds)
 {
     if (seconds < 90) return std::format("{:.0f} s", std::max(0.0, seconds));
@@ -87,6 +87,17 @@ std::string thousands(double number)
 }
 
 // book-begin: about
+Danger job_danger(const Job& job)
+{
+    switch (job.kind) {
+    case Job::Kind::Raiders: return {"medium", 2};
+    case Job::Kind::Nest: return {"high", 3};
+    case Job::Kind::Corvette: return {"very high", 4};
+    case Job::Kind::Smuggle: return {"the Watch", 2};
+    default: return {"low", 1};
+    }
+}
+
 About job_about(const Journey& j, const Job& job, bool his)
 {
     const Life& life = *j.traffic.life;
@@ -101,40 +112,40 @@ About job_about(const Journey& j, const Job& job, bool his)
     case Job::Kind::Haul: {
         const auto w = static_cast<size_t>(job.ware);
         const double full = to.most[w] > 0 ? to.has[w] / to.most[w] : 0;
-        a.kind = "DELIVERY", a.icon = 'h', a.by = std::format("{} Control, for {}{}", from.name, to.owner == Owner::Port ? "" : "the ", owner);
+        a.kind = "DELIVERY", a.sign = "hold", a.by = std::format("{} Control, for {}{}", from.name, to.owner == Owner::Port ? "" : "the ", owner);
         a.text = std::format("{}, the {}, {} {}: {} of its stores are left. {} ", to.name, post_is(to.kind), full < 0.2 ? "is almost out of" : full < 0.45 ? "is running short of" : "is using up its", kWareNames[w], percent(full), without(to.kind, job.ware));
         a.text += his ? std::format("The {:.0f} tonnes are in your hold and belong to them. They are unloaded as soon as you dock at {}.", job.tonnes, to.name) : std::format("Take {:.0f} tonnes from our stores to them. The load goes into your hold at once and costs you nothing; it is unloaded as soon as you dock there.", job.tonnes);
         fact("Cargo", his ? std::format("{:.0f} t, on board", job.tonnes) : std::format("{:.0f} t, {:.0f} t free", job.tonnes, hold_room(j.purse) - hold_used(j.purse)));
-        fact("Distance", std::format("{:.0f} km", km)), fact("Danger", "low"), fact("Standing", owner + " +2");
+        fact("Distance", std::format("{:.0f} km", km)), fact("Danger", job_danger(job).word), fact("Standing", owner + " +2");
         break;
     }
     case Job::Kind::Passenger:
-        a.kind = "PASSENGER", a.icon = 'p', a.by = job.who;
+        a.kind = "PASSENGER", a.sign = "person", a.by = job.who;
         a.text = std::format("{} {}. {}", job.who, job.why, his ? std::format("Your passenger sits behind you and leaves the ship when you dock at {}.", to.name) : std::format("There is a seat behind yours, and no ferry leaves for {}, the {}, in time. A passenger takes no room in the hold, and is paid for on arrival. If the ship is lost, so is the pay.", to.name, post_is(to.kind)));
-        fact("To", to.name), fact("Distance", std::format("{:.0f} km", km)), fact("Danger", "low"), fact("Standing", owner + " +2");
+        fact("To", to.name), fact("Distance", std::format("{:.0f} km", km)), fact("Danger", job_danger(job).word), fact("Standing", owner + " +2");
         break;
     case Job::Kind::Raiders: {
-        a.kind = "BOUNTY", a.icon = 'r', a.by = "The Aster Watch";
+        a.kind = "BOUNTY", a.sign = "raider", a.by = "The Aster Watch";
         const auto& r = j.contact.last_raid;
         a.text = life.now - r.at < 3600 && !r.name.empty() ? std::format("Raiders fell upon {} {} ago, and {}. ", r.name, minutes(life.now - r.at), r.lost ? "nobody came home" : "it came through with holes in it") : std::string("Raiders have been seen around the freight routes again. ");
         a.text += std::format("The Watch pays for {} of them, wherever you meet them. It counts only those that you shoot down yourself. When freighters call for help, a mark leads you there. The money is paid by itself when you dock, at any station.", job.count);
-        fact("Shot down", std::format("{} of {}", job.done, job.count)), fact("Paid", "when you dock, anywhere"), fact("Danger", "medium"), fact("Standing", "Aster Watch +5");
+        fact("Shot down", std::format("{} of {}", job.done, job.count)), fact("Paid", "at any station where you dock"), fact("Danger", job_danger(job).word), fact("Standing", "Aster Watch +5");
         break;
     }
     case Job::Kind::Nest:
-        a.kind = "BOUNTY", a.icon = 'n', a.by = "The Aster Watch";
+        a.kind = "BOUNTY", a.sign = "nest", a.by = "The Aster Watch";
         a.text = std::format("This is where they come from: a rock full of caves, far from here. {} There are turrets at the mouths and pilots inside. Their generator feeds the turrets, and their dish calls for help: break both first and the rest is easier. The job is done when nobody is left there who can fly.", job.done ? "It is done, and your money is waiting." : "The Watch has too few ships to go there itself.");
-        fact("Where", job.text.substr(job.text.rfind(' ') + 1)), fact("Paid", "when you dock, anywhere"), fact("Danger", "high"), fact("Standing", "Aster Watch +15");
+        fact("Where", job.text.substr(job.text.rfind(' ') + 1)), fact("Paid", "at any station where you dock"), fact("Danger", job_danger(job).word), fact("Standing", "Aster Watch +15");
         break;
     case Job::Kind::Corvette:
-        a.kind = "BOUNTY", a.icon = 'n', a.by = "The Aster Watch";
+        a.kind = "BOUNTY", a.sign = "corvette", a.by = "The Aster Watch";
         a.text = "A warship of 150 metres, taken from a yard that no longer exists. Six turrets, two shield generators, and raiders who fly with it. Its shield covers the turrets; once that is down, shoot them off one by one, or go for its engines from behind. Your drive shows where it is. Two of ours will join you when the shooting starts.";
-        fact("Where", "marked for your drive"), fact("Paid", "when you dock, anywhere"), fact("Danger", "very high"), fact("Standing", "Aster Watch +15");
+        fact("Where", "marked for your drive"), fact("Paid", "at any station where you dock"), fact("Danger", job_danger(job).word), fact("Standing", "Aster Watch +15");
         break;
     case Job::Kind::Smuggle:
-        a.kind = "NO PAPERS", a.icon = 's', a.by = job.who;
+        a.kind = "NO PAPERS", a.sign = "smuggled", a.by = job.who;
         a.text = std::format("{:.0f} tonnes in plain boxes, to {}. Nobody has told you what is in them, and you have not asked. Stay away from every patrol: within 750 metres they look into your hold, and then the boxes are gone, and 600 credits with them.", job.tonnes, to.name);
-        fact("Cargo", std::format("{:.0f} t", job.tonnes)), fact("Distance", std::format("{:.0f} km", km)), fact("Danger", "the Watch"), fact("Standing", "none, if all goes well");
+        fact("Cargo", std::format("{:.0f} t", job.tonnes)), fact("Distance", std::format("{:.0f} km", km)), fact("Danger", job_danger(job).word), fact("Standing", "none, if all goes well");
         break;
     }
     return a;
@@ -144,16 +155,19 @@ About ware_about(const Journey& j, uint32_t post, Ware ware)
 {
     const Post& p = j.traffic.life->posts[post];
     const auto w = static_cast<size_t>(ware);
-    const double stood = j.contact.standing[p.owner], pays = price_he_pays(p, ware, stood), gets = price_he_gets(p, ware, stood);
     About a;
-    a.icon = 'w', a.title = kWareNames[w], a.title[0] = static_cast<char>(a.title[0] - 'a' + 'A');
-    a.kind = pays > 0 ? "MADE HERE" : gets > 0 ? "NEEDED HERE" : "IN YOUR HOLD";
-    a.by = pays > 0 ? std::format("{} sells it", p.name) : gets > 0 ? std::format("{} buys it", p.name) : std::format("{} has no use for it", p.name);
+    a.sign = kWareNames[w], a.title = kWareNames[w], a.title[0] = static_cast<char>(a.title[0] - 'a' + 'A');
     a.text = is(ware);
-    if (gets > 0 && p.has[w] < 0.3 * p.most[w]) a.text += std::format(" They are down to {} here, and pay for it. {}", percent(p.has[w] / p.most[w]), without(p.kind, ware));
-    if (pays > 0 && p.has[w] < 20) a.text += " There is hardly any left just now: what is made here is on its way within minutes.";
-    a.facts = {{pays > 0 ? "They ask" : "They pay", pays > 0 ? std::format("{:.0f} a tonne", pays) : gets > 0 ? std::format("{:.0f} a tonne", gets) : "nothing"}, {"In store", p.most[w] > 0 ? std::format("{:.0f} of {:.0f} t", p.has[w], p.most[w]) : "none"}, {"In your hold", std::format("{:.0f} t", j.purse.hold[w])},
-               {"Made at", where(j, post, ware, false)}, {"Needed at", where(j, post, ware, true)}, {"Free in hold", std::format("{:.0f} of {:.0f} t", hold_room(j.purse) - hold_used(j.purse), hold_room(j.purse))}};
+    if (p.makes[w] < 0 && p.has[w] < 0.3 * p.most[w]) a.text += std::format(" They are down to {} here, and pay for it.", percent(p.has[w] / p.most[w]));
+    if (p.makes[w] > 0 && p.has[w] < 20) a.text += " There is hardly any left just now: what is made here is on its way within minutes.";
+    // Where it comes from.
+    if (p.makes[w] > 0) {
+        const Ware from = ware == Ware::Parts ? Ware::Plates : ware == Ware::Plates ? Ware::Ore : Ware::Ice;
+        a.by = p.kind == Kind::Shabby ? "Nobody here says where they come from" : p.makes[static_cast<size_t>(from)] < 0 ? std::format("Made here, from {}", kWareNames[static_cast<size_t>(from)]) : "Made here";
+    } else if (const std::vector<Elsewhere> all = who_makes(j, post, ware); !all.empty()) {
+        a.by = "Made at ";
+        for (size_t i = 0; i < std::min<size_t>(all.size(), 3); ++i) a.by += (i ? ", " : "") + j.traffic.life->posts[all[i].post].name;
+    } else a.by = ware == Ware::Ore || ware == Ware::Ice ? "Miners bring it from the rocks" : "It comes through the lanes";
     return a;
 }
 // book-end: about

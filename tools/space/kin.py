@@ -1,285 +1,19 @@
-"""Ships that are kin of others: the same hulls with other paint or other parts on them.
+"""The ship that is kin of another: the same hull with other paint on it.
 
     python3 tools/space/kin.py assets/models/space [--check]
 
-Reads fighter, skua and marabou, and writes kin.gltf, kin.bin and kin/*.png: `sparrow`, the worn fighter that everybody begins with; `bulwark`, a Marabou
-behind a plate (what has been added to them are a mesh of its own, `bulwark_more`, since all ships of a run have five materials). Afterwards: tools/space/hulls.py assets only=bulwark. Needs numpy and PIL. The same input gives the same files.
+Reads the fighter and writes kin.gltf: `sparrow`, the worn fighter that one can buy first. Its paint, kin/*.png, is from paint_sparrow.py. The same input gives the same files.
 """
 import json
-import math
 import os
-import struct
 import sys
-
-import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = sys.argv[1]
 CHECK = "--check" in sys.argv
-rng = np.random.default_rng(31)
-
-
-def picture(path):
-    return np.asarray(Image.open(os.path.join(ROOT, path)).convert("RGB"), np.float32) / 255
-
-
-# ---------------------------------------------------------------- paint
-
-def charts(base):
-    """Numbers of the pieces of an atlas: what hangs together and is not its grey ground. Rows of runs, joined where they touch."""
-    solid = np.abs(base - base[0, 0]).max(axis=2) > 0.004 if np.allclose(base[0, 0], base[0, 0].mean(), atol=0.01) else np.ones(base.shape[:2], bool)
-    small = solid[::4, ::4]
-    label = np.zeros(small.shape, np.int32)
-    parent = [0]
-
-    def root(i):
-        while parent[i] != i:
-            parent[i] = parent[parent[i]]
-            i = parent[i]
-        return i
-    for y in range(small.shape[0]):
-        row = small[y]
-        edges = np.flatnonzero(np.diff(np.concatenate([[0], row.astype(np.int8), [0]])))
-        for a, b in zip(edges[::2], edges[1::2]):
-            above = np.unique(label[y - 1, a:b]) if y else np.array([0])
-            above = [root(i) for i in above if i]
-            if not above:
-                parent.append(len(parent))
-                above = [len(parent) - 1]
-            keep = min(above)
-            for i in above:
-                parent[i] = keep
-            label[y, a:b] = keep
-    flat = np.array([root(i) for i in range(len(parent))])
-    return np.repeat(np.repeat(flat[label], 4, 0), 4, 1)
-
-
-def soft_noise(size, cells, seed):
-    """Between 0 and 1, `cells` hills on each side."""
-    r = np.random.default_rng(seed)
-    grid = r.random((cells, cells)).astype(np.float32)
-    return np.asarray(Image.fromarray(grid).resize((size, size), Image.BICUBIC), np.float32).clip(0, 1)
-
-
-def striped(ship, tint, dark):
-    """A raider's hull in another gang's colours."""
-    base = picture(f"{ship}/hull_base.png")
-    light = base.mean(axis=2, keepdims=True)
-    loud = np.clip((base.max(axis=2, keepdims=True) - base.min(axis=2, keepdims=True)) * 4 - 0.35, 0, 1)
-    return (base * (1 - loud) * dark + loud * (light * 1.9) * np.array(tint, np.float32)).clip(0, 1)
-
-
-WIDE, HIGH = 22.4, 11.2                      # metres of the picture of a Bulwark's front
-
-
-def shot_at():
-    """The front of a Bulwark, as one picture: bare armour, a band of old red across it, seams, streaks of rust, and all that has hit it."""
-    w, h = 2048, 1024
-    tile = lambda name: np.tile(np.asarray(Image.fromarray(np.round(picture(f"hull/armour_{name}.png") * 255).astype(np.uint8)).resize((512, 512), Image.LANCZOS), np.float32) / 255, (2, 4, 1))
-    base, orm, normal = tile("base"), tile("orm"), tile("normal")
-    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
-    mx, my = (x / w - 0.5) * WIDE, (0.5 - y / h) * HIGH
-    noise = lambda cells, seed: np.concatenate([soft_noise(h, cells, seed), soft_noise(h, cells, seed + 1)], axis=1)
-    dirt = 0.5 * noise(9, 61) + 0.3 * noise(34, 63) + 0.2 * noise(120, 65)
-    light = base.mean(axis=2, keepdims=True)
-    light = light / light.mean()
-    out = light * np.array([0.150, 0.145, 0.138], np.float32) * (0.55 + 0.95 * dirt[..., None])
-    metal, rough = np.full((h, w), 0.85, np.float32), np.clip(0.48 + 0.34 * dirt, 0, 1)
-    # Paint: a red band on a slant and two teeth, put on with a roller and mostly gone where edges are.
-    slant = np.abs(np.abs(mx) - 3.7 + 0.42 * my)
-    left = np.clip((noise(150, 71) * 0.6 + noise(28, 73) * 0.7 - 0.44) * 9, 0, 1)
-    paint = np.where(slant < 0.62, 1.0, 0.0) * left
-    pale = np.where((slant > 0.80) & (slant < 0.98), 1.0, 0.0) * left
-    for amount, colour in ((paint, (0.30, 0.030, 0.018)), (pale, (0.42, 0.39, 0.33))):
-        out = out * (1 - amount[..., None]) + amount[..., None] * np.array(colour, np.float32) * (0.6 + 0.7 * dirt[..., None])
-        metal, rough = metal * (1 - amount), rough * (1 - amount) + amount * 0.72
-    # Rust runs down from where water has never been, but coolant has.
-    r = np.random.default_rng(83)
-    height = np.zeros((h, w), np.float32)
-    for _ in range(70):
-        cx, top, long_, wide = r.integers(0, w), r.integers(0, h - 80), r.integers(60, 330), r.uniform(2, 9)
-        a, b = max(0, int(cx - 4 * wide)), min(w, int(cx + 4 * wide) + 1)
-        yy, xx = np.mgrid[top:min(h, top + long_), a:b].astype(np.float32)
-        s = (np.exp(-((xx - cx) / wide) ** 2) * (1 - (yy - top) / long_) * 0.65)[..., None]
-        part = np.s_[top:min(h, top + long_), a:b]
-        out[part] = out[part] * (1 - s) + s * np.array([0.13, 0.055, 0.022], np.float32)
-        rough[part] = rough[part] * (1 - s[..., 0]) + s[..., 0] * 0.9
-        metal[part] *= 1 - 0.8 * s[..., 0]
-    # Hits: soot around, a rim of clean metal, a dent in the middle.
-    for i in range(46):
-        cx, cy, size = r.integers(0, w), r.integers(0, h), r.uniform(9, 26) if i > 7 else r.uniform(34, 62)
-        reach = int(size * 4)
-        a, b, c, d = max(0, cx - reach), min(w, cx + reach), max(0, cy - reach), min(h, cy + reach)
-        yy, xx = np.mgrid[c:d, a:b].astype(np.float32)
-        angle = np.arctan2(yy - cy, xx - cx)
-        torn = sum(r.uniform(0.05, 0.16) * np.sin(k * angle + r.uniform(0, 6.3)) for k in (2, 3, 5, 8, 13))
-        far = np.hypot((xx - cx) * r.uniform(0.7, 1.3), yy - cy) / size * (1 + torn) * (0.8 + 0.5 * dirt[c:d, a:b])
-        rays = 1 + 0.35 * np.sin(17 * angle + 5 * torn) * np.sin(7 * angle + r.uniform(0, 6.3))
-        soot, rim = np.exp(-(far / (1.9 * rays)) ** 2) * 0.9, np.exp(-((far - 0.42) / 0.11) ** 2) * np.clip(0.3 + 0.7 * np.sin(angle + r.uniform(0, 6.3)), 0, 1) * 0.8
-        out[c:d, a:b] = out[c:d, a:b] * (1 - soot[..., None]) + soot[..., None] * 0.012
-        out[c:d, a:b] = out[c:d, a:b] * (1 - rim[..., None]) + rim[..., None] * np.array([0.50, 0.47, 0.43], np.float32)
-        metal[c:d, a:b] = np.maximum(metal[c:d, a:b] * (1 - soot), rim)
-        rough[c:d, a:b] = rough[c:d, a:b] * (1 - rim) + rim * 0.33
-        height[c:d, a:b] -= size * 0.32 * np.exp(-(far / 0.62) ** 2)
-    # Scratches of all that did not get through.
-    lines = Image.new("L", (w, h))
-    pen = ImageDraw.Draw(lines)
-    for _ in range(420):
-        cx, cy, long_, way = r.integers(0, w), r.integers(0, h), r.uniform(8, 90) * r.uniform(0.3, 1), r.normal(0.5, 0.5)
-        pen.line((cx, cy, cx + long_ * math.cos(way), cy + long_ * math.sin(way)), fill=int(r.integers(60, 255)), width=int(r.integers(1, 3)))
-    scratch = np.asarray(lines.filter(ImageFilter.GaussianBlur(0.7)), np.float32) / 255
-    out = out * (1 - 0.7 * scratch[..., None]) + 0.7 * scratch[..., None] * 0.36
-    slope_y, slope_x = np.gradient(height)
-    n = normal * 2 - 1
-    n[..., 0] -= slope_x * 0.9
-    n[..., 1] += slope_y * 0.9
-    n /= np.linalg.norm(n, axis=2, keepdims=True)
-    srgb = np.where(out <= 0.0031308, out * 12.92, 1.055 * np.maximum(out, 1e-6) ** (1 / 2.4) - 0.055)
-    return srgb.clip(0, 1), np.stack([orm[..., 0], rough.clip(0.2, 1), metal.clip(0, 1)], axis=2), n * 0.5 + 0.5
-
-
-# ---------------------------------------------------------------- shapes
-
-def plate(corners, thick, scale=0.10):
-    """A flat piece with bevelled edges: `corners` go round it, seen from outside, which is where it is thick towards."""
-    c = np.array(corners, float)
-    n = np.cross(c[1] - c[0], c[2] - c[0])
-    n /= np.linalg.norm(n)
-    middle = c.mean(axis=0)
-    bevel = min(0.35 * thick, 0.12)
-    inner = middle + (c - middle) * (1 - bevel / np.linalg.norm(c - middle, axis=1, keepdims=True))
-    rings = [(c - n * thick, None), (c - n * bevel, None), (inner, None)]
-    faces = []
-    k = len(c)
-    for (low, _), (high, _) in zip(rings, rings[1:]):
-        for i in range(k):
-            j = (i + 1) % k
-            faces.append([low[i], low[j], high[j], high[i]])
-    faces.append(list(inner))
-    faces.append(list((c - n * thick)[::-1]))
-    return faces
-
-
-def box(lo, hi):
-    (a, b, c), (d, e, f) = lo, hi
-    return [[(a, b, f), (d, b, f), (d, e, f), (a, e, f)], [(d, b, c), (a, b, c), (a, e, c), (d, e, c)], [(d, b, f), (d, b, c), (d, e, c), (d, e, f)], [(a, b, c), (a, b, f), (a, e, f), (a, e, c)],
-            [(a, e, f), (d, e, f), (d, e, c), (a, e, c)], [(a, b, c), (d, b, c), (d, b, f), (a, b, f)]]
-
-
-def tube(a, b, ra, rb, sides=14, caps=True):
-    a, b = np.array(a, float), np.array(b, float)
-    way = (b - a) / np.linalg.norm(b - a)
-    side = np.cross(way, (0, 1, 0) if abs(way[1]) < 0.9 else (1, 0, 0))
-    side /= np.linalg.norm(side)
-    up = np.cross(side, way)
-    ring = [math.cos(t) * side + math.sin(t) * up for t in np.linspace(0, 2 * math.pi, sides, endpoint=False)]
-    low, high = [a + ra * r for r in ring], [b + rb * r for r in ring]
-    faces = [[low[(i + 1) % sides], low[i], high[i], high[(i + 1) % sides]] for i in range(sides)]
-    if caps:
-        faces += [list(low), list(high[::-1])]
-    return faces
-
-
-def outward(faces, middle):
-    """Turns each face so that it looks away from there."""
-    out = []
-    for f in faces:
-        f = np.array(f, float)
-        n = np.cross(f[1] - f[0], f[2] - f[0])
-        out.append(f if np.dot(n, f.mean(axis=0) - middle) >= 0 else f[::-1])
-    return out
-
-
-def mirrored(faces):
-    return [np.array(f, float)[::-1] * (-1, 1, 1) for f in faces]
-
-
-class Mesh:
-    def __init__(self):
-        self.of = {}
-
-    def add(self, material, faces, scale=0.125, flat=False):
-        """flat: the picture lies before the ship like a photograph of it (shot_at)."""
-        p, n, t, uv, idx = self.of.setdefault(material, ([], [], [], [], []))
-        for f in faces:
-            f = np.array(f, float)
-            normal = np.cross(f[1] - f[0], f[2] - f[0])
-            if np.linalg.norm(normal) < 1e-9:
-                normal = np.cross(f[2] - f[0], f[3 % len(f)] - f[0])
-            if np.linalg.norm(normal) < 1e-9:
-                continue
-            normal /= np.linalg.norm(normal)
-            along = np.cross((0, 1, 0) if abs(normal[1]) < 0.8 else (0, 0, 1), normal)
-            along /= np.linalg.norm(along)
-            across = np.cross(normal, along)
-            first = len(p)
-            for q in f:
-                p.append(q), n.append(normal), t.append((*along, 1.0)), uv.append((0.5 - q[0] / WIDE, 0.5 - q[1] / HIGH) if flat else (float(np.dot(q, along)) * scale + 0.13, -float(np.dot(q, across)) * scale + 0.37))
-            for i in range(1, len(f) - 1):
-                idx.extend((first, first + i, first + i + 1))
-
-
-def slabs(corners, across, up, out, r):
-    """Smaller plates on a large one, each with bolts at its corners; now and then one is missing. Gives plates and bolts."""
-    c = np.array(corners, float)
-    at = lambda u, v: (1 - v) * ((1 - u) * c[0] + u * c[1]) + v * ((1 - u) * c[3] + u * c[2])
-    n = np.cross(c[1] - c[0], c[2] - c[0])
-    n /= np.linalg.norm(n)
-    plates, bolts = [], []
-    us, vs = np.linspace(0.035, 0.965, across + 1), np.linspace(0.05, 0.95, up + 1)
-    for i in range(across):
-        for j in range(up):
-            if r.random() < 0.14:
-                continue
-            thick = out * r.choice((0.7, 1.0, 1.5))
-            u0, u1, v0, v1 = us[i] + 0.008, us[i + 1] - 0.008, vs[j] + 0.012, vs[j + 1] - 0.012
-            quad = [at(u0, v0) + n * thick, at(u1, v0) + n * thick, at(u1, v1) + n * thick, at(u0, v1) + n * thick]
-            plates.append(plate(quad, thick + 0.02))
-            for u, v in ((0.09, 0.11), (0.91, 0.11), (0.91, 0.89), (0.09, 0.89), (0.5, 0.11), (0.5, 0.89)):
-                p = at(u0 + (u1 - u0) * u, v0 + (v1 - v0) * v) + n * thick
-                bolts.append(tube(p - n * 0.01, p + n * 0.06, 0.085, 0.07, 6))
-    return plates, bolts
-
-
-def bulwark():
-    """What stands before a Marabou: a plate in four pieces, like the bow of an icebreaker, on struts, with a slit through which the pilot sees and the guns shoot."""
-    m = Mesh()
-    for s in (1, -1):
-        turn = (lambda f: f) if s == 1 else mirrored
-        # From the middle outwards and back; above and below the slit.
-        upper = [(0.25, 0.75, -20.6), (6.4, 0.95, -18.2), (5.6, 4.6, -16.4), (0.25, 5.3, -18.4)]
-        lower = [(0.25, -5.2, -18.6), (5.8, -4.7, -16.6), (6.6, -0.85, -18.2), (0.25, -0.75, -20.6)]
-        wing = [(6.9, -3.6, -17.4), (10.6, -2.4, -13.4), (10.6, 2.2, -13.4), (6.7, 3.6, -17.2)]
-        for corners, thick in ((upper[::-1], 0.55), (lower[::-1], 0.55), (wing[::-1], 0.45)):            # seen from ahead
-            faces = plate(corners, thick) if s == 1 else mirrored(plate(corners, thick))
-            faces = outward(faces, np.mean([np.mean(f, axis=0) for f in faces], axis=0))
-            m.add("plate", faces[:4] + faces[9:], 0.2)
-            m.add("shot at", faces[4:9], flat=True)
-            r = np.random.default_rng(int(1000 * abs(corners[0][1])) + (0 if s == 1 else 7))              # the two sides were not mended on the same day
-            on, bolts = slabs(corners, 4 if thick > 0.5 else 2, 3, 0.11, r)
-            for p in on:
-                p = outward(p if s == 1 else mirrored(p), np.mean([np.mean(f, axis=0) for f in (p if s == 1 else mirrored(p))], axis=0))
-                m.add("shot at", p[:9], flat=True)
-            for b in bolts:
-                m.add("steel", turn(b), 0.5)
-        for a, b in (((2.6, 3.0, -17.9), (2.2, 1.9, -11.5)), ((2.8, -3.2, -18.0), (2.2, -2.0, -11.5)), ((8.6, 0.8, -15.2), (6.8, 0.2, -8.0)), ((5.4, 2.6, -17.0), (4.6, 1.2, -10.0)), ((5.4, -2.6, -17.0), (4.6, -1.4, -10.0))):
-            m.add("steel", turn(tube(a, b, 0.22, 0.22, 10)), 0.5)
-        m.add("steel", turn(box((0.7, 1.4, -19.2), (1.4, 4.4, -18.4))), 0.5)
-        m.add("dark glass", turn(outward(box((0.4, -0.35, -19.0), (4.6, 0.35, -18.6)), np.array([2.5, 0, -18.8]))), 0.4)       # behind the slit
-        m.add("lamp", turn(outward(tube((9.6, 2.55, -13.9), (9.6, 2.55, -14.5), 0.30, 0.42, 14), np.array([9.6, 2.55, -14.2]))), 0.4)
-        m.add("fire", turn(outward(box((10.45, -0.25, -13.62), (10.68, 0.25, -13.40)), np.array([10.55, 0, -13.5]))), 0.4)
-    return m
-
-
-# ---------------------------------------------------------------- the file
-
 LIDS = ("lid_right_outer", "lid_right_inner", "lid_left_outer", "lid_left_inner", "hatch_right", "hatch_left")          # what opens on a fighter, in her paint
 
 
 def build():
-    pictures = {}
-    pictures["kin/front_base.png"], pictures["kin/front_orm.png"], pictures["kin/front_normal.png"] = shot_at()
-    pictures["kin/bulwark_base.png"] = striped("marabou", (0.62, 0.10, 0.06), 0.62)
     g = {"asset": {"version": "2.0", "generator": "tools/space/kin.py"}, "scene": 0, "scenes": [{"nodes": []}], "nodes": [], "meshes": [], "materials": [], "samplers": [{"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497}],
          "textures": [], "images": [], "buffers": [], "bufferViews": [], "accessors": []}
     used = set()
@@ -292,43 +26,13 @@ def build():
         g["textures"].append({"sampler": 0, "source": len(g["images"]) - 1})
         return len(g["images"]) - 1
 
-    def material(name, **kind):
-        g["materials"].append({"name": name, **kind})
-        return len(g["materials"]) - 1
-
-    def tiled(name, what, colour, metal, rough):
-        return material(name, pbrMetallicRoughness={"baseColorFactor": [*colour, 1], "metallicFactor": metal, "roughnessFactor": rough, "baseColorTexture": {"index": texture(f"hull/{what}_base.png")},
-                                                    "metallicRoughnessTexture": {"index": texture(f"hull/{what}_orm.png")}}, normalTexture={"index": texture(f"hull/{what}_normal.png")}, occlusionTexture={"index": texture(f"hull/{what}_orm.png")})
-
-    def shines(name, colour, strength):
-        return material(name, pbrMetallicRoughness={"baseColorFactor": [0.02, 0.02, 0.02, 1], "metallicFactor": 0, "roughnessFactor": 0.5}, emissiveFactor=colour, extensions={"KHR_materials_emissive_strength": {"emissiveStrength": strength}})
-    raw = bytearray()
-    g["buffers"].append({"uri": "kin.bin", "byteLength": 0})
-    extra = {"plate": tiled("kin plate", "armour", (0.17, 0.165, 0.16), 1.0, 1.0), "steel": tiled("kin steel", "sheet", (0.42, 0.41, 0.40), 1.0, 1.0),
-             "lamp": material("kin lamp", pbrMetallicRoughness={"baseColorFactor": [0.75, 0.72, 0.65, 1], "metallicFactor": 1.0, "roughnessFactor": 0.12}), "fire": shines("kin fire", [1.0, 0.36, 0.10], 7.0),
-             "dark glass": material("kin dark glass", pbrMetallicRoughness={"baseColorFactor": [0.012, 0.014, 0.016, 1], "metallicFactor": 0, "roughnessFactor": 0.08})}
-    extra["shot at"] = material("kin front", pbrMetallicRoughness={"baseColorTexture": {"index": texture("kin/front_base.png")}, "metallicRoughnessTexture": {"index": texture("kin/front_orm.png")}},
-                                normalTexture={"index": texture("kin/front_normal.png")}, occlusionTexture={"index": texture("kin/front_orm.png")})
-
-    def accessor(array, kind, target):
-        array = np.asarray(array)
-        while len(raw) % 4:
-            raw.append(0)
-        g["bufferViews"].append({"buffer": 0, "byteOffset": len(raw), "byteLength": array.nbytes, "target": target})
-        raw.extend(array.tobytes())
-        a = {"bufferView": len(g["bufferViews"]) - 1, "componentType": 5126 if array.dtype == np.float32 else 5125, "count": len(array), "type": kind}
-        if kind == "VEC3" and target == 34962:
-            a["min"], a["max"] = [float(x) for x in array.min(axis=0)], [float(x) for x in array.max(axis=0)]
-        g["accessors"].append(a)
-        return len(g["accessors"]) - 1
-
-    def parts_of(ship, base_uri, orm_uri, which=None):
-        """The primitives of a ship that there is, out of its own file, with other paint on its hull."""
+    def parts_of(ship, which):
+        """The primitives of a mesh of the fighter, out of its own file, with other paint."""
         with open(os.path.join(ROOT, ship, f"{ship}.gltf")) as f:
             old = json.load(f)
         buffer = len(g["buffers"])
         g["buffers"].append({"uri": f"{ship}/{old['buffers'][0]['uri']}", "byteLength": old["buffers"][0]["byteLength"]})
-        mesh, out = next(m for m in old["meshes"] if which in (None, m["name"])), []
+        mesh, out = next(m for m in old["meshes"] if which == m["name"]), []
         mats = {}
         for p in mesh["primitives"]:
             m = json.loads(json.dumps(old["materials"][p["material"]]))
@@ -339,15 +43,11 @@ def build():
             pbr = m.get("pbrMetallicRoughness", {})
             for slot in (pbr.get("baseColorTexture"), pbr.get("metallicRoughnessTexture"), m.get("normalTexture"), m.get("occlusionTexture"), m.get("emissiveTexture")):
                 fresh(slot)
-            if m["name"] == "hull" and ship != "fighter":
-                pbr["baseColorTexture"]["index"] = texture(base_uri)
-                if orm_uri:
-                    pbr["metallicRoughnessTexture"]["index"] = m["occlusionTexture"]["index"] = texture(orm_uri)
-            if ship == "fighter" and m["name"] in ("hull", "frame"):           # she has paint of her own on both sheets (paint_sparrow.py)
+            if m["name"] in ("hull", "frame"):           # she has paint of her own on both sheets (paint_sparrow.py)
                 mine = lambda kind: texture(f"kin/sparrow_{m['name']}_{kind}.png")
                 pbr["baseColorTexture"]["index"], m["normalTexture"]["index"] = mine("base"), mine("normal")
                 pbr["metallicRoughnessTexture"]["index"] = m["occlusionTexture"]["index"] = mine("orm")
-            m["name"] = f"{os.path.basename(base_uri).split('_')[0]} {m['name']}"
+            m["name"] = f"sparrow {m['name']}"
             if p["material"] not in mats:
                 known = [i for i, o in enumerate(g["materials"]) if o["name"] == m["name"]]
                 if not known:
@@ -368,37 +68,21 @@ def build():
             g["extensionsRequired"] = old["extensionsRequired"]
         return out
 
-    def primitives(mesh, materials):
-        out = []
-        for name, (p, n, t, uv, idx) in mesh.of.items():
-            out.append({"attributes": {"POSITION": accessor(np.array(p, np.float32), "VEC3", 34962), "NORMAL": accessor(np.array(n, np.float32), "VEC3", 34962), "TANGENT": accessor(np.array(t, np.float32), "VEC4", 34962),
-                                       "TEXCOORD_0": accessor(np.array(uv, np.float32), "VEC2", 34962)}, "indices": accessor(np.array(idx, np.uint32), "SCALAR", 34963), "material": materials[name]})
-        return out
-
-    for name, prims in (("sparrow", lambda: parts_of("fighter", "sparrow_", None)), *((f"sparrow_{lid}", lambda lid=lid: parts_of("fighter", "sparrow_", None, f"fighter_{lid}")) for lid in LIDS),
-                        ("bulwark", lambda: parts_of("marabou", "kin/bulwark_base.png", None)), ("bulwark_more", lambda: primitives(bulwark(), extra))):
-        g["meshes"].append({"name": name, "primitives": prims()})
+    for part in ("", *(f"_{lid}" for lid in LIDS)):
+        name, prims = "sparrow" + part, parts_of("fighter", "fighter" + part)
+        g["meshes"].append({"name": name, "primitives": prims})
         g["nodes"].append({"name": name, "mesh": len(g["meshes"]) - 1})
         g["scenes"][0]["nodes"].append(len(g["nodes"]) - 1)
         print(f"{name}: {sum(g['accessors'][p['indices']]['count'] for p in g['meshes'][-1]['primitives']) // 3} triangles, {len(g['meshes'][-1]['primitives'])} materials")
-    g["buffers"][0]["byteLength"] = len(raw)
     g["extensionsUsed"] = sorted(used | {"KHR_materials_emissive_strength"})
-    return g, bytes(raw), pictures
+    return g
 
 
-g, raw, pictures = build()
-files = {"kin.gltf": (json.dumps(g, indent=1) + "\n").encode(), "kin.bin": raw}
+files = {"kin.gltf": (json.dumps(build(), indent=1) + "\n").encode()}
 if CHECK:
     wrong = [n for n, d in files.items() if open(os.path.join(ROOT, n), "rb").read() != d]
-    for n, p in pictures.items():
-        old = np.asarray(Image.open(os.path.join(ROOT, n)).convert("RGB"), np.int16)
-        if old.shape != p.shape or np.abs(old - np.round(p.clip(0, 1) * 255)).max() > 2:
-            wrong.append(n)
     print("\n".join(f"{n}: not what tools/space/kin.py writes" for n in wrong) or "as written")
     sys.exit(bool(wrong))
-os.makedirs(os.path.join(ROOT, "kin"), exist_ok=True)
 for n, d in files.items():
     with open(os.path.join(ROOT, n), "wb") as f:
         f.write(d)
-for n, p in pictures.items():
-    Image.fromarray(np.round(p.clip(0, 1) * 255).astype(np.uint8)).save(os.path.join(ROOT, n), optimize=True)

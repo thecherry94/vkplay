@@ -193,13 +193,6 @@ def lance():
         out.append(moved(loft([[(x, y, z) for x, y in chamfered(0.215 * k, 0.195 * k, 0.07)] for z, k in ((0, 0.9), (0.02, 1), (0.14, 1), (0.16, 0.9))], "copper" if i % 2 == 0 else DARK), T(0, 0, -0.48 + 0.205 * i)))
     out += [pipe([(s_ * 0.18, 0.15, -0.55), (s_ * 0.222, 0.16, -0.35), (s_ * 0.222, 0.16, 1.2)], 0.015, DARK, 6) for s_ in (1, -1)]
     return [moved(t, T(0, 0, -0.80)) for t in out]
-def leaf(wide, long_, ways, clasps=True):
-    """A door, shut, in a frame on its hinge; it lies along x towards ways. Outside it is the hull, inside ribs."""
-    w, l = wide - 0.020, long_ - 0.024
-    out = [tagged(moved(box((0, 0, 0), (w, 0.046, l), SHELL, 0.010), T(ways * (w / 2 + 0.010), -0.014, 0)), "door")]
-    many = max(3, round(l / 0.55))
-    out += [box((ways * (w / 2 + 0.01), -0.054, z), (w * 0.84, 0.036, 0.06), STEEL, 0.008) for z in np.linspace(-l / 2 + 0.18, l / 2 - 0.18, many)] + [box((ways * x, -0.054, 0), (0.045, 0.030, l * 0.92), STEEL, 0.006) for x in (0.16 * w + 0.05, 0.86 * w)]
-    return out + [moved(lathe([(0, -0.13), (0.032, -0.13), (0.032, 0.13), (0, 0.13)][::-1], 12, (0, 0, 0), DARK), T(0, -0.040, z)) for z in np.linspace(-l / 2 + 0.35, l / 2 - 0.35, 4)]
 takes("gun", CANNON, 0.80, 0.34, 0.21, GW, GL, GD), takes("lance", (0.25, 0.22, 0.22, 2.44, 0.78), 1, 0.42, 0.83, LW, LL, LD)
 parts, hangs = {"lance": lance()}, {}
 for s_, n in ((1, "right"), (-1, "left")):

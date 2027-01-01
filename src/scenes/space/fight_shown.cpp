@@ -41,7 +41,7 @@ vec3 shield_light(uint8_t side) { return side == kOurs ? vec3(1.6f, 5.0f, 12.0f)
 // Out of what its wreckage is torn: a Sparrow and a fighter are the same hull.
 const char* wreck_mesh(ShipKind kind, uint8_t side)
 {
-    return kind == ShipKind::Bulwark ? "marabou" : kind == ShipKind::Sparrow ? "fighter" : is_gnat(kind) ? "gnat" : ship_mesh(kind, side);
+    return kind == ShipKind::Sparrow ? "fighter" : is_gnat(kind) ? "gnat" : ship_mesh(kind, side);
 }
 const char* mesh_of(const Ship& s) { return s.kind == ShipKind::Mounted ? s.side == kOurs ? "osprey_turret" : "corvette_turret" : s.kind == ShipKind::Turret ? "turret" : s.kind == ShipKind::Reactor ? "reactor" : s.kind == ShipKind::Dish ? "dish" : ship_mesh(s.kind, s.side); }
 
@@ -105,7 +105,7 @@ void follow(Stage& stage, uint32_t run, Followers& have, const std::vector<T>& a
 
 // Ships that are made of more stuffs than fighters are: each kind has places of its own.
 struct Large { ShipKind kind; uint32_t run; const char *whole, *fire; };
-constexpr Large kLarge[] = {{ShipKind::Harrier, kHarrierRun, "harrier", "harrier_fire"}, {ShipKind::Shrike, kShrikeRun, "shrike", "shrike_fire"}, {ShipKind::Gyrfalcon, kGyrfalconRun, "gyrfalcon", "gyrfalcon_fire"}, {ShipKind::Buzzard, kBuzzardRun, "buzzard", "buzzard_fire"}, {ShipKind::Lancer, kLancerRun, "lancer", "lancer_fire"}, {ShipKind::Gnat, kGnatRun, "gnat", "gnat_fire"}, {ShipKind::GnatOwn, kGnatRun, "gnat_own", "gnat_fire"}};
+constexpr Large kLarge[] = {{ShipKind::Harrier, kHarrierRun, "harrier", "harrier_fire"}, {ShipKind::Shrike, kShrikeRun, "shrike", "shrike_fire"}, {ShipKind::Gyrfalcon, kGyrfalconRun, "gyrfalcon", "gyrfalcon_fire"}, {ShipKind::Buzzard, kBuzzardRun, "buzzard", "buzzard_fire"}, {ShipKind::Lancer, kLancerRun, "lancer", "lancer_fire"}, {ShipKind::Bulwark, kBulwarkRun, "bulwark", "bulwark_fire"}, {ShipKind::Gnat, kGnatRun, "gnat", "gnat_fire"}, {ShipKind::GnatOwn, kGnatRun, "gnat_own", "gnat_fire"}};
 const Large* large_of(ShipKind kind)
 {
     const auto it = std::ranges::find(kLarge, kind, &Large::kind);
@@ -147,6 +147,7 @@ Engines engines_of(ShipKind kind)
     if (kind == ShipKind::Buzzard) return {{{-9.96f, 0.45f, 12.95f}, {9.96f, 0.45f, 12.95f}, {0, -0.42f, 14.6f}}, 3, 0.62f, 0.56f, {0, 1, kAllEngines}};
     if (kind == ShipKind::Lancer) return {{{0, 1.85f, 8.05f}, {0, 0.05f, 7.45f}, {0, -1.75f, 6.85f}}, 3, 0.46f, 0, {0, kAllEngines, 1}};
     if (is_gnat(kind)) return {{{-1.08f, 0.08f, 3.35f}, {}, {}}, 1, 0.62f, 0, {kAllEngines}};
+    if (kind == ShipKind::Bulwark) return {{{-4.55f, 0.30f, 14.7f}, {4.55f, 0.30f, 14.7f}, {0, -0.35f, 12.6f}}, 3, 1.30f};
     if (is_heavy(kind)) return {{{-7.4f, -1.1f, 16.6f}, {7.4f, -1.1f, 16.6f}, {0, 0.2f, 17.4f}}, 3, 1.5f};
     return {{{-2.3f, -0.1f, 8.7f}, {2.3f, -0.1f, 8.7f}, {}}, 2, 0.75f};
 }
@@ -189,13 +190,13 @@ std::vector<ThingsScript::Run> fight_runs()
 {
     std::vector<std::string> rocks, pieces, large;     // of the ships: tools/space/wrecks.py
     for (int i = 0; i < 20; ++i) rocks.push_back("rock_" + std::to_string(i));
-    for (const char* ship : {"fighter", "skua", "marabou", "shrike", "gyrfalcon", "buzzard", "harrier", "lancer", "gnat"})
+    for (const char* ship : {"fighter", "skua", "marabou", "shrike", "gyrfalcon", "buzzard", "harrier", "lancer", "bulwark", "gnat"})
         for (uint32_t i = 0; i < kPieces; ++i) pieces.push_back(piece_of(ship, i));
     for (const char* ship : {"caracara", "goshawk", "meridian"}) for (int i = 0; i < kBigPieces; ++i) large.push_back("wreck_" + std::string(ship) + "_" + std::to_string(i));
     // As many rocks as there are, and no more: each place takes its time in every frame, whether somebody is there or not. Until 2026-12-31 there were twice as many, for another round with other rocks; now those wait (rocks_come).
     return {{.kind = Kind::Rests, .count = kMostRocks, .meshes = rocks},
             {.kind = Kind::Moves, .count = 3 * kPiecesOfPlace, .meshes = {}, .parts = 32},                 // Kestrel turns, and so does its harbour; they arrive in pieces, and each takes a place. In the first night the giants as well
-            {.kind = Kind::Moves, .count = kMostShips + 16, .meshes = {"fighter", "skua", "marabou", "sparrow", "bulwark"}},
+            {.kind = Kind::Moves, .count = kMostShips + 16, .meshes = {"fighter", "skua", "marabou", "sparrow"}},
             {.kind = Kind::Moves, .count = kMostWreckage, .meshes = pieces},
             {.kind = Kind::Moves, .count = kMostMissiles, .meshes = {"missile"}},
             {.kind = Kind::Moves, .count = 2 * kBoats, .meshes = {"boat"}},
@@ -231,11 +232,11 @@ std::vector<ThingsScript::Run> fight_runs()
             {.kind = Kind::Moves, .count = kFleet[8] + 12, .meshes = {"ferry"}},
             {.kind = Kind::Moves, .count = kFleet[9] + 12, .meshes = {"yacht"}},
             {.kind = Kind::Moves, .count = 24, .meshes = {"osprey_armed", "goshawk_armed", "petrel_armed"}},
-            {.kind = Kind::Moves, .count = 144, .meshes = {"fighter_gun", "fighter_barrel", "fighter_cradle", "fighter_sled", "fighter_arms", "skua_gun", "marabou_gun", "harrier_fire", "shrike_fire", "gyrfalcon_fire", "buzzard_fire", "lancer_fire", "gnat_fire"}},
+            {.kind = Kind::Moves, .count = 180, .meshes = {"fighter_gun", "fighter_barrel", "fighter_cradle", "fighter_sled", "fighter_arms", "skua_gun", "marabou_gun", "harrier_fire", "shrike_fire", "gyrfalcon_fire", "buzzard_fire", "lancer_fire", "bulwark_fire", "gnat_fire"}},
             {.kind = Kind::Moves, .count = 180, .meshes = {"shrike_shutter_right", "shrike_shutter_left", "shrike_plate_right", "shrike_plate_left", "sparrow_lid_right_outer", "sparrow_lid_right_inner", "sparrow_lid_left_outer", "sparrow_lid_left_inner", "sparrow_hatch_right", "sparrow_hatch_left", "fighter_hatch_right", "fighter_hatch_left", "fighter_lid_right_outer", "fighter_lid_right_inner", "fighter_lid_left_outer", "fighter_lid_left_inner", "fighter_laser"}},
-            // A Lancer has 32 of these, and five may come at once; a Gnat has 22, and there may be six or eight.
-            {.kind = Kind::Moves, .count = 320, .meshes = {"arm_jack_base", "arm_jack_lower", "arm_jack_upper", "arm_jack_cylinder", "arm_jack_rod", "arm_jack_table", "arm_jack_swivel", "arm_jack_rack", "shrike_gun", "shrike_laser_door_right", "shrike_laser_door_left", "shrike_missile_door_right", "shrike_missile_door_left", "gyrfalcon_laser_door_right", "gyrfalcon_laser_door_left", "gyrfalcon_missile_door_right", "gyrfalcon_missile_door_left", "gyrfalcon_gun_door_right", "gyrfalcon_gun_door_left", "buzzard_laser_door_right", "buzzard_laser_door_left", "buzzard_missile_door_right", "buzzard_missile_door_left", "buzzard_gun_door_right", "buzzard_gun_door_left", "harrier_laser_door_right", "harrier_laser_door_left", "harrier_missile_door_right", "harrier_missile_door_left", "harrier_gun_door_right", "harrier_gun_door_left", "harrier_turner", "lancer_lance", "lancer_lance_door_right", "lancer_lance_door_left", "lancer_gun_door_right", "lancer_gun_door_left", "gnat_laser_door_right", "gnat_laser_door_left", "gnat_gun_door_right", "gnat_gun_door_left", "gnat_own_laser_door_right", "gnat_own_laser_door_left", "gnat_own_gun_door_right", "gnat_own_gun_door_left"}},
-            {.kind = Kind::Moves, .count = 105, .meshes = {"workshop_arms", "workshop_arms_wide", "arm_pod", "arm_pod_door", "arm_seekers", "arm_swarm", "arm_torpedo", "arm_pulse", "arm_lance", "arm_scatter", "arm_scatter_barrel", "arm_rail", "arm_rail_barrel", "arm_beam", "bulwark_more"}},
+            // A Lancer has 32 of these, and five may come at once; a Bulwark 46; a Gnat 22, and there may be six or eight.
+            {.kind = Kind::Moves, .count = 370, .meshes = {"arm_jack_base", "arm_jack_lower", "arm_jack_upper", "arm_jack_cylinder", "arm_jack_rod", "arm_jack_table", "arm_jack_swivel", "arm_jack_rack", "shrike_gun", "shrike_laser_door_right", "shrike_laser_door_left", "shrike_missile_door_right", "shrike_missile_door_left", "gyrfalcon_laser_door_right", "gyrfalcon_laser_door_left", "gyrfalcon_missile_door_right", "gyrfalcon_missile_door_left", "gyrfalcon_gun_door_right", "gyrfalcon_gun_door_left", "buzzard_laser_door_right", "buzzard_laser_door_left", "buzzard_missile_door_right", "buzzard_missile_door_left", "buzzard_gun_door_right", "buzzard_gun_door_left", "harrier_laser_door_right", "harrier_laser_door_left", "harrier_missile_door_right", "harrier_missile_door_left", "harrier_gun_door_right", "harrier_gun_door_left", "harrier_turner", "lancer_lance", "lancer_lance_door_right", "lancer_lance_door_left", "lancer_gun_door_right", "lancer_gun_door_left", "bulwark_gun_door_right", "bulwark_gun_door_left", "bulwark_laser_door_right", "bulwark_laser_door_left", "bulwark_flap_right", "bulwark_flap_left", "gnat_laser_door_right", "gnat_laser_door_left", "gnat_gun_door_right", "gnat_gun_door_left", "gnat_own_laser_door_right", "gnat_own_laser_door_left", "gnat_own_gun_door_right", "gnat_own_gun_door_left"}},
+            {.kind = Kind::Moves, .count = 105, .meshes = {"workshop_arms", "workshop_arms_wide", "arm_pod", "arm_pod_door", "arm_seekers", "arm_swarm", "arm_torpedo", "arm_pulse", "arm_lance", "arm_scatter", "arm_scatter_barrel", "arm_rail", "arm_rail_barrel", "arm_beam"}},
             {.kind = Kind::Moves, .count = 6, .meshes = {"cockpit", "cockpit_shrike", "cockpit_gyrfalcon", "cockpit_buzzard", "cockpit_harrier", "cockpit_gnat"}},
             {.kind = Kind::Moves, .count = 13, .meshes = {"cockpit_stick", "cockpit_throttle", "fighter_open", "stick_shrike", "throttle_shrike", "stick_gyrfalcon", "throttle_gyrfalcon", "stick_buzzard", "throttle_buzzard", "stick_harrier", "throttle_harrier", "stick_gnat", "throttle_gnat"}},
             {.kind = Kind::Moves, .count = 8, .meshes = {"caracara", "osprey", "goshawk", "petrel"}},
@@ -247,10 +248,11 @@ std::vector<ThingsScript::Run> fight_runs()
             {.kind = Kind::Moves, .count = 4, .meshes = {"gyrfalcon"}},
             {.kind = Kind::Moves, .count = 2, .meshes = {"great_mouth"}},
             {.kind = Kind::Moves, .count = 4, .meshes = {"shielder"}},
-            {.kind = Kind::Moves, .count = 20, .meshes = {"gyrfalcon_glass", "shrike_glass", "buzzard_glass", "harrier_glass", "lancer_glass", "gnat_glass"}},
-            {.kind = Kind::Moves, .count = 20, .meshes = {"gyrfalcon_cabin", "shrike_cabin", "buzzard_cabin", "harrier_cabin", "lancer_cabin", "gnat_cabin"}},
+            {.kind = Kind::Moves, .count = 22, .meshes = {"gyrfalcon_glass", "shrike_glass", "buzzard_glass", "harrier_glass", "lancer_glass", "bulwark_glass", "gnat_glass"}},
+            {.kind = Kind::Moves, .count = 22, .meshes = {"gyrfalcon_cabin", "shrike_cabin", "buzzard_cabin", "harrier_cabin", "lancer_cabin", "bulwark_cabin", "gnat_cabin"}},
             {.kind = Kind::Moves, .count = 4, .meshes = {"buzzard"}},
             {.kind = Kind::Moves, .count = 10, .meshes = {"lancer"}},
+            {.kind = Kind::Moves, .count = 6, .meshes = {"bulwark"}},
             {.kind = Kind::Moves, .count = 14, .meshes = {"gnat", "gnat_own"}}};
 }
 
@@ -315,7 +317,7 @@ void FightShown::begin(Stage& stage, Sounds& sounds, const Fight& fight, const d
         for (const auto& [id, f] : *all) stage.remove(run, f.is, true);
     for (size_t l = 0; l < std::size(kLarge); ++l) for (const auto& [id, f] : large_ones_[l]) stage.remove(kLarge[l].run, f.is, true);
     while (!mounted_.empty()) mounts_go(stage, mounted_.begin()->first);
-    for (const auto& [id, e] : endings_) { if (e.ship) stage.remove(e.run, e.ship, true); if (e.more) stage.remove(kMounts6Run, e.more, true); if (e.sits) stage.remove(kCabinRun, e.sits, true); }
+    for (const auto& [id, e] : endings_) { if (e.ship) stage.remove(e.run, e.ship, true); if (e.sits) stage.remove(kCabinRun, e.sits, true); }
     for (const Handle h : lamps_) lamp_remove(stage.lamps(), h);
     for (const auto* all : {&engines_, &hums_, &howls_, &loads_}) for (const auto& [id, h] : *all) sound_stop(sounds, h);
     sound_stop(sounds, boost_), sound_stop(sounds, music_);

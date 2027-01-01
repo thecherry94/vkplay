@@ -40,16 +40,13 @@ void FightShown::wrecks_show(Stage& stage, const FightView& v, std::vector<FreeL
         const float away = glm::distance(eye, to({})), large = capital(w.kind) ? 2.6f : std::max(w.size / 18, 0.6f);
         if (w.whole) {
             // The ship as it was, but nothing in it shines any more.
-            const bool watch = w.kind == ShipKind::Fighter && w.side != kOurs, harrier = w.kind == ShipKind::Harrier, bow = w.kind == ShipKind::Shrike, falcon = w.kind == ShipKind::Gyrfalcon, tank = w.kind == ShipKind::Buzzard, lancer = w.kind == ShipKind::Lancer, gnat = is_gnat(w.kind);
-            const uint32_t run = watch ? kWatchRun : harrier ? kHarrierRun : bow ? kShrikeRun : falcon ? kGyrfalconRun : tank ? kBuzzardRun : lancer ? kLancerRun : gnat ? kGnatRun : kShipsRun;
+            const bool watch = w.kind == ShipKind::Fighter && w.side != kOurs, harrier = w.kind == ShipKind::Harrier, bow = w.kind == ShipKind::Shrike, falcon = w.kind == ShipKind::Gyrfalcon, tank = w.kind == ShipKind::Buzzard, lancer = w.kind == ShipKind::Lancer;
+            const uint32_t run = watch ? kWatchRun : harrier ? kHarrierRun : bow ? kShrikeRun : falcon ? kGyrfalconRun : tank ? kBuzzardRun : lancer ? kLancerRun : w.kind == ShipKind::Bulwark ? kBulwarkRun : is_gnat(w.kind) ? kGnatRun : kShipsRun;
             if (!e.ship) e.run = run, e.ship = stage.spawn(run, stage.mesh(watch ? "cutter" : harrier ? "harrier" : bow ? "shrike" : falcon ? "gyrfalcon" : tank ? "buzzard" : lancer ? "lancer" : ship_mesh(w.kind, w.side)), at, true);
             else stage.move(e.run, e.ship, at);
             const char* const sits = seat_of(w.kind).cabin;          // somebody is still in there
             if (sits && !e.sits) e.sits = stage.spawn(kCabinRun, stage.mesh(sits), at, true);
             else if (sits) stage.move(kCabinRun, e.sits, at);
-            const char* const more = w.kind == ShipKind::Bulwark ? "bulwark_more" : nullptr;
-            if (more && !e.more) e.more = stage.spawn(kMounts6Run, stage.mesh(more), at, true);
-            else if (more) stage.move(kMounts6Run, e.more, at);
             // For a moment its engines cough, and then they are out.
             const Engines engines = engines_of(w.kind);
             const float coughs = e.since < 0.75f && glm::fract(std::sin(91.7f * std::floor(e.since * 21) + static_cast<float>(w.id)) * 4375.5f) > 0.35f + 0.6f * e.since ? 0.7f - 0.7f * e.since : 0.0f;
@@ -73,7 +70,6 @@ void FightShown::wrecks_show(Stage& stage, const FightView& v, std::vector<FreeL
     std::erase_if(endings_, [&](const auto& e) {
         if (there.contains(e.first)) return false;
         if (e.second.ship) stage.remove(e.second.run, e.second.ship, true);
-        if (e.second.more) stage.remove(kMounts6Run, e.second.more, true);
         if (e.second.sits) stage.remove(kCabinRun, e.second.sits, true);
         return true;
     });

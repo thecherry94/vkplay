@@ -38,6 +38,9 @@ constexpr float kLancerJacks = 0.88f, kLancerGuns = 0.80f, kLanceMouth = 2.43f, 
 // A Gnat has two small ones, and its sides have nothing in common: a laser in the outer edge of the box over its engine, at the left, and a gun beside the seat (tools/space/gnat.py prints both).
 constexpr Hole kGnatLaser = {{-2.0255f, 0.8458f, -0.4200f}, {-0.68232f, 0.73106f, 0}, 0.40f, 0.42f}, kGnatGun = {{1.8043f, 0.3119f, -0.2900f}, {0.53967f, 0.84188f, 0}, 0.40f, 0.42f};
 constexpr float kGnatJacks = 0.40f, kGnatLasers = 0.50f, kGnatGuns = 0.38f;
+// What a Bulwark carries (tools/space/bulwark.py prints these): a gun in each shoulder, a laser in the belly below each, and at the left only, six tubes for missiles below two flaps.
+constexpr Hole kBulwarkGun = {{6.6015f, 2.2577f, -9.4206f}, {0.36773f, 0.91613f, -0.15963f}, 1.10f, 1.00f}, kBulwarkLaser = {{4.75f, -3.6046f, -9.1003f}, {0, -0.99676f, -0.08038f}, 1.10f, 1.05f}, kBulwarkTubes = {{-5.5015f, 2.9483f, -2.5499f}, {-0.37227f, 0.92743f, 0.03596f}, 1.56f, 0.78f};
+constexpr float kBulwarkLasers = 1.25f, kBulwarkGuns = 1.12f, kFlaps = 118;
 // The gun of a Shrike lies below the seat, behind two shutters, and slides straight ahead; it jumps back when it fires. Two plates along the walls of the notch shut before it (key B).
 constexpr vec3 kShrikeGun = {0, -0.66f, -5.47f}, kShrikePlate = {1.93f, 0, -12.0f};
 constexpr float kShrikeSlides = 2.5f, kShrikeJumps = 0.7f, kShrikeMouth = 3.2f, kShutters = 0.40f, kPlateRests = 3.4f;
@@ -179,6 +182,28 @@ Mounts holes_of(ShipKind kind, float armed, const vec3& aim, float kick, const A
         return m;
     }
     // book-end: lance
+    // book-begin: bulwark-weapons
+    if (kind == ShipKind::Bulwark) {
+        const float down = -0.47f + 1.22f * comes(shine), up = -0.45f + 1.29f * comes(throw_), slid = kBarrelSlides * (between(0.66f, 0.95f, throw_) + 0.035f * std::sin(3.14159265f * between(0.88f, 1.0f, throw_)) - 0.13f * kick);
+        const vec3 to = way_of(has.guns[0], shine), below = glm::normalize(vec3(to.x, std::min(to.y, 0.10f), to.z)), aims = way_of(has.guns[1], throw_), above = glm::normalize(vec3(aims.x, std::clamp(aims.y, -0.06f, 0.16f), aims.z));       // neither into the hull; and a gun that looked higher would dip its rear into its door
+        for (const int s : {0, 1}) {
+            const glm::mat4 belly = doors(kBulwarkLaser, s == 0, "bulwark_laser_door_right", "bulwark_laser_door_left", kLanceDoors, shine);
+            const vec3 hangs = {0, down, -0.05f}, at = vec3(belly * glm::vec4(hangs, 1)), looks = glm::normalize(glm::mix(-vec3(belly[2]), below, between(0.62f, 0.90f, shine)));
+            jack(add, belly, kBulwarkLaser, {kBulwarkLaser.wide, 1}, hangs, &looks);
+            add("arm_beam", 6, larger(glm::translate(glm::mat4(1), at) * in_fork(looks, vec3(belly[1])), kBulwarkLasers));
+            m.lasers[s] = at + kBulwarkLasers * kMouth * looks;
+            const glm::mat4 shoulder = doors(kBulwarkGun, s == 0, "bulwark_gun_door_right", "bulwark_gun_door_left", kLanceDoors, throw_);
+            const vec3 lies = {0, up, 0.29f}, place = vec3(shoulder * glm::vec4(lies, 1)), points = glm::normalize(glm::mix(-vec3(shoulder[2]), above, between(0.62f, 0.90f, throw_)));
+            jack(add, shoulder, kBulwarkGun, {1.12f, kBulwarkGun.wide / 1.12f}, lies, &points);
+            const glm::mat4 stands = larger(glm::translate(glm::mat4(1), place) * in_fork(points, vec3(shoulder[1])), kBulwarkGuns);
+            add("fighter_gun", 1, stands), add("fighter_barrel", 1, stands * glm::translate(glm::mat4(1), vec3(0, 0, -slid)));
+            m.guns[s] = place + kBulwarkGuns * (kGunMouth + slid) * points, m.bays[s] = vec3(shoulder * glm::vec4(0, 0.30f, 0.9f, 1));
+        }
+        const glm::mat4 tubes = doors(kBulwarkTubes, false, "bulwark_flap_right", "bulwark_flap_left", kFlaps, let);
+        m.barrels = 2, m.shoots = above, m.bays[2] = vec3(tubes * glm::vec4(0, 0.45f, 0, 1));              // in the belly the lamps in the compartments do
+        return m;
+    }
+    // book-end: bulwark-weapons
     const auto shining = std::min<size_t>(static_cast<size_t>(has.guns[0].gun), 2), thrown = std::clamp<size_t>(static_cast<size_t>(has.guns[1].gun), 3, 5) - 3;
     // book-begin: small-holes
     if (is_gnat(kind)) {
@@ -279,13 +304,12 @@ Mounts mounts_of(ShipKind kind, uint8_t side, float armed, const vec3& aim, floa
     const auto add = [&](const char* mesh, uint32_t materials, const glm::mat4& at) { m.parts[static_cast<size_t>(m.count++)] = {mesh, materials, at}; };
     const float over = 0.035f * std::sin(3.14159265f * between(0.86f, 1.0f, armed));       // barrels stop a little too far out: one sees that they are heavy
     const glm::mat4 none(1);
-    if (kind == ShipKind::Shrike || kind == ShipKind::Gyrfalcon || kind == ShipKind::Buzzard || kind == ShipKind::Harrier || kind == ShipKind::Lancer || is_gnat(kind)) return holes_of(kind, armed, aim, kick, has, each, shut, pulls);
+    if (kind == ShipKind::Shrike || kind == ShipKind::Gyrfalcon || kind == ShipKind::Buzzard || kind == ShipKind::Harrier || kind == ShipKind::Lancer || kind == ShipKind::Bulwark || is_gnat(kind)) return holes_of(kind, armed, aim, kick, has, each, shut, pulls);
     const auto laser = std::min<size_t>(static_cast<size_t>(has.guns[0].gun), 2), gun_kind = std::clamp<size_t>(static_cast<size_t>(has.guns[1].gun), 3, 5) - 3;       // the numbers in the lists above
     if (is_heavy(kind) || side != 0) {
         const Barrels b = barrels_of(kind);
         const vec3 back = {0, 0, b.slides * (1 - between(0.30f, 0.88f, armed) - over + 0.06f * kick)};
         add(b.mesh, 1, glm::translate(none, back));
-        if (kind == ShipKind::Bulwark) add("bulwark_more", 6, none);            // what is not on every Marabou
         for (const int s : {0, 1}) m.guns[s] = m.lasers[s] = b.mouth * vec3(s ? 1 : -1, 1, 1) + back;
         m.barrels = 2;
         return m;

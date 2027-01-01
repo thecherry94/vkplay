@@ -52,8 +52,8 @@ A dark ship before a dark sky cannot be seen, and that was the next thing Philip
 
 ## In our code
 
-{{file: src/game/raiders.h}} says who comes. Places and sizes of guns are in `assets/game/hulls/guns.txt`, weapons in `tuning.txt` (`size.*`, `fixed.*`, `dazzle.*`, `bow.*`, `fight.*`). Two of the ships are written by `tools/space/kin.py`: the Sparrow is our fighter with other paint, the Bulwark the Marabou with more on it. The Lancer was a Skua in that way until January 2027 and the Gnat a few tubes; [both](40-every-weapon-its-own-door.md) have [bodies of their own](41-a-seat-beside-the-engine.md) now. `kin.gltf` names the files of those
-ships instead of copying them: 280,000 triangles in a file of one megabyte.
+{{file: src/game/raiders.h}} says who comes. Places and sizes of guns are in `assets/game/hulls/guns.txt`, weapons in `tuning.txt` (`size.*`, `fixed.*`, `dazzle.*`, `bow.*`, `fight.*`). `tools/space/kin.py` writes the Sparrow, which is our fighter with other paint. Lancer and Bulwark were a Skua and a Marabou in that way until January 2027 and the Gnat a few tubes; they have bodies of their own now ([every weapon its own door](40-every-weapon-its-own-door.md), [armour that ends](43-armour-that-ends.md), [a seat beside the engine](44-a-seat-beside-the-engine.md)). `kin.gltf` names the file of the
+fighter instead of copying it.
 
 ## Checking it
 

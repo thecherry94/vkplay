@@ -1,11 +1,15 @@
 #include "scenes/space/workshop_shown.h"
 
+#include "game/journey.h"
+#include "game/sim/hull.h"
 #include "scenes/space/fight_shown.h"
+#include "scenes/space/hud.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
 #include <cmath>
+#include <span>
 #include <utility>
 
 using glm::vec3;
@@ -112,6 +116,37 @@ const ShopSlot kGnatSlots[kShopSlotsMany] = {{static_cast<int>(Bay::Laser), {{-2
     {static_cast<int>(Bay::Tank), {{0.84f, 0.45f, 1.3f}, {}}, 1}, {static_cast<int>(Bay::Hold), {{0.60f, 0.1f, 2.3f}, {}}, 1}};
 }
 const ShopSlot* shop_slots(ShipKind kind) { return kind == ShipKind::Harrier ? kHarrierSlots : kind == ShipKind::Shrike ? kShrikeSlots : kind == ShipKind::Gyrfalcon ? kGyrfalconSlots : kind == ShipKind::Buzzard ? kBuzzardSlots : is_gnat(kind) ? kGnatSlots : kSlots; }
+// How much of a place on the hull one sees from `eye`: 1, and less the more of the ship lies before it. Softly, since the eye moves. What a place itself is sunk into does not count.
+static float seen_from(const HullShape& hull, const vec3& place, const vec3& eye)
+{
+    constexpr float kStep_ = 0.3f, kSunk = 1.5f, kFar = 16;
+    const float all = glm::distance(place, eye);
+    const vec3 way = (eye - place) / std::max(all, 1e-3f);
+    float inside = 0;
+    for (float s = kSunk; s < std::min(all, kFar); s += kStep_) if (hull_distance(hull, glm::dvec3(place + s * way)) < -0.1) inside += kStep_;
+    return 1 - glm::smoothstep(0.3f, 1.8f, inside);
+}
+HudFacts::Shop shop_facts(const Journey& j, const glm::mat4& view_proj)
+{
+    const Workshop& w = j.workshop;
+    HudFacts::Shop s;
+    s.dark = j.docking.state == Docking::State::Docked ? workshop_dark(w) : 0.0f, s.on = in_workshop(w) || s.dark > 0;
+    if (!in_workshop(w)) return s;
+    s.ready = w.state == Workshop::State::There && w.since > kComesDown - 0.6, s.inside = w.inside, s.card = w.card, s.bay = w.bay, s.offer = w.offer;
+    s.where = j.traffic.life->posts[j.docking.post].name, s.says = w.said > 0 ? w.says : "", s.good = w.good, s.seen = workshop_seen(j);
+    if (room_of(w.bay) != ShopRoom::Fit) return s;
+    s.view_proj = view_proj;
+    // The eye is where x, y and w of the picture are all 0.
+    const glm::mat4 rows = glm::transpose(view_proj);
+    const vec3 eye = glm::inverse(glm::transpose(glm::mat3(vec3(rows[0]), vec3(rows[1]), vec3(rows[3])))) * -vec3(rows[0].w, rows[1].w, rows[3].w);
+    const auto& hull = j.fight.tuning.hulls.of[static_cast<size_t>(w.ship)];
+    for (const ShopSlot& slot : std::span(shop_slots(w.ship), kShopSlotsMany)) {
+        if (!has_bay(j.purse, slot.bay)) continue;
+        HudFacts::Shop::Mark& mark = s.marks.emplace_back(HudFacts::Shop::Mark{slot.bay, slot.many, {slot.at[0], slot.at[1]}});
+        for (int i = 0; i < slot.many && hull; ++i) mark.seen[i] = seen_from(*hull, slot.at[i], eye);
+    }
+    return s;
+}
 WorkshopLook workshop_wants(const Workshop& w)
 {
     if (room_of(w.bay) == ShopRoom::Fit && !w.inside) return w.ship == ShipKind::Harrier || w.ship == ShipKind::Shrike || w.ship == ShipKind::Gyrfalcon || w.ship == ShipKind::Buzzard ? WorkshopLook{{7.8f, 3.0f, -20.0f}, {2.6f, 0.2f, -1.0f}, 64} : is_gnat(w.ship) ? WorkshopLook{{4.6f, 1.6f, -8.6f}, {0.4f, 0.0f, -0.5f}, 52} : WorkshopLook{{8.6f, 1.3f, -16.0f}, {0.6f, -0.1f, -1.0f}, 58};
