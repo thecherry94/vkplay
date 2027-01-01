@@ -148,7 +148,7 @@ void ship_in_ring(Pen& pen, vec2 m, vec2 r, float large, const HudFacts& f, cons
 {
     const DisplayLook& l = look();
     const ImU32 ink = ember() ? own ? l.lit : l.danger : l.lit, ring = own ? shield_ink(f) : signal() ? l.danger : ember() ? l.own : l.lit;
-    const float share = own && f.open ? 0 : b.shield;
+    const float share = own ? f.open ? 0 : f.shield : b.shield;
     pen.list.AddEllipseFilled(pen.at(m), {1.12f * r.x, 1.35f * r.y}, dark(0.30f));
     const auto thin = [&](bool behind) {                            // two lines beside it
         if (!ice()) return;
@@ -283,7 +283,7 @@ void speed(const HudFacts& f, Pen& pen, vec2 from, float wide)
     const float x = under ? from.x : from.x + pen.figures_wide(much, large) + 4 * u;
     pen.write({x, y + (under ? 56 : 21) * u}, small, ice() ? l.label : l.text, of);
     if (const Doing now = doing(f); !now.words.empty()) pen.write({x, y - (under ? 54 : 17) * u}, small, now.bad ? l.danger : l.goal, now.words);
-    const vec2 bar = {from.x, from.y + (ice() ? 108 : 92) * u + (!under ? 0 : ice() ? 26 * u : 36 * u)};
+    const vec2 bar = {from.x, from.y + (ice() ? 108 : 92) * u + (!under ? 0 : ice() ? 34 * u : 38 * u)};
     if (ice()) {
         pen.meter(bar, wide, share, l.own);
         for (int i = 0; i <= 7; ++i) box(pen, bar + vec2(wide * static_cast<float>(i) / 7 - (i == 7 ? 2 * u : 0), 13 * u), bar + vec2(wide * static_cast<float>(i) / 7 + (i == 7 ? 0 : 2 * u), (i % 7 ? 20 : 25) * u), faded(l.lit, 0.55f));

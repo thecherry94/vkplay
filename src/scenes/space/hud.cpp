@@ -269,10 +269,11 @@ void from_behind(const HudFacts& f, Pen& pen, Taken& taken)
     const float u = one(pen), mid = 0.5f * pen.size.x, half = mid / u, low = pen.size.y, top = low - 276 * u, side = mid - std::min(half - 96, 1480.0f) * u;
     const bool talks = !f.choices.empty(), wide_ = half > 1180, ember = l.kind == LookKind::Ember, ice = l.kind == LookKind::Ice;
     const Letters label = sized(l.type.label, 27);
-    pen.list.AddRectFilledMultiColor({0, low - 330 * u}, {pen.size.x, low}, 0, 0, l.air, l.air);              // clouds and rings are as bright as the numbers
+    // Clouds and rings are as bright as the numbers. It gets dark slowly from above, or it would look like a box.
+    const ImU32 dark = faded(l.ground | IM_COL32_A_MASK, 0.72f), none = dark & ~IM_COL32_A_MASK;
+    pen.list.AddRectFilledMultiColor({0, low - 500 * u}, {pen.size.x, low - 220 * u}, none, none, dark, dark), pen.list.AddRectFilled({0, low - 220 * u}, pen.at(pen.size), dark);
     const int from = pen.list.VtxBuffer.Size;
     const vec2 r = vec2(134, 42) * u;
-    for (const float share : {1.0f, 0.6f}) pen.air({side - 70 * u, top - 50 * u}, {side + 690 * u, low + 60 * u}, share), pen.air({pen.size.x - side - 690 * u, top - 50 * u}, {pen.size.x - side + 70 * u, low + 60 * u}, share);
     // His ship. While he talks the words hang here, and only the numbers stay.
     const bool ring = wide_ && !talks;
     const float numbers = (ice ? 318 : ember ? 236 : kSignalNumbers) * u, x = ring ? side + 2 * r.x + 36 * u : side, y = talks ? low - (ember ? 158 : 130) * u : top;
