@@ -1,6 +1,7 @@
 // What a pilot reads. The scene fills in the facts, hud_draw only draws them: hud.cpp what lies over the world in flight, hud_screens.cpp what one stops to read, pen.h how all of it looks.
 #pragma once
 
+#include "game/life/desk.h"
 #include "game/life/workshop.h"
 #include "game/sim/world.h"
 
@@ -210,21 +211,11 @@ struct HudFacts {
     } shop;
     struct Desk {                           // the screen of the station where he lies (game/life/desk.h)
         bool on = false;
-        std::string title, sub, says;
-        bool good = true;
         bool home = false;                  // only the cards
         int card = 0, page = 0, row = 0;
-        std::vector<Card> cards;
-        std::string name;                   // of the page
-        struct Row {
-            std::string title, sub, value;                      // in the list
-            char icon = 0;                                      // Pen::icon
-            bool his = false;
-            std::string kind, by, text;                         // beside it
-            std::vector<std::pair<std::string, std::string>> facts;
-            std::string less, more;                             // what its buttons do
-        };
-        std::vector<Row> rows;
+        DeskSeen seen;
+        std::string says;
+        bool good = true;
     } desk;
     std::string purse, hold;                // "1,240 credits", "3 / 12 t"
     float fuel = 1;                         // share of the tank
@@ -245,11 +236,13 @@ struct HudFacts {
 std::string how_far(double metres);           // "1.1 km"
 // What to do next to get to that goal, in a few words; nothing once one is there.
 std::string goal_advice(const HudFacts& facts, const HudFacts::Goal& goal);
-// What lies under the pointer (pixels) on the screen of a station; -1 and 0: nothing. button: of the chosen row, 1 the main one, -1 the other.
+// What lies under the pointer (pixels) on the screen of a station; -1 and 0: nothing. button: of the chosen row, 1 the main one, -1 the other. Trade: tonnes that stand there in the bar, and -1 and 1 on the keys for fewer and more.
 struct DeskAt {
-    int card = -1, row = -1, button = 0;
+    int card = -1, row = -1, button = 0, tonnes = 0, amount = 0;
     bool back = false;
+    bool nothing() const { return card < 0 && row < 0 && button == 0 && tonnes == 0 && amount == 0 && !back; }
 };
+void desk_facts(const Journey& journey, HudFacts& facts);       // desk_facts.cpp: what the station says now, and what he has just been paid
 struct ShopAt { int card = -1, bay = -1, offer = -1; bool back = false, takes = false, turns = false; };       // what lies under a pointer there; in pixels
 // Large cards side by side at the foot of the picture: the few places where one can go from here. The same at a station and in the hall below.
 int card_at(size_t many, glm::vec2 size, glm::vec2 pointer);

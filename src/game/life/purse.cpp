@@ -204,16 +204,18 @@ std::vector<Job> jobs_at(const Journey& j, uint32_t post)
     return all;
 }
 
+std::string job_refused(const Journey& j, const Job& job)
+{
+    if (std::ranges::any_of(j.purse.jobs, [&](const Job& o) { return o.text == job.text; })) return "It is yours already";
+    if (j.purse.jobs.size() >= kMostJobs) return "Four jobs already";
+    if (hold_used(j.purse) + job.tonnes > hold_room(j.purse) + 1e-9) return "No room for it";
+    if (job.kind == Job::Kind::Haul && j.traffic.life->posts[job.from].has[static_cast<size_t>(job.ware)] < job.tonnes) return "Somebody was faster";
+    return {};
+}
 std::string job_taken(Journey& j, const Job& job)
 {
-    if (j.purse.jobs.size() >= kMostJobs) return "You have four promises already.";
-    if (std::ranges::any_of(j.purse.jobs, [&](const Job& o) { return o.text == job.text; })) return "That one is yours already.";
-    if (hold_used(j.purse) + job.tonnes > hold_room(j.purse) + 1e-9) return "Your hold is too full for it.";
-    if (job.kind == Job::Kind::Haul) {
-        double& has = j.traffic.life->posts[job.from].has[static_cast<size_t>(job.ware)];
-        if (has < job.tonnes) return "Somebody was faster.";
-        has -= job.tonnes;
-    }
+    if (const std::string no = job_refused(j, job); !no.empty()) return no;
+    if (job.kind == Job::Kind::Haul) j.traffic.life->posts[job.from].has[static_cast<size_t>(job.ware)] -= job.tonnes;
     // Whoever is paid for raiders finds some.
     if (job.kind == Job::Kind::Raiders) j.raid.next = std::min(j.raid.next, 45.0);
     j.purse.jobs.push_back(job);

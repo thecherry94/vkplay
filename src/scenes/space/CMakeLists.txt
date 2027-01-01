@@ -1,5 +1,5 @@
 # The fight in space: the rules are src/game, the renderer is the scene "model" through its stage.h.
-target_sources(vkplay_scenes PRIVATE space_scene.cpp ambush_shown.cpp arrivals.cpp arrivals_shown.cpp bow_shown.cpp cockpit.cpp fight_shown.cpp hud.cpp hud_cockpit.cpp hud_screens.cpp hud_workshop.cpp look.cpp pen.cpp pen_kit.cpp lane_shown.cpp mine_shown.cpp mounts.cpp nest_shown.cpp night_shown.cpp place_loader.cpp ship_outline.cpp signs_shown.cpp shield_spot.cpp splinters_shown.cpp steering.cpp traffic_shown.cpp workshop_shown.cpp wrecks_shown.cpp yard_shown.cpp)
+target_sources(vkplay_scenes PRIVATE space_scene.cpp ambush_shown.cpp arrivals.cpp arrivals_shown.cpp bow_shown.cpp cockpit.cpp desk_facts.cpp fight_shown.cpp hud.cpp hud_cockpit.cpp hud_screens.cpp hud_station.cpp hud_workshop.cpp look.cpp pen.cpp pen_kit.cpp lane_shown.cpp mine_shown.cpp mounts.cpp nest_shown.cpp night_shown.cpp place_loader.cpp ship_outline.cpp signs_shown.cpp shield_spot.cpp splinters_shown.cpp steering.cpp traffic_shown.cpp workshop_shown.cpp wrecks_shown.cpp yard_shown.cpp)
 target_link_libraries(vkplay_scenes PUBLIC vkplay_game)
 
 add_executable(test_space test_space.cpp)
@@ -7,10 +7,15 @@ target_link_libraries(test_space PRIVATE vkplay_scenes)
 target_compile_definitions(test_space PRIVATE VKPLAY_SOURCE_ASSETS="${CMAKE_SOURCE_DIR}/assets")
 add_test(NAME space_steering_and_marks COMMAND test_space)
 # The displays as pictures, without a card: hud_preview <screen> <look> <out.png>.
-add_library(hud_samples OBJECT hud_samples.cpp)
+add_library(hud_samples OBJECT hud_samples.cpp hud_samples_station.cpp)
 target_link_libraries(hud_samples PUBLIC vkplay_scenes)
+target_compile_definitions(hud_samples PRIVATE VKPLAY_SOURCE_ASSETS="${CMAKE_SOURCE_DIR}/assets")
 add_executable(hud_preview hud_preview.cpp)
 target_link_libraries(hud_preview PRIVATE hud_samples vkplay_scenes)
+add_executable(test_hud_station test_hud_station.cpp)
+target_link_libraries(test_hud_station PRIVATE hud_samples vkplay_scenes)
+add_test(NAME hud_station COMMAND test_hud_station)
+add_test(NAME hud_station_notices COMMAND test_hud_station break)
 add_executable(test_places test_places.cpp)
 target_link_libraries(test_places PRIVATE vkplay_scenes)
 target_compile_definitions(test_places PRIVATE VKPLAY_SOURCE_ASSETS="${CMAKE_SOURCE_DIR}/assets")

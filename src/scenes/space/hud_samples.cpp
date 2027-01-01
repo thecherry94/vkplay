@@ -51,42 +51,6 @@ void kit(Pen& pen, HoloSource* holo)
 
 HudFacts nothing(HudSample) { return {}; }
 
-// He lies in the harbour and looks at the screen of the station.
-HudFacts docked(HudSample how)
-{
-    HudFacts f;
-    f.alive = true, f.under_way = true, f.since_begin = 60, f.purse = how == HudSample::Long ? "1,312,480 credits" : "12,480 credits", f.hold = "4 / 16 t", f.pointer = {5, 5};
-    f.desk.on = true, f.desk.title = "Kestrel", f.desk.sub = "Port, berth 01";
-    f.desk.cards = {{"Workshop", "weapons, parts, ships"}, {"Trade", "six kinds of goods"}, {"Jobs", "four that suit your ship"}, {"People", "what they say about you"}, {"Leave", "fuel, then out"}};
-    return f;
-}
-HudFacts home(HudSample how) { HudFacts f = docked(how); f.desk.home = true, f.desk.card = 1; if (how == HudSample::Long) f.paid = "2,960 credits", f.paid_for = "10 t of parts to Wren, 2 passengers to Plover"; return f; }
-HudFacts trade(HudSample how)
-{
-    HudFacts f = docked(how);
-    f.desk.name = "Trade", f.desk.page = 0, f.desk.row = 3;
-    if (how == HudSample::Empty) return f.desk.rows.clear(), f.desk.row = 0, f;
-    using R = HudFacts::Desk::Row;
-    f.desk.rows = {
-        R{"Plates", "wanted, 1080 t of 1610 here", "117", 'w', false, "NEEDED HERE", "Kestrel buys it", "Rolled metal for hulls and walls, straight from the smelter. The port builds parts from it and mends ships with it.", {{"They pay", "117 a tonne"}, {"In store", "1080 of 1610 t"}, {"In your hold", "0 t"}, {"Made at", "Dipper"}, {"Needed at", "Heron"}, {"Free in hold", "12 of 16 t"}}, "Sell", ""},
-        R{"Fuel", "wanted, 805 t of 910 here", "82", 'w', false, "NEEDED HERE", "Kestrel buys it", "What every drive burns.", {{"They pay", "82 a tonne"}, {"In store", "805 of 910 t"}, {"In your hold", "0 t"}}, "Sell", ""},
-        R{"Food", "wanted, 758 t of 1190 here", "78", 'w', false, "NEEDED HERE", "Kestrel buys it", "From the farm rings.", {{"They pay", "78 a tonne"}, {"In store", "758 of 1190 t"}, {"In your hold", "0 t"}}, "Sell", ""},
-        R{"Parts", "152 t for sale", "238", 'w', true, "MADE HERE", "Kestrel sells it", "Pumps, bearings, seals: whatever turns wears out in the end. Everybody needs them, and only Kestrel makes them.", {{"They ask", "238 a tonne"}, {"In store", "152 t"}, {"In your hold", "4 t"}, {"Made at", "Kestrel"}, {"Needed at", how == HudSample::Long ? "Wren, Plover, Rook, Siskin and Linnet" : "Wren"}, {"Free in hold", "12 of 16 t"}}, "Sell", "Buy"}};
-    return f;
-}
-HudFacts jobs(HudSample how)
-{
-    HudFacts f = docked(how);
-    f.desk.name = "Jobs", f.desk.page = 1;
-    if (how == HudSample::Empty) return f;
-    using R = HudFacts::Desk::Row;
-    f.desk.rows = {
-        R{"10 t of parts to Wren", "Delivery, 11 km, 16 min", "1,062", 'h', false, "DELIVERY", "Kestrel Control, for Kestrel Port", "Wren, the habitat, is using up its parts: 65 percent of its stores are left. Pumps, seals, bearings: whatever turns wears out in the end. Take 10 tonnes from our stores to them. The load goes into your hold at once and costs you nothing; it is unloaded as soon as you dock there.", {{"Pay", "1,062 credits"}, {"Time left", "16 min"}, {"Cargo", "10 t, 12 t free"}, {"Distance", "11 km"}, {"Danger", "low"}, {"Standing", "Kestrel Port +2"}}, "", "Accept"},
-        R{"Kasper Tamm to Linnet", "Passenger, 19 km, 18 min", "537", 'p'}, R{"Ines Falk to Wren", "Passenger, 11 km, 18 min", "378", 'p'}, R{"Bounty for 5 raiders", "Bounty, 0 of 5, 36 min", "1,450", 'r', true}, R{"The raiders' nest at Shrike", "Bounty, dangerous, 2 h 6 min", "6,500", 'n'}, R{"The raiders' corvette", "Bounty, very dangerous, 1 h 36 min", "9,000", 'n'}};
-    if (how == HudSample::Long) for (int i = 0; i < 5; ++i) f.desk.rows.push_back(f.desk.rows[static_cast<size_t>(i)]);
-    return f;
-}
-
 // In the hall below the pad.
 HudFacts hall(HudSample how)
 {
@@ -131,7 +95,7 @@ HudFacts fight(HudSample how)
     f.others = {{.place = {16, 30, -630}, .metres = 640, .shield = 0.22f, .hull = 0.81f, .target = true, .name = "Vargo"}, {.place = {-200, 20, -355}, .metres = 410, .shield = 1, .hull = 1, .half_long = 16, .heavy = true}};
     f.has_lead = true, f.lead = {-60, 28, -630}, f.nose_at = {0, 0, -1000}, f.aim = {0, 0, -1000};
     f.goals = {{.name = "Kestrel", .what = "Port", .towards = glm::normalize(vec3(0.55f, 0.10f, -1)), .metres = 18000, .chosen = true}};
-    f.radio = {.who = "Vargo", .words = how == HudSample::Long ? "You should have paid when we asked nicely, Kestrel. Last chance to run, and then nobody will find enough of you." : "Last chance to run.", .typed = 1, .fades = 1, .voice = 7, .loud = {0.2f, 0.5f, 0.9f, 0.4f, 0.7f, 0.3f}};
+    f.radio = {.who = "Vargo", .words = how == HudSample::Long ? "You should have paid when we asked nicely, Kestrel. Last chance to run, and then nobody will find enough of you." : "Last chance to run.", .typed = 1, .fades = 1, .loud = {0.2f, 0.5f, 0.9f, 0.4f, 0.7f, 0.3f, 0.6f, 0.8f, 0.5f, 0.9f}};
     return f;
 }
 HudFacts seat(HudSample how)
@@ -142,8 +106,28 @@ HudFacts seat(HudSample how)
     return f;
 }
 
+// Somebody talks, and what one can answer.
+HudFacts radio(HudSample how) { HudFacts f = fight(how); f.missile_comes = false, f.since_begin = 61.2f; if (how == HudSample::Empty) f.radio.typed = 0.3f, f.radio.words = "You should have paid when we asked nicely."; return f; }
+HudFacts civil(HudSample how)
+{
+    HudFacts f = radio(how);
+    f.radio.civil = true, f.radio.who = "Kestrel Control", f.radio.words = how == HudSample::Long ? "Berth 14, and mind the freighter in the lane beside you. Come in through the mouth at no more than 60 metres a second, and keep to the lights until you are above your pad." : "Berth 14. Come in slowly.";
+    f.radio.cut = how == HudSample::Empty, f.radio.typed = 1;
+    return f;
+}
+HudFacts talks(HudSample how)
+{
+    HudFacts f = civil(how);
+    f.talk = {.who = how == HudSample::Long ? "Siskin Control" : "Harrow 3", .note = how == HudSample::Long ? "Pell Diggers, fuel depot, 13 km" : "Halden Guild, hauler, 840 m", .feels = how == HudSample::Long ? 1 : 3}, f.radio.who = f.talk.who;
+    f.choices = {"Ask for a berth", "Where are you going?"};
+    if (how == HudSample::Long) f.choices = {"Ask for a berth", "What do you need most?", "Has anybody seen raiders around here tonight?", "Nothing. Good flight."};
+    if (how == HudSample::Empty) f.radio.fades = 0, f.talk.feels = -1;
+    return f;
+}
+HudFacts berth(HudSample how) { HudFacts f = talks(how); f.dock.on = true, f.radio.fades = 0, f.choices = {"Fly in by yourself", "Give the berth back"}; return f; }
+
 struct Sample { const char* name; HudFacts (*facts)(HudSample); };
-constexpr Sample kSamples[] = {{"kit", nothing}, {"seat", seat}, {"chase", fight}, {"home", home}, {"trade", trade}, {"jobs", jobs}, {"rooms", rooms}, {"weapons", weapons}, {"ships", ships}};
+constexpr Sample kSamples[] = {{"kit", nothing}, {"seat", seat}, {"chase", fight}, {"radio", radio}, {"civil", civil}, {"talk", talks}, {"berth", berth}, {"rooms", rooms}, {"weapons", weapons}, {"ships", ships}};
 
 }   // namespace
 
@@ -151,12 +135,13 @@ std::vector<std::string> hud_sample_names()
 {
     std::vector<std::string> out;
     for (const Sample& s : kSamples) out.emplace_back(s.name);
+    for (const std::string& name : station_sample_names()) out.push_back(name);
     return out;
 }
 HudFacts hud_sample(const std::string& screen, HudSample how)
 {
     for (const Sample& s : kSamples) if (screen == s.name) return s.facts(how);
-    return {};
+    return station_sample(screen, how);
 }
 void hud_sample_draw(const std::string& screen, HudSample how, ImDrawList& list, vec2 size, ImTextureID behind, HoloSource* holo)
 {

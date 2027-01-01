@@ -44,13 +44,17 @@ The first screen of a station listed everything that could be done there, and it
 
 ## In our code
 
-`src/scenes/space/pen.*` is the look: letters, panels, rows, keys, bars, icons. `hud_screens.cpp` holds what one stops to read (radio, talk, station), `hud.cpp` what lies over the world in flight. `cmake/Fonts.cmake` fetches the typeface.
+`src/scenes/space/pen.*` is the look: letters, panels, rows, keys, bars, icons. `hud_screens.cpp` holds what several screens share and what somebody says (cards, radio, talk), `hud_station.cpp` the pages of a station, `hud.cpp` what lies over the world in flight. `cmake/Fonts.cmake` fetches the typeface.
 
 {{code: src/scenes/space/hud_screens.cpp#talk}}
 
 ## Checking it
 
-One function knows where rows, pages and buttons lie, and whoever asks what is under the pointer uses the same numbers as whoever draws. `space_steering_and_marks` moves a pointer over the whole picture in steps of six pixels, at four shapes of screen: everything that is shown can be hit, never two things at once, and in a long list the chosen row and the next one can always be seen. `game_trade` reads the description of every job of every station, and asks whether it names where to go. It also presses Enter twice.
+One function knows where rows, pages and buttons lie, and whoever asks what is under the pointer uses the same numbers as whoever draws.
+
+{{code: src/scenes/space/hud_station.cpp#places}}
+
+`hud_station` draws every page in every look at five shapes of screen, with the longest words and with nothing in a list, and keeps a list of all that is written. No words may lie over other words, none may leave the picture or be smaller than 22 of 1440 lines. Then it moves a pointer over the whole picture and clicks into the middle of each row, card, key and button that it has read: each click has to find what stands there, never two things at once, and in a long list the chosen row and the next one can always be seen. It is run a second time with one name moved on purpose, and has to notice. `game_trade` reads the description of every job of every station, and asks whether it names where to go. It also presses Enter twice.
 
 The figure: `vkplay --scene space --size 1280x720 --set upscaler=3 --set render_lines=540 --set seed=2 --set ambush=0 --set visit=38 --set dock=2 --set page=1 --frames 1300 --screenshot jobs.png`.
 

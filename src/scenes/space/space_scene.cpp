@@ -227,6 +227,7 @@ private:
     size_t holds_seen_ = 0;
     glm::vec2 hud_size_ = {1280, 720}, desk_pointer_ = {};
     bool desk_clicked_ = false, back_ = false;
+    float held_amount_ = 0;             // seconds that the key for more or fewer tonnes has been down
     int card_heard_ = -2;
     double quits_ = 0;                  // seconds that are left to press it again, after he has pressed Esc at a station where nothing is behind him
     int dock_ = 0, desk_page_ = -1;
@@ -1186,12 +1187,19 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
             if (pressed('W') || pressed(Controls::Up)) --desk.moves;
             if (pressed('S') || pressed(Controls::Down)) ++desk.moves;
             if (home) desk.moves += static_cast<int>(right) - static_cast<int>(left);
-            else if (left || right) desk.does = right ? 1 : -1;
+            else if (journey_.desk.page == Desk::Page::Market) {        // fewer, more; whoever holds the key gets there in steps
+                const bool less = controls.held.test('A') || controls.held.test(Controls::Left), more = controls.held.test('D') || controls.held.test(Controls::Right);
+                held_amount_ = less != more ? held_amount_ + std::min(dt, 0.1f) : 0;
+                desk.amount += static_cast<int>(right) - static_cast<int>(left);
+                for (; held_amount_ > 0.45f; held_amount_ -= 0.06f) desk.amount += more ? 1 : -1;
+            } else if (left || right) desk.does = right ? 1 : -1;
             desk.backs |= std::exchange(back_, false) || (clicked && at.back);
             if (pressed(Controls::Enter)) desk.does = 2;
             if (clicked && at.row >= 0) desk.row = at.row;         // not already when it passes over one: on the way to the buttons it passes over many
             if (clicked && at.card >= 0) desk.card = at.card;
             if (clicked && at.button != 0) desk.does = at.button;
+            if (clicked && at.tonnes > 0) desk.tonnes = at.tonnes;
+            if (clicked) desk.amount += at.amount;
             desk.all |= controls.held.test(Controls::Shift);
             if (moved) desk_pointer_ = controls.pointer;
         }
@@ -1595,15 +1603,8 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
             }
         }
         if (journey_.docking.state == Docking::State::Docked) {
-            const DeskSeen seen = desk_seen(journey_);
-            double all = 0;
-            for (const Purse::Paid& paid : p.paid) all += paid.credits, f.paid_for += (f.paid_for.empty() ? "" : ", ") + paid.text;
-            if (all > 0) f.paid = std::format("{} credits", thousands(all));
-            f.desk.on = true, f.desk.title = seen.title, f.desk.sub = seen.sub, f.desk.says = journey_.desk.says, f.desk.good = journey_.desk.good, f.desk.page = static_cast<int>(journey_.desk.page), f.desk.row = journey_.desk.row;
-            f.desk.home = journey_.desk.home, f.desk.card = journey_.desk.card, f.desk.name = kPages[static_cast<size_t>(journey_.desk.page)];
-            for (const auto& [name, says] : seen.cards) f.desk.cards.push_back({name, says});
+            desk_facts(journey_, f);
             if (quits_ > 0) f.desk.says = "Press Esc again to leave the game. Your pilot is kept.", f.desk.good = true;
-            for (const DeskRow& row : seen.rows) f.desk.rows.push_back({.title = row.about.title, .sub = row.sub, .value = row.value, .icon = row.about.icon, .his = row.his, .kind = row.about.kind, .by = row.about.by, .text = row.about.text, .facts = row.about.facts, .less = row.less, .more = row.more});
         }
     }
     f.choices = journey_.contact.choices;

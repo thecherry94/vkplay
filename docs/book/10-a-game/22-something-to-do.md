@@ -26,6 +26,14 @@ One could land. Then one could leave again. A station that has stores, needs and
 
 **Tonne by tonne.** Each tonne bought makes the next one dearer, so ten of them cost more than ten times the first. That is why nobody can empty a store at the price on the board, and why there is no second rule against it.
 
+**What it is worth elsewhere.** A price alone decides nothing: 238 credits for a tonne of parts is much or little depending on what somebody else pays for it. Without an answer a player has to keep a notebook. The game knows all stations, so the page of the market says it: who wants this ware, how far away he is, what he pays, and what so many tonnes would bring at the best of them. All sums are made by buying and selling in thought, tonne by tonne, with the same prices as in earnest. Whoever has nothing that a station needs reads the other way round where it is made, and what a full hold of it would bring here.
+
+{{code: src/game/life/desk.cpp#deal}}
+
+**How much.** The button buys as many tonnes as bring the most, and says how many that are. Usually that is a full hold. But a habitat with room for 22 more tonnes of parts pays for 22, and the first version of the page offered 37 and wrote a loss of 2,232 credits below it, in red. Fewer or more are one key away. What stops him stands beside it in words, since a full hold, an empty purse and an empty store call for three different things.
+
+{{code: src/game/life/market.cpp#market}}
+
 **What is not his.** A load that he carries for others takes room in his hold, but is not on his page of the market. Nor can he take a job twice, or one that his hold has no room for.
 
 **A patrol that looks into his hold** does to him what he can do to everybody else. With something in it that no paper names he has to stay 750 metres away from the Watch. Closer than that he is asked to hold his course, and after five seconds they know.
@@ -42,13 +50,13 @@ Such a file is written beside the old one first and then put into its place, and
 
 ## In our code
 
-`src/game/life/purse.*` (money, hold, prices, jobs), `desk.*` (the screen), `about.*` (the descriptions), `hud_desk` in `src/scenes/space/hud_screens.cpp`.
+`src/game/life/purse.*` (money, hold, prices, jobs), `market.*` (what a ware brings elsewhere, and how much of it goes), `desk.*` (the screen), `about.*` (the descriptions), `src/scenes/space/hud_station.cpp` (how all of it is drawn).
 
 ## Checking it
 
 `game_save` writes a pilot and reads him again, cuts the file off at every seventh byte, and changes three bytes of it by chance 20,000 times: about 4,000 of those can still be read, and all of these are within their limits. Two runs of the whole game, one after the other, are asked whether the second one begins in the berth where the first one stopped.
 
-`game_trade` buys plates at the smelter until his hold or his purse says no, counts what is missing there, and sells them at the port with a gain. It takes a delivery, finds that it cannot be sold, and is paid where it belongs. It counts raiders for a bounty, but not the one that somebody else has shot. It listens in the cantina and looks whether that ship really hides something, takes the job without papers, and lets a warship come close. At the three moments of a simulated hour that we looked at there were 24 trips worth flying, the best of them for 40 to 70 credits a tonne.
+`game_trade` buys plates at the smelter until his hold or his purse says no, counts what is missing there, and sells them at the port with a gain. It compares what the page promises with what is paid: five tonnes of parts are bought and sold at the station that the page calls the best one, and both sums are those that stood there. It opens the page for each ware at each station, with an empty hold and with a full one. It takes a delivery, finds that it cannot be sold, and is paid where it belongs. It counts raiders for a bounty, but not the one that somebody else has shot. It listens in the cantina and looks whether that ship really hides something, takes the job without papers, and lets a warship come close. At the three moments of a simulated hour that we looked at there were 24 trips worth flying, the best of them for 40 to 70 credits a tonne.
 
 ## What went wrong
 

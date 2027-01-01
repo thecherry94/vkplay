@@ -30,6 +30,11 @@ struct Folder final : HoloSource {
             uint32_t w = 0, h = 0;
             if (const auto file = folder / (name + ".png"); std::filesystem::exists(file) && read_image(file, w, h, it->second.rgba)) it->second.width = static_cast<int>(w), it->second.height = static_cast<int>(h);
             else it->second.rgba.clear();
+            // White on black, without alpha: how bright it is is how much of it there is.
+            std::vector<uint8_t>& p = it->second.rgba;
+            bool solid = true;
+            for (size_t i = 3; i < p.size() && solid; i += 4) solid = p[i] == 255;
+            if (solid) for (size_t i = 0; i < p.size(); i += 4) p[i + 3] = p[i], p[i] = p[i + 1] = p[i + 2] = 255;
         }
         if (it->second.empty()) return {};
         const ImTextureID id = 1000 + static_cast<ImTextureID>(std::distance(read.begin(), it)) * 7 + std::hash<std::string>{}(name) % 100000 * 1000;
@@ -37,7 +42,14 @@ struct Folder final : HoloSource {
         return {id};
     }
     HoloPicture ship(ShipKind kind, int, const glm::mat3&) override { return get(kind == ShipKind::Harrier ? "harrier_behind" : kind == ShipKind::Lancer ? "lancer_behind" : "skua_ahead"); }
-    HoloPicture picture(HoloThing, std::string_view name) override { return get("arm_" + std::string(name)).id ? get("arm_" + std::string(name)) : get(std::string(name)); }
+    HoloPicture picture(HoloThing thing, std::string_view name) override
+    {
+        constexpr const char* kKinds[] = {"ship_", "weapon_", "ware_", "place_"};                 // by HoloThing
+        std::string low(name);
+        for (char& c : low) c = c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c == ' ' ? '_' : c;
+        for (const std::string& file : {kKinds[static_cast<size_t>(thing)] + low, "arm_" + low, low}) if (const HoloPicture p = get(file)) return p;
+        return {};
+    }
 };
 
 }   // namespace
