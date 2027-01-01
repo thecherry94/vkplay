@@ -18,7 +18,7 @@ So we take the line that is to be read, letter by letter. A vowel becomes anothe
 
 ## The details
 
-**Who is talking is a number.** From it follow how deep the voice is, how large the head (all tones of the mouth go up or down together), how fast and how rough it speaks, how much it sings, and which vowel stands for which. The number is that of the ship, so whoever has spoken before sounds the same again, and has the same name and the same helmet on the little screen.
+**Who is talking is a number.** From it follow how deep the voice is, how large the head (all tones of the mouth go up or down together), how fast and how rough it speaks, how much it sings, and which vowel stands for which. The number is that of the ship, so whoever has spoken before sounds the same again, and has the same name.
 
 **The small loudspeaker** hides everything that is wrong. Nothing below 380 hertz and little above 3100, a bit too loud for it, hiss, a crackle here and there, a tone when the key is pressed. Whoever is shot while he talks ends in noise.
 
@@ -28,7 +28,7 @@ So we take the line that is to be read, letter by letter. A vowel becomes anothe
 
 **Last words are for those one knows.** Whoever has said something before gets them. For a stranger one of his friends says something.
 
-**The box** has all lines of the text laid out from the start, and shows more and more letters of them; so no word jumps to the next line while one reads it.
+**The words** have all their lines laid out from the start, and more and more letters of them are shown; so no word jumps to the next line while one reads it.
 
 {{code: src/scenes/space/hud_screens.cpp#radio}}
 

@@ -175,7 +175,6 @@ struct HudFacts {
         float fades = 0;                    // 1, and at the end down to 0; 0: nobody talks
         bool cut = false;                   // whoever said it is gone
         bool civil = false;                 // somebody who works here, no raider
-        uint32_t voice = 0;                 // for his face
         std::vector<float> loud;            // of the last moments, the newest last, 0 to 1
     } radio;
     struct Task {                           // what is worth doing here: seen through every wall, and found from everywhere
