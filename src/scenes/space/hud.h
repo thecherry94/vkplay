@@ -11,6 +11,7 @@
 #include <vector>
 
 struct ImDrawList;
+struct Journey;
 struct Seat;
 struct ShipOutline;
 
@@ -204,9 +205,11 @@ struct HudFacts {
         int card = 0, bay = 0, offer = 0;
         std::string where, says;
         WorkshopSeen seen;
-        struct Mark { int bay = 0, many = 0; glm::vec3 place[2] = {}; std::string name, what; };       // where a part of his ship is, in the world as `view_proj` has it
+        struct Mark { int bay = 0, many = 0; glm::vec3 place[2] = {}; float seen[2] = {1, 1}; };        // where a part of his ship is, in the ship's own frame: once, or at both sides. seen: 0 where the hull hides it
         std::vector<Mark> marks;
-        glm::mat4 view_proj = glm::mat4(1);
+        glm::mat4 view_proj = glm::mat4(1);     // from that frame into the picture
+        struct Budget { std::string name; float now = 0, with = 0, most = 1; std::string unit, note; };        // as Pen::Limit: of what this ship has only so much, and what the chosen part would take of it
+        std::vector<Budget> budgets;            // energy, weight, heat. Empty as long as the game does not know them: then the numbers of the ship have their place
     } shop;
     struct Desk {                           // the screen of the station where he lies (game/life/desk.h)
         bool on = false;
@@ -246,12 +249,11 @@ struct ShopAt { int card = -1, bay = -1, offer = -1; bool back = false, takes = 
 // Large cards side by side at the foot of the picture: the few places where one can go from here. The same at a station and in the hall below.
 int card_at(size_t many, glm::vec2 size, glm::vec2 pointer);
 void hud_cards(Pen& pen, const std::vector<Card>& cards, int chosen, int under, const char* goes);
-constexpr glm::vec2 kWayBack = {0.045f, 0.058f};        // where Esc stands on every screen, in shares of the height
-bool on_way_back(glm::vec2 size, glm::vec2 pointer);
-float hud_way_back(Pen& pen, bool lit);                 // returns where it ends, in pixels
+bool on_way_back(glm::vec2 size, glm::vec2 pointer);    // where Esc stands on every screen
 void hud_hints(Pen& pen, std::initializer_list<std::pair<const char*, const char*>> keys);      // the line at the very foot
 void hud_pointer(Pen& pen, glm::vec2 at);
 ShopAt shop_at(const HudFacts::Shop& shop, glm::vec2 size, glm::vec2 pointer);
+HudFacts::Shop shop_facts(const Journey& journey, const glm::mat4& view_proj);          // workshop_shown.cpp: all of it, as the game has it now. view_proj: as Shop::view_proj
 DeskAt desk_at(const HudFacts::Desk& desk, glm::vec2 size, glm::vec2 pointer);
 
 void hud_radio(const HudFacts& facts, Pen& pen);

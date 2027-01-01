@@ -9,6 +9,7 @@
 #include "scenes/space/look.h"
 #include "scenes/space/pen.h"
 
+#include <cctype>
 #include <cstdio>
 #include <filesystem>
 #include <map>
@@ -42,12 +43,15 @@ struct Folder final : HoloSource {
         return {id};
     }
     HoloPicture ship(ShipKind kind, int, const glm::mat3&) override { return get(kind == ShipKind::Harrier ? "harrier_behind" : kind == ShipKind::Lancer ? "lancer_behind" : "skua_ahead"); }
+    // By the names of the game: "Scatter gun" is arm_scatter.png, "Torpedoes" arm_torpedo.png.
     HoloPicture picture(HoloThing thing, std::string_view name) override
     {
         constexpr const char* kKinds[] = {"ship_", "weapon_", "ware_", "place_"};                 // by HoloThing
         std::string low(name);
         for (char& c : low) c = c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c == ' ' ? '_' : c;
-        for (const std::string& file : {kKinds[static_cast<size_t>(thing)] + low, "arm_" + low, low}) if (const HoloPicture p = get(file)) return p;
+        const std::string first = low.substr(0, low.find('_'));
+        for (const std::string& file : {kKinds[static_cast<size_t>(thing)] + low, "arm_" + low, low, "arm_" + first, "arm_" + first.substr(0, first.ends_with("es") ? first.size() - 2 : first.size()), first + "_ahead", first})
+            if (const HoloPicture p = get(file)) return p;
         return {};
     }
 };

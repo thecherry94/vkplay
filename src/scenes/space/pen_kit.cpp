@@ -12,6 +12,7 @@ using glm::vec2;
 namespace {
 
 constexpr float kTurn = 6.2831853f;
+constexpr float kAgainstAxis = 0.670f;                       // where the line that stands for his own part is, in a comparison
 constexpr ImU32 kSofter = IM_COL32(165, 165, 165, 255);      // the picture behind a screen gives less light than it has
 vec2 round_at(vec2 m, vec2 r, float turn) { return m + r * vec2(std::sin(turn * kTurn), -std::cos(turn * kTurn)); }       // turn: 0 above, 0.25 at the right
 
@@ -56,6 +57,8 @@ constexpr Sign kSigns[] = {
     {"power", "M24 3V11M24 37V45M3 24H11M37 24H45M9.2 9.2L14.8 14.8M33.2 33.2L38.8 38.8M38.8 9.2L33.2 14.8M14.8 33.2L9.2 38.8M24 15A9 9 0 1 0 24.01 15Z"},
     {"unlisted", "M8 42V16L30 9V42ZM30 20L41 25V42H30M14 22H20M14 30H20M4 42H45"},
     {"corvette", "M4 27L10 20H32L45 25L32 31H10ZM14 20V14H20V20M25 20V16H30V20M6 31V36H13V31M17 25.5H30"},
+    {"racks", "M4 10H44M12 10V16M34 10V16M6 16H32L42 21L32 26H6ZM12 26V32M34 26V32M6 32H32L42 37L32 42H6Z"},
+    {"triggers", "M12 20C12 8 36 8 36 20V32C36 46 12 46 12 32ZM12 22H36M24 11V22"},
 };
 // book-end: emblems
 
@@ -74,6 +77,14 @@ void arc_to(ImDrawList& list, vec2 a, vec2 b, float r, bool large, bool sweep, c
     if (!sweep && over >= 0) over -= kTurn;
     const int steps = std::max(4, static_cast<int>(std::abs(over) * 7));
     for (int i = 1; i <= steps; ++i) { const float t = from + over * static_cast<float>(i) / static_cast<float>(steps); list.PathLineTo(place(m + r * vec2(std::cos(t), std::sin(t)))); }
+}
+
+// The next letter of these words, from `at` on: a degree sign is two bytes.
+std::string_view letter_at(std::string_view words, size_t at)
+{
+    size_t end = at + 1;
+    while (end < words.size() && (static_cast<unsigned char>(words[end]) & 0xC0) == 0x80) ++end;
+    return words.substr(at, end - at);
 }
 
 // For tests (PenWords). m: as for Pen::write, but x is where they begin.
@@ -113,10 +124,11 @@ void Pen::write(vec2 m, const Letters& t, ImU32 c, const std::string& words, flo
     vec2 at = {m.x - (align == 0 ? 0 : wide(words, t) * align), std::round(m.y + em * (is.capital * 0.5f - is.line))};
     kept({at.x, m.y}, pen_words ? wide(words, t) : 0, em, is.capital, shown);
     if (t.gap == 0) { list.AddText(font, size, {std::round(at.x), at.y}, c, shown.c_str()); return; }
-    for (const char letter : shown) {
-        const char one[] = {letter, 0};
-        list.AddText(font, size, {at.x, at.y}, c, one);
-        at.x += font->CalcTextSizeA(size, 1e9f, 0, one).x + em * t.gap;
+    for (size_t i = 0; i < shown.size();) {
+        const std::string_view one = letter_at(shown, i);
+        const char *from = one.data(), *to = from + one.size();
+        list.AddText(font, size, {at.x, at.y}, c, from, to);
+        at.x += font->CalcTextSizeA(size, 1e9f, 0, from, to).x + em * t.gap, i += one.size();
     }
 }
 void Pen::figures(vec2 m, const Letters& t, ImU32 c, const std::string& number, float align)
@@ -124,18 +136,18 @@ void Pen::figures(vec2 m, const Letters& t, ImU32 c, const std::string& number, 
     const UiFaceMeasures is = ui_face_measures(t.face);
     const float em = unit(t.high), size = em * is.size;
     ImFont* font = ui_face(t.face);
-    const auto one_wide = [&](char letter) { const char one[] = {letter, 0}; return font->CalcTextSizeA(size, 1e9f, 0, one).x; };
-    const float zero = one_wide('0');
-    const auto room = [&](char letter) { return (letter >= '0' && letter <= '9' ? zero : one_wide(letter)) + em * t.gap; };
+    const auto one_wide = [&](std::string_view one) { return font->CalcTextSizeA(size, 1e9f, 0, one.data(), one.data() + one.size()).x; };
+    const float zero = one_wide("0");
+    const auto figure = [](std::string_view one) { return one[0] >= '0' && one[0] <= '9'; };
+    const auto room = [&](std::string_view one) { return (figure(one) ? zero : one_wide(one)) + em * t.gap; };
     float all = 0;
-    for (const char letter : number) all += room(letter);
+    for (size_t i = 0; i < number.size(); i += letter_at(number, i).size()) all += room(letter_at(number, i));
     vec2 at = {m.x - all * align, std::round(m.y + em * (is.capital * 0.5f - is.line))};
     kept({at.x, m.y}, all, em, is.capital, number);
-    for (const char letter : number) {
-        const char one[] = {letter, 0};
-        const float has = room(letter);
-        list.AddText(font, size, {at.x + (letter >= '0' && letter <= '9' ? (zero - one_wide(letter)) * 0.5f : 0), at.y}, c, one);
-        at.x += has;
+    for (size_t i = 0; i < number.size();) {
+        const std::string_view one = letter_at(number, i);
+        list.AddText(font, size, {at.x + (figure(one) ? (zero - one_wide(one)) * 0.5f : 0), at.y}, c, one.data(), one.data() + one.size());
+        at.x += room(one), i += one.size();
     }
 }
 // book-end: write
@@ -458,10 +470,15 @@ void Pen::limit(vec2 a, vec2 b, const Limit& is)
         if (!is.note.empty()) write({a.x, top + h * 3.9f}, l.type.label, close ? l.danger : l.label, is.note);
     } else {
         write({a.x, y}, l.type.label, l.label, is.name);
-        if (close) { const float x = a.x + wide(is.name, l.type.label) + unit(px(34)); emblem({x, y}, unit(px(30)), "danger", l.title), write({x + unit(px(24)), y}, l.type.label, l.title, is.note); }
+        // In a narrow picture what is less important is left out: the sign says that it is close, and the ticks say how much it is now.
+        if (close) {
+            const float x = a.x + wide(is.name, l.type.label) + unit(px(34));
+            emblem({x, y}, unit(px(30)), "danger", l.title);
+            if (x + unit(px(24)) + wide(is.note, l.type.label) < b.x + unit(px(12))) write({x + unit(px(24)), y}, l.type.label, l.title, is.note);
+        }
         const float line = y + unit(px(50));
         figures({a.x, line}, l.type.figure, l.value, has, 0), write({a.x + wide(has, l.type.figure) + unit(px(16)), line + unit(px(10))}, l.type.sentence, l.text, of);
-        write({b.x, line + unit(px(12))}, l.type.label, l.label, std::format("{:.0f} now", is.now), 1);
+        if (const std::string now_ = std::format("{:.0f} now", is.now); a.x + wide(has, l.type.figure) + wide(of, l.type.sentence) + wide(now_, l.type.label) + unit(px(36)) < b.x) write({b.x, line + unit(px(12))}, l.type.label, l.label, now_, 1);
         meter({a.x, line + unit(px(42))}, b.x - a.x, now, l.used, add);
         list.AddRectFilled({b.x, line + unit(px(36))}, {b.x + unit(px(3)), line + unit(px(66))}, l.title);
     }
@@ -472,11 +489,12 @@ void Pen::against(vec2 a, float w, const Against& is)
 {
     const DisplayLook& l = look();
     const bool good = is.better > 0, same = is.better == 0;
-    const float right = a.x + w, x = a.x + w * 0.60f, much = std::min(std::abs(is.better), 1.0f);
-    write(a, l.type.sentence, l.text, is.name);
+    const float right = a.x + w, x = a.x + w * 0.645f, much = std::min(std::abs(is.better), 1.0f);
+    write(a, l.type.label, l.text, is.name);
     Letters number = l.type.number;
-    number.high = px(l.kind == LookKind::Ember ? 36.0f : 34.0f);
-    figures({a.x + w * 0.52f, a.y}, number, l.value, is.value);
+    number.high = px(l.kind == LookKind::Ember ? 34.0f : 32.0f);
+    const float at_ = w * (l.kind == LookKind::Ice ? 0.615f : l.kind == LookKind::Ember ? 0.570f : 0.550f);
+    write({a.x + at_, a.y}, fitted(is.value, number, at_ - wide(is.name, l.type.label) - unit(px(18)), px(26)), l.value, is.value, 1);      // its units differ from line to line: there is no column to be kept
     if (l.kind == LookKind::Ice) {
         const float r = unit(px(10));
         if (!same) {
@@ -484,15 +502,15 @@ void Pen::against(vec2 a, float w, const Against& is)
             const ImVec2 up[] = {{m.x - r, m.y + r * 0.7f}, {m.x + r, m.y + r * 0.7f}, {m.x, m.y - r}}, down[] = {{m.x - r, m.y - r * 0.7f}, {m.x + r, m.y - r * 0.7f}, {m.x, m.y + r}};
             if (good) list.AddConvexPolyFilled(up, 3, l.title); else list.AddPolyline(down, 3, l.label, ImDrawFlags_Closed, thin());
         }
-        write({x + r * 4, a.y}, l.type.sentence, good ? l.title : l.label, is.than);
+        write({x + r * 4, a.y}, l.type.label, good ? l.title : l.label, is.than);
         return;
     }
     // A line in the middle is what he has: filled and to the right is better, hollow and to the left is worse.
-    const float m = a.x + w * 0.655f, reach = w * 0.085f, h = unit(px(9));
+    const float m = a.x + w * kAgainstAxis, reach = w * 0.090f, h = unit(px(9));
     list.AddRectFilled({m - thin(), a.y - h * 1.9f}, {m + thin(), a.y + h * 1.9f}, l.title);
     if (good) list.AddRectFilled({m, a.y - h * 0.8f}, {m + reach * std::max(much, 0.12f), a.y + h * 0.8f}, l.kind == LookKind::Ember ? l.lit : l.title);
     else if (!same) list.AddRect({m - reach * std::max(much, 0.12f), a.y - h * 0.8f}, {m, a.y + h * 0.8f}, l.title, 0, 0, std::max(1.0f, unit(px(2))));
-    write({right, a.y}, l.type.sentence, good ? (l.kind == LookKind::Ember ? l.value : l.title) : l.text, is.than, 1);
+    write({right, a.y}, l.type.label, good ? (l.kind == LookKind::Ember ? l.value : l.title) : l.text, is.than, 1);
 }
 
 // book-begin: ring
@@ -541,3 +559,92 @@ void Pen::other(vec2 a, vec2 b, const std::string& words, const char* key, bool 
     if (key) tap({x, y}, key);
     write({x + cap, y}, t, lit ? l.title : l.text, words);
 }
+// ---------------------------------------------------------------- lists of parts, and where they are
+
+float Pen::against_head(vec2 a, float w, const std::string& words, const std::string& shorter)
+{
+    const DisplayLook& l = look();
+    const float m = a.x + w * kAgainstAxis, apart = unit(px(14)), from = m - apart - wide("worse", l.type.label) - unit(px(24));
+    const bool sides = l.kind != LookKind::Ice;
+    write(a, l.type.group, l.label, sides && a.x + wide(words, l.type.group) > from ? shorter : words);
+    if (sides) write({m - apart, a.y}, l.type.label, l.label, "worse", 1), write({m + apart, a.y}, l.type.label, l.label, "better");
+    return a.y + unit(px(44));
+}
+void Pen::steps(vec2 end, int full, int of, ImU32 c)
+{
+    const DisplayLook& l = look();
+    const float step = unit(px(l.kind == LookKind::Ember ? 26 : 24)), r = unit(px(7)), thick = std::max(1.0f, unit(px(2)));
+    for (int i = 0; i < of; ++i) {
+        const vec2 m = {end.x - step * (static_cast<float>(of - i) - 0.5f), end.y};
+        const bool on = i < full;
+        const ImU32 is = on ? c : faded(c, 0.55f);
+        if (l.kind == LookKind::Ember) on ? list.AddCircleFilled(at(m), r * 1.1f, is) : list.AddCircle(at(m), r, is, 0, thick);
+        else if (l.kind == LookKind::Ice) on ? list.AddQuadFilled({m.x, m.y - r * 1.3f}, {m.x + r * 1.3f, m.y}, {m.x, m.y + r * 1.3f}, {m.x - r * 1.3f, m.y}, is) : list.AddQuad({m.x, m.y - r * 1.2f}, {m.x + r * 1.2f, m.y}, {m.x, m.y + r * 1.2f}, {m.x - r * 1.2f, m.y}, is, thick);
+        else on ? list.AddRectFilled({m.x - r * 1.2f, m.y - r}, {m.x + r * 1.2f, m.y + r}, is) : list.AddRect({m.x - r * 1.2f, m.y - r}, {m.x + r * 1.2f, m.y + r}, is, 0, 0, thick);
+    }
+}
+void Pen::either(vec2 a, vec2 b, const std::string& words, bool is, bool lit)
+{
+    const DisplayLook& l = look();
+    if (is) list.AddRectFilledMultiColor(at(a), at(b), l.open, l.open_end, l.open_end, l.open);
+    else if (lit) list.AddRectFilled(at(a), at(b), faded(l.lit, 0.14f));
+    list.AddRect(at(a), at(b), is ? faded(l.lit, 0.75f) : l.line, 0, 0, std::max(1.0f, unit(px(2))));
+    const vec2 m = {a.x + unit(px(28)), (a.y + b.y) * 0.5f};
+    list.AddCircle(at(m), unit(px(9)), is ? l.on_open : l.label, 0, std::max(1.0f, unit(px(2))));
+    if (is) list.AddCircleFilled(at(m), unit(px(5)), l.kind == LookKind::Signal ? l.button : l.on_open);
+    const float x = m.x + unit(px(24));
+    write({x, m.y}, fitted(words, l.type.label, b.x - x - unit(px(12)), px(23)), is ? l.on_open : l.text, words);
+}
+
+// book-begin: spots
+void Pen::spot(vec2 m, vec2 r, Spot is, float share)
+{
+    const DisplayLook& l = look();
+    const ImU32 dark = faded(l.ground | IM_COL32_A_MASK, 0.55f * share), c = faded(is == Spot::Plain ? l.lit : l.title, share);
+    const float small = unit(px(is == Spot::Lit ? 15 : 11)), thick = std::max(1.0f, unit(px(3)));
+    if (l.kind == LookKind::Ice) {
+        if (is != Spot::Chosen) {
+            const float s = small * 1.3f;
+            list.AddQuadFilled({m.x, m.y - s}, {m.x + s, m.y}, {m.x, m.y + s}, {m.x - s, m.y}, dark), list.AddQuad({m.x, m.y - s}, {m.x + s, m.y}, {m.x, m.y + s}, {m.x - s, m.y}, c, thick);
+            return;
+        }
+        const float arm = std::min(unit(px(30)), 0.5f * std::min(r.x, r.y));
+        for (const bool below : {true, false})                  // dark first: the lamps of a hall are as bright as they are
+            for (const float x : {-1.0f, 1.0f}) for (const float y : {-1.0f, 1.0f}) {
+                const vec2 k = m + r * vec2(x, y);
+                const ImVec2 way[] = {{k.x - x * arm, k.y}, at(k), {k.x, k.y - y * arm}};
+                list.AddPolyline(way, 3, below ? dark : c, 0, unit(px(below ? 9 : 4)));
+            }
+        return;
+    }
+    const ImU32 strong = faded(l.kind == LookKind::Ember ? l.lit : l.button, share);
+    if (is != Spot::Chosen) {
+        list.AddCircleFilled(at(m), small, dark), list.AddCircle(at(m), small, c, 0, thick * 0.9f);
+        if (l.kind == LookKind::Ember) list.AddCircleFilled(at(m), small * 0.35f, c);
+        return;
+    }
+    const float big = unit(px(l.kind == LookKind::Ember ? 34 : 21));
+    list.AddCircle(at(m), big, dark, 0, thick * 3), list.AddCircle(at(m), big, strong, 0, thick), list.AddCircleFilled(at(m), unit(px(6)), strong);
+    if (l.kind == LookKind::Ember) for (int i = 0; i < 12; ++i) {
+        const float t = static_cast<float>(i) / 12;
+        list.AddLine(at(round_at(m, vec2(big * 1.18f), t)), at(round_at(m, vec2(big * (i % 3 == 0 ? 1.58f : 1.36f)), t)), strong, thick * (i % 3 == 0 ? 1.0f : 0.7f));
+    }
+}
+void Pen::lead(std::vector<vec2> way, float before, float share)
+{
+    while (way.size() > 1) {                                    // from its end back
+        const vec2 to = way.back(), from = way[way.size() - 2];
+        const float has = glm::distance(from, to);
+        if (has > before) { way.back() = to + (from - to) * (before / has); break; }
+        before -= has, way.pop_back();
+    }
+    if (way.size() < 2) return;
+    const DisplayLook& l = look();
+    const ImU32 c = l.kind == LookKind::Ice ? l.title : l.kind == LookKind::Ember ? l.lit : l.button;
+    std::vector<ImVec2> points;
+    for (const vec2 p : way) points.push_back(at(p));
+    const int many = static_cast<int>(points.size());
+    list.AddPolyline(points.data(), many, faded(l.ground | IM_COL32_A_MASK, 0.40f * share), 0, unit(px(7)));
+    list.AddPolyline(points.data(), many, faded(c, share), 0, std::max(1.0f, unit(px(l.kind == LookKind::Ice ? 2.2f : 2.8f))));
+}
+// book-end: spots

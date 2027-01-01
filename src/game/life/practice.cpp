@@ -12,19 +12,19 @@ const PracticeFoes& practice_foes(int which)
 {
     using enum ShipKind;
     static const std::vector<PracticeFoes> kFoes = {
-        {"Two Skuas", "Beginners in old ships", Rank::Novices, {Light, Light}},
-        {"Three Skuas", "What waits for you on the way to the mine", Rank::Novices, {Light, Light, Light}},
-        {"Lancer", "It dives at you from far away, once, and hits hard. A Skua keeps you busy meanwhile", Rank::Novices, {Lancer, Light}},
-        {"Six Gnats", "Tiny and quick, and never alone", Rank::Novices, {Gnat, Gnat, Gnat, Gnat, Gnat, Gnat}},
-        {"Bulwark", "Thick armour in front, none behind: get behind it. A Skua covers it", Rank::Veterans, {Bulwark, Light}},
-        {"Their best", "A Lancer, a Marabou and two Skuas, flown by the best they have", Rank::Aces, {Lancer, Heavy, Light, Light}},
-        {"The first night", "years ago, beside the Meridian: ten minutes, in a Harrier", Rank::Novices, {}},
-        {"Harrier", "Two Skuas and a Lancer, flown by experienced pilots", Rank::Veterans, {Light, Light, Lancer}, ShipKind::Harrier},
-        {"Gyrfalcon", "A Marabou and a Skua, flown by experienced pilots", Rank::Veterans, {Heavy, Light}, ShipKind::Gyrfalcon},
-        {"Shrike", "A Bulwark and two Skuas, flown by experienced pilots", Rank::Veterans, {Bulwark, Light, Light}, ShipKind::Shrike},
-        {"Buzzard", "A Marabou and four Gnats, all at once", Rank::Veterans, {Heavy, Gnat, Gnat, Gnat, Gnat}, ShipKind::Buzzard},
-        {"Eight Skuas", "What comes for a corvette. You fly your Petrel", Rank::Veterans, {Light, Light, Light, Light, Light, Light, Light, Light}, Petrel},
-        {"Caracara", "One corvette against another. You fly your Petrel", Rank::Veterans, {Caracara}, Petrel},
+        {"Two Skuas", "Beginners in old ships", Rank::Novices, 1, {Light, Light}},
+        {"Three Skuas", "What waits for you on the way to the mine", Rank::Novices, 2, {Light, Light, Light}},
+        {"Lancer", "It dives at you from far away, once, and hits hard. A Skua keeps you busy meanwhile", Rank::Novices, 2, {Lancer, Light}},
+        {"Six Gnats", "Tiny and quick, and never alone", Rank::Novices, 2, {Gnat, Gnat, Gnat, Gnat, Gnat, Gnat}},
+        {"Bulwark", "Thick armour in front, none behind: get behind it. A Skua covers it", Rank::Veterans, 4, {Bulwark, Light}},
+        {"Their best", "A Lancer, a Marabou and two Skuas, flown by the best they have", Rank::Aces, 5, {Lancer, Heavy, Light, Light}},
+        {"The first night", "years ago, beside the Meridian: ten minutes, in a Harrier", Rank::Novices, 0, {}},
+        {"Harrier", "Two Skuas and a Lancer, flown by experienced pilots", Rank::Veterans, 3, {Light, Light, Lancer}, ShipKind::Harrier},
+        {"Gyrfalcon", "A Marabou and a Skua, flown by experienced pilots", Rank::Veterans, 3, {Heavy, Light}, ShipKind::Gyrfalcon},
+        {"Shrike", "A Bulwark and two Skuas, flown by experienced pilots", Rank::Veterans, 4, {Bulwark, Light, Light}, ShipKind::Shrike},
+        {"Buzzard", "A Marabou and four Gnats, all at once", Rank::Veterans, 3, {Heavy, Gnat, Gnat, Gnat, Gnat}, ShipKind::Buzzard},
+        {"Eight Skuas", "What comes for a corvette. You fly your Petrel", Rank::Veterans, 3, {Light, Light, Light, Light, Light, Light, Light, Light}, Petrel},
+        {"Caracara", "One corvette against another. You fly your Petrel", Rank::Veterans, 4, {Caracara}, Petrel},
     };
     return kFoes[static_cast<size_t>(std::clamp(which, 0, static_cast<int>(kFoes.size()) - 1))];
 }

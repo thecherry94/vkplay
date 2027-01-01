@@ -25,6 +25,7 @@
 #include "scenes/space/ship_outline.h"
 #include "scenes/space/steering.h"
 
+#include <glm/gtc/matrix_transform.hpp>
 #include <imgui.h>
 
 #include <algorithm>
@@ -1598,19 +1599,9 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
             f.jobs.push_back({job.text, std::format("{}{} left, {} credits", how, minutes(job.until - life->now), thousands(job.pay))});
         }
         for (const Purse::News& n : p.news) f.tidings.push_back({n.text, n.good});
-        const Workshop& shop = journey_.workshop;
-        f.shop.dark = journey_.docking.state == Docking::State::Docked ? workshop_dark(shop) : 0.0f, f.shop.on = in_workshop(shop) || f.shop.dark > 0;
-        if (in_workshop(shop)) f.shop.ready = shop.state == Workshop::State::There && shop.since > kComesDown - 0.6, f.shop.inside = shop.inside, f.shop.card = shop.card, f.shop.bay = shop.bay, f.shop.offer = shop.offer, f.shop.where = journey_.traffic.life->posts[journey_.docking.post].name,
-            f.shop.says = shop.said > 0 ? shop.says : "", f.shop.good = shop.good, f.shop.seen = workshop_seen(journey_);
-        if (in_workshop(shop) && room_of(shop.bay) == ShopRoom::Fit) {
-            const dvec3 stands = last_place_ - dvec3(0, kBelow + workshop_place(shop, {0, 1, 0}).y, 0);
-            f.shop.view_proj = camera_projection(f.fov_y, hud_size_.x / hud_size_.y) * f.view;
-            for (const ShopSlot& slot : std::span(shop_slots(journey_.workshop.ship), kShopSlotsMany)) {
-                HudFacts::Shop::Mark mark{.bay = slot.bay, .many = slot.many, .name = kBayNames[slot.bay]};
-                for (int i = 0; i < slot.many; ++i) mark.place[i] = local(stands + last_facing_ * dvec3(slot.at[i]));
-                if (is_hatch(slot.bay)) mark.what = kArmsForSale[slot.bay][arm_in(journey_.purse.arms, static_cast<size_t>(slot.bay))].name;
-                f.shop.marks.push_back(std::move(mark));
-            }
+        {
+            const dvec3 stands = last_place_ - dvec3(0, kBelow + workshop_place(journey_.workshop, {0, 1, 0}).y, 0);
+            f.shop = shop_facts(journey_, camera_projection(f.fov_y, hud_size_.x / hud_size_.y) * f.view * glm::translate(glm::mat4(1), local(stands)) * glm::mat4_cast(glm::quat(last_facing_)));
         }
         if (journey_.docking.state == Docking::State::Docked) {
             desk_facts(journey_, f);

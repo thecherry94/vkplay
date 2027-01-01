@@ -112,7 +112,7 @@ struct CardPlaces {
 // What a card is called is what it shows.
 std::string_view sign_of_card(std::string_view name)
 {
-    constexpr std::pair<std::string_view, std::string_view> kSigns[] = {{"Jobs", "credits"}, {"Trade", "hold"}, {"Bar", "person"}, {"Hangar", "fitting"}, {"Take off", "leave"}, {"Workshop", "fitting"}, {"Weapons", "gun"}, {"Ships", "ship"}, {"Training", "target"}};
+    constexpr std::pair<std::string_view, std::string_view> kSigns[] = {{"Jobs", "credits"}, {"Trade", "hold"}, {"Bar", "person"}, {"Hangar", "fitting"}, {"Take off", "leave"}, {"Workshop", "fitting"}, {"Weapons", "gun"}, {"Ships", "ship"}, {"Training", "target"}, {"Your ships", "ship"}};
     for (const auto& [card, sign] : kSigns) if (card == name) return sign;
     return {};
 }
@@ -148,13 +148,6 @@ void hud_cards(Pen& pen, const std::vector<Card>& cards, int chosen, int under, 
 // book-end: cards
 
 bool on_way_back(glm::vec2 size, glm::vec2 pointer) { const auto [from, to] = way_back_at(size); return within(pointer, from, to); }
-float hud_way_back(Pen& pen, bool lit)
-{
-    const auto [from, to] = way_back_at(pen.size);
-    const float y = (from.y + to.y) * 0.5f, end = pen.tap({pen.unit(Pen::kSide), y}, "Esc") + pen.unit(px(14));
-    pen.write({end, y}, look().type.sentence, lit ? look().title : look().text, "back");
-    return end + pen.wide("back", look().type.sentence);
-}
 void hud_hints(Pen& pen, std::initializer_list<std::pair<const char*, const char*>> keys)
 {
     // "W S" are two keys.
