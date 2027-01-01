@@ -39,8 +39,9 @@ heavy; of `second-draft.md` the tables of ships and raiders, for what the ship i
 
 ## What the model has to have that a drawing has not
 
-The drawing decides the shape, its proportions, where things are and the paints. Nothing of its geometry is used. The model is made as `lancer.py` and `harrier.py` are, and is finished when pictures from 3 to 5 m away, from eight sides and from below, show nothing one would call
-simple:
+The drawing decides the shape, its proportions, where things are and the paints. Nothing of its geometry is used. The model is made as `lancer.py` and `harrier.py` are, and **as good as those two
+is good enough for now** (Philipp, 2027-01-01: "Our goal should be to be on the same level or even surpass AAA games in quality. But that polish comes much later. First the core systems and good enough visuals."). So: nothing that floats, is cut off or looks unfinished from the
+distance one flies at, and no second round of polish for its own sake. What belongs to it:
 
 - a skin of its own at 4096, its seams following its own creases, edges rounded, wear only where something rubs or burns;
 - a shell with a thickness one sees at every edge, and a real gap with something in it below; brackets where it is held;

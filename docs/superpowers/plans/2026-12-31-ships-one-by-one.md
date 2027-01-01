@@ -2,6 +2,19 @@
 
 Follows item 6 of `2026-12-30-the-climb.md`. Philipp, 2026-12-31, on the Gyrfalcon as one skin: "Much better", on its weapons with arms and all of this: "omg I am loving the direction your art style is taking us right now". So every ship gets that look, one at a time, **each shown to him before it goes into the game**.
 
+## First the systems, then the polish
+
+Philipp, 2027-01-01: "Our goal should be to be on the same level or even surpass AAA games in quality. But that polish comes much later. First the core systems and good enough visuals." Good enough is what Harrier and Lancer are. So the ships go on, but beside the systems and not before them:
+
+- **Ships now**: what is under way is finished (the drawings, the civilian craft, the faults of the review). Gnat and Bulwark get their bodies, since parts of theirs float. Marabou, the corvettes and the giants wait with their chosen drawings until a system needs them: the corvettes and giants when the large battle is built.
+- **Systems that are missing**, in the order proposed to him:
+  1. *Fitting*: energy, weight and heat, three bars in the workshop, a good fitting with one key (`2026-12-30-the-climb.md`, 7).
+  2. *More that can happen*: the four kinds of raiders that do not exist yet (Needle, Slinger, Sower, Warden), and jobs that ask for a kind of ship and lead to others.
+  3. *A world that remembers*: a nest stays as one left it and ends for good; what he destroys is missing in the accounts of its owner (`specs/2026-12-29-living-universe-design.md`, "In which order").
+  4. *The large battle*, for which the corvettes and giants get their new bodies.
+  5. Leaving the ship, and landing: each with a design of its own first.
+- **Polish later**: close-ups from a hand's breadth, a second pass over paints, rooms for ships one cannot buy.
+
 ## What each ship has from now on
 
 - A hull of its own, made as the book says ("A ship that looks built"), with a silhouette of its own and nothing that needs air to fly.
@@ -19,7 +32,7 @@ Follows item 6 of `2026-12-30-the-climb.md`. Philipp, 2026-12-31, on the Gyrfalc
 4. **Lancer**: done on 2027-01-01 (`lancer.py`); its bow twice, since the first one split in two and weapons belong into compartments that are level with the hull. A raider whom nobody of ours flies has glass and a pilot, but no room seen from inside, until one can be bought.
 5. **Close-ups of every ship** (Philipp, 2027-01-01: "Can you take close ups of all our current ships and find more of these detail anomalies?"): `--set visit=4 --set poses=<kind>` with `photo=`.
 6. **All corvettes and capital ships in the same style** (Philipp, 2027-01-01: "We will also probably have to update the visuals of the corvette and capital ships so everything fits together with our new ship designs"): Petrel, Goshawk and Osprey, Caracara, the frigate of the Watch, Meridian and the black ship. Each is shown before it goes into the game.
-7. New bodies for Gnat and Bulwark first (the close-ups showed parts of both that float), then Marabou, Petrel, Goshawk, and rooms for those that one flies. **Each begins with three or four drawn variants that Philipp chooses from** (`tools/draw/README.md`; of the first realistic picture: "the right direction", "But it needs to be much higher quality and polish for the actual game", so the list at its end is what each model is measured by); the Sparrow keeps its body, which he likes, and gets its own hull around the seat checked.
+7. New bodies for Gnat and Bulwark first (the close-ups showed parts of both that float), then Marabou, Petrel, Goshawk, and rooms for those that one flies. **Each begins with three or four drawn variants that Philipp chooses from** (`tools/draw/README.md`; of the first realistic picture: "the right direction", "But it needs to be much higher quality and polish for the actual game", so the list at its end says what belongs to a model; as good as Harrier and Lancer is enough for now); the Sparrow keeps its body, which he likes, and gets its own hull around the seat checked.
 
 ## Later: the large ones that are still flown by hand
 
