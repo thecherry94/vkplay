@@ -16,7 +16,7 @@ Fixed rules stay above style: for humans, one purpose per screen, plain words, a
 - **Light** (`base/ui_light.*`): the UI goes into a layer of its own, which is laid over the picture with a glow; and the picture without the UI, out of focus, can be drawn behind a screen. Not asked for: the UI is drawn as ever, bit for bit.
 - **Holograms** (`holo.*`): ships live, as lines where normal or depth change, from the meshes that are on the card; weapons, wares and stations as pictures made beforehand.
 - **Letters**: Saira (Ice) and Archivo (Ember, Signal) in fixed cuts, wide ones for titles, fetched by CMake at a fixed version like Rajdhani before. All figures equally wide.
-- **Switching**: key M goes to the next look, `--set look=0..2`; what he chose last is kept in `saves/settings.txt`, apart from the pilot, since it will be the file of the later settings window.
+- **Switching**: key M goes to the next look, `--set style=0..2`; what he chose last is kept in `saves/settings.txt`, apart from the pilot, since it will be the file of the later settings window.
 
 ## Interfaces
 

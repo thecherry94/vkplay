@@ -299,7 +299,7 @@ bool SpaceScene::create(Gpu& gpu, const SceneInit& init)
         if (!says.empty()) log_warn("{}", says);
     }
     if (init.interactive && saving_ > 0) settings_ = kept_settings_read(init.assets.parent_path() / "saves" / "settings.txt");
-    look_use(static_cast<LookKind>(look_said_ >= 0 ? look_said_ : settings_.number("look", 0, static_cast<int>(LookKind::kCount) - 1)));
+    look_use(static_cast<LookKind>(look_said_ >= 0 ? look_said_ : settings_.number("style", 0, static_cast<int>(LookKind::kCount) - 1)));
     has_sound_ = loud_ > 0 && sound_open(sounds_, init.assets / "sounds", init.interactive);
     return true;
 }
@@ -455,7 +455,7 @@ bool SpaceScene::set(std::string_view name, float value)
     if (name == "power") return power_said_ = static_cast<int>(std::clamp(value, 0.0f, 4.0f)), true;
     if (name == "point") return point_ = value, true;
     if (name == "keys") return keys_shown_ = on, true;
-    if (name == "look") return look_said_ = std::clamp(static_cast<int>(value), 0, static_cast<int>(LookKind::kCount) - 1), look_use(static_cast<LookKind>(look_said_)), true;
+    if (name == "style") return look_said_ = std::clamp(static_cast<int>(value), 0, static_cast<int>(LookKind::kCount) - 1), look_use(static_cast<LookKind>(look_said_)), true;
     if (name == "burst") return burst_said_ = static_cast<int>(value), true;
     if (name == "weapons") return weapons_out_ = on, true;
     if (name == "seed") return seed_said_ = true, seed_ = static_cast<int>(std::clamp(value, 0.0f, 1e6f)), true;
@@ -1130,7 +1130,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     if (controls.pressed.test('F')) weapons_out_ = !weapons_out_;
     if (controls.pressed.test('M')) {       // how all displays look
         look_use(look_next(look().kind));
-        settings_.keep("look", std::to_string(static_cast<int>(look().kind)));
+        settings_.keep("style", std::to_string(static_cast<int>(look().kind)));
         says_ = std::string("Displays: ") + look().name, says_for_ = 2.5f;
         log_info("{}", says_);
     }
