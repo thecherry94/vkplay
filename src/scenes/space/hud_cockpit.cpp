@@ -1,10 +1,9 @@
-// What the pilot reads in first person: it stands on the glass of the cockpit (cockpit.h), or floats before it, and stays there when he turns his head.
+// The seat: what the pilot reads in first person. It lies on the glass of the cockpit (cockpit.h) or floats before it, and stays there when he turns his head.
 #include "scenes/space/cockpit.h"
-#include "scenes/space/hud.h"
-#include "scenes/space/pen.h"
-#include "scenes/space/steering.h"
+#include "scenes/space/hud_parts.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <format>
 
@@ -12,9 +11,14 @@ using glm::vec2;
 using glm::vec3;
 
 // book-begin: onto
-Onto::Onto(Pen& p, std::function<vec3(vec2)> where) : pen(p), place(std::move(where)), from(p.list.VtxBuffer.Size), words_from(pen_words ? pen_words->size() : 0) {}
+Onto::Onto(Pen& p, std::function<vec3(vec2)> where) : pen(p), place(std::move(where)), from(p.list.VtxBuffer.Size), words_from(pen_words ? pen_words->size() : 0)
+{
+    // ImGui leaves out letters that lie outside of the picture. Here they are not where they seem to be yet.
+    pen.list.PushClipRect({-20000, -20000}, {20000, 20000});
+}
 Onto::~Onto()
 {
+    pen.list.PopClipRect();
     // Everything that has been drawn since is made of small triangles with corners in pixels. Each corner goes to its place on the glass and from there into the picture. Between the corners nothing
     // is bent, which nobody sees on a letter that is a few pixels wide.
     ImVector<ImDrawVert>& all = pen.list.VtxBuffer;
@@ -44,232 +48,383 @@ Onto hologram(const HudFacts& f, Pen& pen, vec2 corner, vec2 to, float side)
     const float high = 2 * kAway * std::tan(glm::radians(32.0f)), turn = side * glm::radians(24.0f);
     const vec2 size = pen.size;
     const glm::mat4 ship = f.cockpit;
+    const vec3 seat = f.seat ? vec3(f.seat->eyes) : vec3(0, 1.13f, -3.92f);
     return {pen, [=](vec2 p) {
         const vec2 at = (p - corner) / size.y * kSmall * high, begin = (to - vec2(0.5f * size.x / size.y, 0.5f)) * high;
-        const vec3 seat = vec3(0, 1.13f, -3.92f);
         return vec3(ship * glm::vec4(seat + vec3(begin.x + at.x * std::cos(turn), -begin.y - at.y, -kAway - at.x * std::sin(turn)), 1));
     }};
 }
 
 namespace {
 
-// A sheet of glass as a picture of its own. high: how many pixels it has from top to bottom, about as many as it covers.
+constexpr float kSees = 0.6248694f;             // the tangent of 32 degrees: half of what the eyes see from top to bottom while nothing pushes the ship (chase_step)
+
+// Where something lies in the picture that he sees looking straight ahead, pixels. way: from his eyes, in the ship's frame.
+vec2 seen_ahead(const Pen& pen, vec3 way) { return 0.5f * pen.size + 0.5f * pen.size.y / kSees * vec2(way.x, -way.y) / std::max(-way.z, 0.05f); }
+
+// One of the large screens as a sheet of pixels: as many as it covers when he looks ahead. Ships have it at different heights, and of some one sees only the upper half then (the Gyrfalcon): `lift` moves everything up until the places
+// `low` are in the picture. What does not fit on the glass then floats above it.
 struct Sheet {
-    vec2 size;
-    Onto onto;
-    Pen pen;
-    Sheet(const HudFacts& f, Pen& outer, Screen screen, float high)
-        : size(high * glm::length(screen_glass(*f.seat, screen).right) / glm::length(screen_glass(*f.seat, screen).up), high),
-          onto(outer, [g = screen_glass(*f.seat, screen), m = f.cockpit, s = size](vec2 p) { return vec3(m * glm::vec4(g.at({2 * p.x / s.x - 1, 1 - 2 * p.y / s.y}), 1)); }), pen{outer.list, size, outer.view_proj}
+    Glass glass;
+    vec3 eyes;
+    float wide = 0, high = 0, lift = 0;
+    Sheet(const HudFacts& f, const Pen& pen, Screen screen, std::initializer_list<vec2> low = {}) : glass(screen_glass(*f.seat, screen)), eyes(vec3(f.seat->eyes))
     {
-        pen.list.AddRectFilledMultiColor({0, 0}, {size.x, size.y}, IM_COL32(12, 34, 52, 120), IM_COL32(12, 34, 52, 120), IM_COL32(5, 14, 22, 120), IM_COL32(5, 14, 22, 120));
+        wide = glm::distance(seen_ahead(pen, glass.at({-1, 0}) - eyes), seen_ahead(pen, glass.at({1, 0}) - eyes)), high = wide * glm::length(glass.up) / glm::length(glass.right);
+        for (const vec2& p : low) while (lift < high && seen(pen, p).y > pen.size.y - 10 * one(pen)) lift += 2 * one(pen);
     }
-    vec2 at(float x, float y) const { return {x * size.x, y * size.y}; }
+    vec3 place(vec2 p) const { return glass.at({2 * p.x / wide - 1, 1 - 2 * (p.y - lift) / high}); }
+    vec2 seen(const Pen& pen, vec2 p) const { return seen_ahead(pen, place(p) - eyes); }
+    Onto onto(const HudFacts& f, Pen& pen) const { return {pen, [s = *this, m = f.cockpit](vec2 p) { return vec3(m * glm::vec4(s.place(p), 1)); }}; }
 };
 
-void number(Pen& pen, vec2 at, const char* what, const std::string& much, ImU32 colour, float align = 0)
+// The box of warning lamps at the left: its corners in the picture ahead.
+std::pair<vec2, vec2> lamps_at(const HudFacts& f, const Pen& pen)
 {
-    pen.text(at, 0.072f, kSoft, what, align), pen.text(at + vec2(0, pen.unit(0.105f)), 0.130f, colour, much, align, UiFace::Bold);
+    const vec3 way = f.seat->warnings * vec3(-1, 1, 1);
+    const vec2 m = seen_ahead(pen, way), half = vec2(0.068f, 0.027f) * f.seat->warnings_wide * 0.5f * pen.size.y / kSees / -way.z;
+    return {m - half, m + half};
 }
 
-void column(Pen& pen, vec2 low, vec2 size, float share, ImU32 colour)
-{
-    pen.list.AddRectFilled(pen.at(low - vec2(0, size.y)), pen.at(low + vec2(size.x, 0)), faded(colour, 0.14f));
-    pen.list.AddRectFilled(pen.at(low - vec2(0, size.y * std::clamp(share, 0.0f, 1.0f))), pen.at(low + vec2(size.x, 0)), faded(colour, 0.9f));
-    for (int i = 0; i <= 4; ++i) pen.line(low + vec2(size.x * 1.25f, -size.y * 0.25f * static_cast<float>(i)), low + vec2(size.x * (i % 4 == 0 ? 2.0f : 1.6f), -size.y * 0.25f * static_cast<float>(i)), kDim);
-}
+// ---------------------------------------------------------------- three arrangements
 
-void middle_screen(const HudFacts& f, Pen& outer)
+// Rings in the air above the screens at both sides, the radar over the middle one; on the glass only what is a number.
+void ice(const HudFacts& f, Pen& pen, Taken& taken)
 {
-    Sheet s(f, outer, Screen::Middle, outer.unit(0.250f));
-    Pen& pen = s.pen;
-    column(pen, s.at(0.035f, 0.70f), {pen.unit(0.050f), pen.unit(0.56f)}, f.throttle, kCyan);
-    column(pen, s.at(0.936f, 0.70f), {pen.unit(0.050f), pen.unit(0.56f)}, f.fuel, f.fuel < 0.02f ? kWarn : f.fuel < 0.2f ? kAmber : kPale);
-    pen.text(s.at(0.035f, 0.775f), 0.072f, kSoft, "THR", 0), pen.text(s.at(0.965f, 0.775f), 0.072f, f.fuel < 0.2f ? kWarn : kSoft, f.fuel < 0.02f ? "EMPTY" : "FUEL", 1);
-    const std::string fast = how_fast(f.speed);
-    const size_t gap = std::min(fast.find(' '), fast.size());
-    pen.text(s.at(0.035f, 0.895f), 0.175f, IM_COL32(255, 255, 255, 255), fast.substr(0, gap), 0, UiFace::Bold);
-    pen.text({s.at(0.035f, 0).x + pen.width(fast.substr(0, gap), 0.175f, UiFace::Bold) + pen.unit(0.03f), s.at(0, 0.925f).y}, 0.070f, kSoft, capitals(fast.substr(std::min(gap + 1, fast.size()))), 0);
-    const std::string does = f.ability_on ? capitals(f.ability) : f.drifting ? "DRIFTING" : f.fast && f.cruise ? (f.limit > 0 ? std::format("LIMIT {:.0f}", std::round(f.limit / 50) * 50) : "CRUISE") : f.fast ? "FULL DRIVE" : f.bursting ? "BURST" : f.boosting ? "BOOST" : f.drive_out > 0 ? std::format("DRIVE OUT {:.0f}", std::ceil(f.drive_out)) : "";
-    if (!does.empty()) pen.text(s.at(0.965f, 0.905f), 0.092f, f.boosting || f.bursting || f.ability_on ? kAmber : f.drive_out > 0 ? kWarn : kGood, does, 1, UiFace::Bold);
-    if (f.charges_most > 0) pen.charges(s.at(0.5f, 0) + vec2(-0.5f * 0.95f * pen.unit(0.085f) * static_cast<float>(f.charges_most), pen.unit(0.885f)), pen.unit(0.085f), f.charges, f.charges_most, f.bursting);
-    if (!f.ability.empty() && !f.ability_on) pen.text(s.at(0.5f, 0.775f), 0.066f, f.ability_ready >= 1 ? kPlain : kSoft, f.ability_ready >= 1 ? "B  " + f.ability : std::format("B  in {} s", f.ability_in), 0.5f);
-    if (f.store < 0.985f) pen.bar(s.at(0.30f, 0.080f), {s.size.x * 0.40f, pen.unit(0.028f)}, f.store, f.dry || f.store < 0.2f ? kWarn : kPale);
-    if (f.heat > 0.02f) pen.bar(s.at(0.30f, 0.035f), {s.size.x * 0.40f, pen.unit(0.028f)}, f.heat, f.heat > 0.8f || f.overheated ? kWarn : kTheirs);
-}
-
-// book-begin: radar
-// A disc that floats before the middle screen: the ship lies in its centre, ahead is away from the pilot, and whatever is above or below stands on a stalk. Near things get most of the room:
-// the first ring is at 500 metres, the second at two kilometres and a half, the rim at twelve.
-void radar(const HudFacts& f, Pen& pen)
-{
-    const vec3 centre = vec3(f.seat->eyes) + f.seat->screens[0].at + vec3(0, 0.030f, 0.048f), right = {1, 0, 0}, up = glm::normalize(vec3(0, 0.93f, 0.36f)), ahead = glm::cross(up, right);
-    const float wide = 0.100f * f.seat->screens[0].high / 0.190f;
-    const auto out = [](float metres) { return std::min(std::log2(1 + metres / 150) / std::log2(1 + 12000.0f / 150), 1.0f); };
-    const auto seen = [&](vec3 p) {                             // p: right, up, ahead, in shares of the disc
-        const glm::vec4 c = pen.view_proj * f.cockpit * glm::vec4(centre + wide * (p.x * right + p.y * up + p.z * ahead), 1);
-        return c.w < 0.05f ? vec2(-1e4f) : vec2((c.x / c.w * 0.5f + 0.5f) * pen.size.x, (c.y / c.w * 0.5f + 0.5f) * pen.size.y);
-    };
-    if (seen({}).x < -1e3f) return;
-    constexpr int kSides = 56;
-    const auto ring = [&](float r, ImU32 c, float thick) {
-        for (int i = 0; i < kSides; ++i) pen.list.PathLineTo(pen.at(seen({r * std::sin(6.2831853f * static_cast<float>(i) / kSides), 0, r * std::cos(6.2831853f * static_cast<float>(i) / kSides)})));
-        pen.list.PathStroke(c, ImDrawFlags_Closed, thick * pen.thin());
-    };
-    for (int i = 0; i < kSides; ++i) pen.list.PathLineTo(pen.at(seen({std::sin(6.2831853f * static_cast<float>(i) / kSides), 0, std::cos(6.2831853f * static_cast<float>(i) / kSides)})));
-    pen.list.PathFillConvex(IM_COL32(20, 70, 110, 46));
-    ring(1, faded(kCyan, 0.85f), 1.6f), ring(out(2500), faded(kCyan, 0.36f), 1), ring(out(500), faded(kCyan, 0.36f), 1);
-    for (const float a : {0.0f, 1.5707963f, 3.1415927f, 4.712389f}) pen.line(seen({0.06f * std::sin(a), 0, 0.06f * std::cos(a)}), seen({std::sin(a), 0, std::cos(a)}), faded(kCyan, 0.20f));
-    for (const float s : {-1.0f, 1.0f}) pen.line(seen({}), seen({s * 0.72f, 0, 0.69f}), faded(kCyan, 0.30f));           // so much of it one sees through the windscreen
-    const float sweep = 1.6f * f.since_begin;
-    for (int i = 0; i < 14; ++i) {
-        const float a = sweep - 0.045f * static_cast<float>(i), b = a - 0.05f;
-        pen.list.AddTriangleFilled(pen.at(seen({})), pen.at(seen({std::sin(a), 0, std::cos(a)})), pen.at(seen({std::sin(b), 0, std::cos(b)})), faded(kCyan, 0.11f * (1 - static_cast<float>(i) / 14)));
-    }
-    pen.list.AddTriangleFilled(pen.at(seen({0, 0, 0.075f})), pen.at(seen({0.045f, 0, -0.05f})), pen.at(seen({-0.045f, 0, -0.05f})), kPlain);
-
-    const glm::mat3 into = glm::transpose(glm::mat3(f.cockpit));
-    const vec3 own = vec3(f.cockpit[3]);
-    const auto blip = [&](vec3 way, float metres, ImU32 colour, float size, bool square, bool chosen) {
-        const vec3 d = into * way, n = d / std::max(glm::length(d), 1e-6f);
-        const float r = out(metres);
-        const vec2 foot = seen({n.x * r, 0, -n.z * r}), top = seen({n.x * r, 0.62f * n.y * r, -n.z * r});
-        pen.line(foot, top, faded(colour, 0.55f), 1.2f);
-        pen.line(foot - vec2(pen.unit(0.003f), 0), foot + vec2(pen.unit(0.003f), 0), faded(colour, 0.55f));
-        const float half = pen.unit(size);
-        if (square) pen.list.AddRect(pen.at(top - half), pen.at(top + half), colour, 0, 0, 1.4f * pen.thin());
-        else pen.list.AddCircleFilled(pen.at(top), half, colour);
-        if (chosen) pen.corners(top, half * 2.0f, kPlain, 1.4f);
-    };
-    for (const HudFacts::Neighbour& n : f.neighbours) blip(n.place - own, static_cast<float>(n.metres), faded(n.patrol ? kOurs : kPlain, 0.65f), 0.0032f, !n.patrol, false);
-    for (const vec3& p : f.passers) if (const float metres = glm::distance(p, own); metres < 12000) blip(p - own, metres, faded(kNobodysInk, 0.6f), 0.0020f, false, false);
-    if (f.station.on) blip(f.station.place - own, static_cast<float>(f.station.metres), kLane, 0.0045f, true, f.station.chosen);
-    for (const HudFacts::Task& t : f.tasks) blip(t.place - own, static_cast<float>(t.metres), kTask, 0.0036f, false, false);
-    for (const HudFacts::Goal& g : f.goals) if (g.chosen) blip(g.towards, 1e9f, kGoal, 0.0036f, false, false);
-    for (const HudFacts::Other& o : f.others) blip(o.place - own, o.metres, o.ours ? kOurs : !o.name.empty() ? kNobodysInk : kTheirs, o.heavy ? 0.0046f : 0.0034f, false, o.target);
-}
-// book-end: radar
-
-void left_screen(const HudFacts& f, Pen& outer)
-{
-    Sheet s(f, outer, Screen::Left, outer.unit(0.245f));
-    Pen& pen = s.pen;
-    if (f.own_ship.outline) hud_body(f.own_ship, pen, s.at(0.01f, 0), s.at(0.62f, 1), HudFacts::BodyStyle::Bare);
-    const float x = s.at(0.65f, 0).x, wide = s.at(0.30f, 0).x;
-    const bool bare = f.shield < 0.25f;
-    const ImU32 hull = f.hull < 0.34f ? kWarn : f.hull < 0.6f ? kAmber : kGood, shield = bare ? kWarn : kOurs;
-    if (bare || f.hull < 0.34f) pen.list.AddRectFilled({0, 0}, pen.at(s.size), faded(kWarn, 0.10f + 0.10f * std::sin(9 * f.since_begin)));
-    number(pen, {x, pen.unit(0.10f)}, "SHIELD", std::format("{:.0f}", 100 * f.shield), shield), pen.bar({x, pen.unit(0.29f)}, {wide, pen.unit(0.045f)}, f.shield, shield);
-    number(pen, {x, pen.unit(0.42f)}, "HULL", std::format("{:.0f}", 100 * f.hull), hull), pen.bar({x, pen.unit(0.61f)}, {wide, pen.unit(0.045f)}, f.hull, hull);
-    pen.text({x, pen.unit(0.73f)}, 0.070f, f.missiles ? kPlain : kSoft, std::format("MSL  {}", f.missiles), 0), pen.text({x + wide, pen.unit(0.73f)}, 0.070f, f.flares ? kPlain : kSoft, std::format("FLR  {}", f.flares), 1);
-    if (f.armed > 0 || f.arming) pen.text({x, pen.unit(0.86f)}, 0.078f, f.armed >= 1 ? kAmber : faded(kAmber, 0.55f), f.armed >= 1 ? "WEAPONS OUT" : "WEAPONS", 0, UiFace::Bold);
-    else pen.text({x, pen.unit(0.86f)}, 0.070f, kDim, "WEAPONS IN", 0);
-}
-
-void approach(const HudFacts::Dock& d, float speed, Sheet& s)
-{
-    Pen& pen = s.pen;
-    pen.spaced(s.at(0.05f, 0.09f), 0.076f, kAmber, "APPROACH", 0.012f);
-    if (d.held) return pen.text(s.at(0.5f, 0.5f), 0.095f, kGood, d.what, 0.5f, UiFace::Bold);
-    const float half = pen.unit(0.33f);
-    const vec2 middle = s.at(0.34f, 0.56f);
-    pen.corners(middle, half, faded(kCyan, 0.9f), 1.8f);
-    pen.line(middle - vec2(half * 0.5f, 0), middle + vec2(half * 0.5f, 0), faded(kPlain, 0.35f)), pen.line(middle - vec2(0, half * 0.5f), middle + vec2(0, half * 0.5f), faded(kPlain, 0.35f));
-    const float off = glm::length(d.beside);
-    const vec2 to = off > 1e-3f ? vec2(-d.beside.x, d.beside.y) / off * half * 0.92f * std::min(1.0f, std::sqrt(off / 80)) : vec2(0);
-    pen.ring(middle + to, pen.unit(0.040f), off < 14 ? kGood : off < 45 ? kGoal : kWarn, 2.6f);
-    const bool fast = speed > d.limit * 1.12f;
-    const std::string left = how_far(static_cast<double>(d.left));
-    number(pen, s.at(0.66f, 0.27f), "BERTH", left, kPlain), number(pen, s.at(0.66f, 0.57f), fast ? "SLOWER" : "UP TO", std::format("{:.0f} m/s", d.limit), fast ? kWarn : kGood);
-}
-
-void right_screen(const HudFacts& f, Pen& outer)
-{
-    Sheet s(f, outer, Screen::Right, outer.unit(0.245f));
-    Pen& pen = s.pen;
-    if (f.dock.on) return approach(f.dock, f.speed, s);
-    if (f.theirs.outline) return hud_body(f.theirs, pen, s.at(0, 0), s.at(1, 1), HudFacts::BodyStyle::Wide);
-    const auto goal = std::ranges::find_if(f.goals, &HudFacts::Goal::chosen);
-    if (f.station.on && f.station.chosen) {
-        pen.spaced(s.at(0.06f, 0.10f), 0.072f, kLane, "STATION", 0.012f), pen.text(s.at(0.06f, 0.29f), 0.150f, kPlain, f.station.name, 0, UiFace::Bold), pen.text(s.at(0.06f, 0.44f), 0.084f, kSoft, f.station.note, 0);
-        number(pen, s.at(0.06f, 0.64f), "DISTANCE", how_far(f.station.metres), kPlain);
-    } else if (goal != f.goals.end()) {
-        pen.spaced(s.at(0.06f, 0.10f), 0.072f, kAmber, "COURSE", 0.012f), pen.text(s.at(0.06f, 0.29f), 0.150f, kPlain, goal->name, 0, UiFace::Bold), pen.text(s.at(0.06f, 0.44f), 0.084f, kSoft, goal->what, 0);
-        number(pen, s.at(0.06f, 0.60f), "DISTANCE", how_far(goal->metres), kPlain);
-        // A row of its own: "235 million km" needs all of the width.
-        const std::string danger = goal->danger_word;
-        pen.text(s.at(0.94f, 0.87f), 0.105f, goal->danger > 1 ? kWarn : goal->danger > 0 ? kGoal : kPlain, danger, 1, UiFace::Bold);
-        pen.text(s.at(0.94f, 0.87f) - vec2(pen.width(danger, 0.105f, UiFace::Bold) + pen.unit(0.035f), 0), 0.072f, kSoft, "DANGER", 1);
-        if (goal->seconds > 0 || f.rides > 0) pen.text(s.at(0.06f, 0.87f), 0.105f, kGoal, std::format("{:.0f} s", f.rides > 0 ? f.rides : goal->seconds), 0, UiFace::Bold);
-    } else {
-        pen.text(s.at(0.5f, 0.5f), 0.090f, kDim, "NO TARGET");
-    }
-}
-
-void side_screens(const HudFacts& f, Pen& outer)
-{
-    {
-        Sheet s(f, outer, Screen::SideLeft, outer.unit(0.200f));
-        s.pen.spaced(s.at(0.06f, 0.11f), 0.080f, kAmber, "SHIP", 0.012f);
-        const std::pair<const char*, std::string> rows[] = {{"CREDITS", f.purse.substr(0, f.purse.find(' '))}, {"HOLD", f.hold}, {"FUEL", std::format("{:.0f} %", 100 * f.fuel)}, {"AIR", f.air >= 0 ? std::format("{:.0f} s", f.air) : "ok"}};
-        for (size_t i = 0; i < std::size(rows); ++i) {
-            const float y = 0.31f + 0.175f * static_cast<float>(i);
-            s.pen.text(s.at(0.06f, y), 0.086f, kSoft, rows[i].first, 0), s.pen.text(s.at(0.94f, y), 0.105f, i == 3 && f.air >= 0 ? kWarn : kPlain, rows[i].second, 1, UiFace::Bold);
+    const DisplayLook& l = look();
+    const float u = one(pen);
+    const Letters label = sized(l.type.label, 27);
+    const std::pair<vec2, vec2> lamps = lamps_at(f, pen);
+    for (const bool own : {true, false}) {
+        const Sheet probe(f, pen, own ? Screen::Left : Screen::Right);
+        const float edge = 30 * u * probe.wide / (545 * u), outer = own ? edge : probe.wide - edge, y = 28 * u;
+        const Sheet s(f, pen, own ? Screen::Left : Screen::Right, {{outer, y + 110 * u}, {(own ? 0.5f : 0.72f) * probe.wide, y + (own ? f.own.outline ? 262.0f : 200.0f : f.theirs.chosen >= 0 ? 238.0f : 196.0f) * u}});
+        const float wide = s.wide - 2 * edge, gap = (wide > 380 * u ? 44 : 30) * u, half = (wide - gap) * 0.5f;
+        // The ring: over the middle of the upper edge, but not before the lamps.
+        const vec2 a = s.seen(pen, {0, 0}), b = s.seen(pen, {s.wide, 0});
+        const float r = 0.433f * s.wide, side = own ? 1.0f : -1.0f, lamp = own ? lamps.first.x : pen.size.x - lamps.first.x;
+        float x = (a.x + b.x) * 0.5f + side * 18 * u;
+        x = own ? std::min(x, lamp - 0.71f * r) : std::max(x, lamp + 0.71f * r);
+        const vec2 m = {x, glm::mix(a.y, b.y, (x - a.x) / (b.x - a.x)) - 0.385f * r};
+        const int from = pen.list.VtxBuffer.Size;
+        {
+            const Onto air = ahead(f, pen);
+            if (own) ship_in_ring(pen, m, {r, 0.28f * r}, f.choices.empty() ? 1.55f * r : 0, f, f.own_ship, true);          // while he talks the answers hang where his ship would be
+            else if (f.dock.on) {}
+            else if (f.theirs.outline) ship_in_ring(pen, m, {r, 0.28f * r}, 1.55f * r, f, f.theirs, false);
+            else if (const HoloPicture picture = course_picture(f)) thing_in_ring(pen, m, {r, 0.28f * r}, 1.2f * r, picture);
         }
+        {
+            const Onto glass = s.onto(f, pen);
+            if (!own) { f.dock.on ? dock_words(f, pen, {{edge, y - 6 * u}, wide, kAtTheSide}) : f.theirs.outline ? target_words(f, pen, {{edge, y}, wide, kAtTheSide}) : course_words(f, pen, {{edge, y}, wide, kAtTheSide}); }
+            else {
+                shield_and_hull(pen, {edge, y}, wide, f.shield, shield_ink(f), f.hull, hull_ink(f.hull), f.open, kAtTheSide);
+                const Letters small = sized(l.type.label, 27 * kAtTheSide);
+                const float column = edge + half + gap, numbers = column + std::max(pen.wide(missiles_called(f.arms), small), pen.wide("Flares", small)) + 20 * u;
+                const auto many = [&](float down, const char* name, uint32_t n) { pen.write({column, y + down * u}, small, l.label, name), pen.write({numbers, y + (down - 2) * u}, sized(l.type.number, 38), n ? l.title : l.quiet, std::format("{}", n)); };
+                many(146, missiles_called(f.arms), f.missiles), many(186, "Flares", f.flares);
+                hurt_rows(f, pen, {column, y + 226 * u}, wide - half - gap, 2, 1.08f);
+            }
+        }
+        taken.take_drawn(pen, from);
     }
-    Sheet s(f, outer, Screen::SideRight, outer.unit(0.200f));
-    s.pen.spaced(s.at(0.06f, 0.11f), 0.080f, kAmber, "JOBS", 0.012f);
-    if (f.jobs.empty()) s.pen.text(s.at(0.06f, 0.33f), 0.090f, kDim, "none", 0);
-    float y = 0.31f;
-    for (const auto& [name, note] : f.jobs) {
-        if (y > 0.85f) break;
-        s.pen.text(s.at(0.06f, y), 0.088f, kPlain, name, 0), s.pen.text(s.at(0.06f, y + 0.105f), 0.076f, note.starts_with("DONE") ? kGood : kSoft, note, 0, UiFace::Medium), y += 0.245f;
+    const Sheet s(f, pen, Screen::Middle, {{20 * u, 226 * u}});
+    const float wide = s.wide - 40 * u, top = 26 * u;
+    const int from = pen.list.VtxBuffer.Size;
+    {
+        const Onto glass = s.onto(f, pen);
+        speed(f, pen, {20 * u, top}, wide);
+        if (f.charges_most > 0) pen.write({20 * u + wide, top + 18 * u}, label, l.label, "Burst", 1), bursts(f, pen, {20 * u + wide, top + 62 * u}, 0.92f);
+        power_cells(f, pen, {20 * u, top + 148 * u}, wide, false);
+    }
+    {
+        const Onto air = ahead(f, pen);
+        radar(f, pen, s.seen(pen, {0.5f * s.wide, 0}) - vec2(0, 72 * u), vec2(272, 88) * u);
+    }
+    taken.take_drawn(pen, from);
+    const float high = weapons(f, pen, {}, 270 * u, false);
+    const vec2 at = {std::max(0.5f * pen.size.x - 1210 * u, 56 * u), 660 * u - std::max(high - 372 * u, 0.0f)};
+    const int list = pen.list.VtxBuffer.Size;
+    if (!f.keys) {
+        const Onto air = ahead(f, pen);
+        pen.air(at - 50 * u, at + vec2(340 * u, std::max(372 * u, high)), 0.9f), weapons(f, pen, at, 270 * u);
+    }
+    taken.take_drawn(pen, list);
+}
+
+// Everything on the glass but two round instruments between the screens and the radar over the middle one. Where there is no gap between the screens (the Sparrow, the Gyrfalcon) the two stand before it, and the rest between them.
+void ember(const HudFacts& f, Pen& pen, Taken& taken)
+{
+    const DisplayLook& l = look();
+    const float u = one(pen);
+    for (const bool own : {true, false}) {
+        const Sheet probe(f, pen, own ? Screen::Left : Screen::Right);
+        const bool close = probe.wide < 480 * u;                    // the round instruments stand before its inner edge
+        const float wide = std::max(192 * u, 0.425f * probe.wide), x = own ? probe.wide - (close ? 30 : 12) * u - wide : (close ? 32 : 20) * u, top = 10 * u, k = probe.wide / (545 * u);
+        const Sheet s(f, pen, own ? Screen::Left : Screen::Right, {{own ? x : x + wide, top + (own ? 252.0f : f.theirs.chosen >= 0 ? 266.0f : 236.0f) * u}, {own ? 20 * u : probe.wide - 20 * u, 168 * u}});
+        const float middle = 0.5f * (own ? x : s.wide + x + wide), round_ = std::min(158 * u * k, 0.5f * (own ? x : s.wide - x - wide) - 14 * u);
+        const vec2 ring = s.seen(pen, {middle, 96 * u}), r = {round_, 0.355f * round_};
+        const int from = pen.list.VtxBuffer.Size;
+        {
+            const Onto air = ahead(f, pen);
+            if (own) ship_in_ring(pen, ring, r, 2.05f * r.x, f, f.own_ship, true);
+            else if (f.dock.on) {}
+            else if (f.theirs.outline) ship_in_ring(pen, ring, r, 2.05f * r.x, f, f.theirs, false);
+            else if (const HoloPicture picture = course_picture(f)) thing_in_ring(pen, ring, r, 1.7f * r.x, picture);
+        }
+        {
+            const Onto glass = s.onto(f, pen);
+            if (!own) { f.dock.on ? dock_words(f, pen, {{x, top + 10 * u}, s.wide - 2 * x, kAtTheSide}) : f.theirs.outline ? target_words(f, pen, {{x, top}, wide, kAtTheSide}) : course_words(f, pen, {{x, top + 6 * u}, wide, kAtTheSide}); }
+            else {
+                shield_and_hull(pen, {x, top}, wide, f.shield, shield_ink(f), f.hull, hull_ink(f.hull), f.open, 1.10f);
+                const Letters number = sized(l.type.number, 40);
+                const std::string flares = std::format("{}", f.flares);
+                const float y = top + 184 * u, right = x + wide - 48 * u - pen.wide(flares, number);
+                pen.emblem({x + 22 * u, y}, 44 * u, "missile", f.missiles ? l.value : l.quiet), pen.write({x + 52 * u, y}, number, f.missiles ? l.value : l.quiet, std::format("{}", f.missiles));
+                pen.emblem({right + 18 * u, y}, 42 * u, "flare", f.flares ? l.value : l.quiet), pen.write({x + wide, y}, number, f.flares ? l.value : l.quiet, flares, 1);
+                ability(f, pen, {x, top + 234 * u}, 0, 1.08f, wide + 10 * u);
+                hurt_rows(f, pen, {20 * u, -74 * u}, s.wide - 40 * u, 2, 1.05f);
+            }
+        }
+        taken.take_drawn(pen, from);
+    }
+    const Sheet left(f, pen, Screen::Left);
+    const vec2 half = 0.5f * pen.size;
+    const Sheet flat(f, pen, Screen::Middle);
+    const float gap = flat.seen(pen, {0, 0.5f * flat.high}).x - left.seen(pen, {left.wide, 0.5f * left.high}).x;
+    const bool close = gap < 220 * u;
+    const float r = close ? 104 * u : std::min(132 * u, 0.43f * gap), away = close ? 250 * u : half.x - flat.seen(pen, {0, 0.5f * flat.high}).x + 0.5f * gap, y = std::min(flat.seen(pen, {0, 0.5f * flat.high}).y - 30 * u, pen.size.y - r - 12 * u);
+    const bool guns = f.armed > 0 || f.arming, stays = f.fast || f.carried || f.rides > 0 || f.dock.on;         // then nothing is said about a key that does nothing
+    const Letters words = sized(l.type.label, 26);
+    const int from = pen.list.VtxBuffer.Size;
+    {
+        const Onto air = ahead(f, pen);
+        speed_dial(f, pen, {half.x - away, y}, r), energy_dial(f, pen, {half.x + away, y}, r);
+    }
+    if (close) {
+        const Onto air = ahead(f, pen);
+        const float x = half.x - 128 * u, top = y - 66 * u;
+        radar(f, pen, {half.x, y - r - 68 * u}, vec2(262, 80) * u);
+        pen.air({x - 34 * u, top - 40 * u}, {half.x + 166 * u, std::min(pen.size.y, top + 200 * u)}, 1.3f);
+        if (guns) {
+            int line = 0;
+            for (const auto& [sign, gun] : {std::pair<const char*, const std::string&>{"left button", f.guns_first}, {"right button", f.guns_second}}) {
+                // Long names get smaller letters, and then only the first of them.
+                std::string name = gun.empty() ? "nothing" : gun;
+                const Letters less = sized(l.type.label, pen.wide(name, words) > 224 * u ? 23.0f : 26.0f);
+                if (pen.wide(name, less) > 224 * u) name = name.substr(0, name.find(" + ")) + " + 1 more";
+                const float line_ = top + 36 * u * static_cast<float>(line++);
+                pen.emblem({x + 12 * u, line_}, 36 * u, sign, l.value), pen.write({x + 34 * u, line_}, less, f.set_new > 0 ? l.title : l.text, name);
+            }
+        } else pen.write({half.x, top}, words, l.text, "Weapons in", 0.5f), stays ? void() : void(pen.sentence({half.x, top + 38 * u}, words, l.text, "F: weapons out", 0.5f));
+        power_cells(f, pen, {x + 10 * u, top + 62 * u}, 250 * u, true);
+        taken.take_drawn(pen, from);
+        return;
+    }
+    const Sheet s(f, pen, Screen::Middle, {{14 * u, 250 * u}});
+    {
+        const Onto glass = s.onto(f, pen);
+        const float x = 14 * u, to = s.wide - 14 * u, line = 172 * u;
+        if (!guns) {
+            pen.write({x, line}, words, l.text, "Weapons in");
+            if (!stays) pen.sentence({to, line}, words, l.text, "F: weapons out", 1);
+        } else {
+            const std::string one_ = f.guns_first.empty() ? "nothing" : f.guns_first, two = f.guns_second.empty() ? "nothing" : f.guns_second;
+            const ImU32 c = f.set_new > 0 ? l.title : l.text;
+            pen.write({x, line}, words, c, "Group");
+            const float begins = pen.quantity({x + pen.wide("Group", words) + 8 * u, line - 2 * u}, sized(l.type.number, 33), l.value, std::format("{}", f.set + 1), "", words, c) + 20 * u;
+            const float gun = 34 * u, all = 2 * gun + pen.wide(one_, words) + pen.wide(two, words) + 20 * u;
+            if (begins + all < to) {
+                pen.emblem({begins + 13 * u, line}, 36 * u, "left button", l.value), pen.write({begins + gun, line}, words, c, one_);
+                const float second = to - pen.wide(two, words) - gun;
+                pen.emblem({second + 13 * u, line}, 36 * u, "right button", l.value), pen.write({second + gun, line}, words, c, two);
+            } else {
+                const Letters less = sized(l.type.label, 24);
+                pen.emblem({begins + 13 * u, line - 15 * u}, 28 * u, "left button", l.value), pen.write({begins + gun, line - 15 * u}, less, c, one_);
+                pen.emblem({begins + 13 * u, line + 14 * u}, 28 * u, "right button", l.value), pen.write({begins + gun, line + 14 * u}, less, c, two);
+            }
+        }
+        pen.hair({x, line + 32 * u}, to, true);
+        pen.write({x, line + 58 * u}, words, l.text, "Power"), power_cells(f, pen, {x + 96 * u, line + 38 * u}, to - x - 96 * u, false);
+    }
+    {
+        const Onto air = ahead(f, pen);
+        radar(f, pen, s.seen(pen, {0.5f * s.wide, 0}) + vec2(0, 40 * u), vec2(262, 96) * u);
+    }
+    taken.take_drawn(pen, from);
+}
+
+// Along the rim: what each button of the mouse fires, and beside it what he throws. From the middle outwards, as on the mouse.
+// upper: where the middle screen begins; close: the screens stand so close together that there is less room for it.
+void along_the_rim(const HudFacts& f, Pen& pen, float upper, bool close)
+{
+    const std::pair<vec2, vec2> lamps = lamps_at(f, pen);
+    const float u = one(pen), mid = 0.5f * pen.size.x;
+    const DisplayLook& l = look();
+    const bool guns = f.armed > 0 || f.arming, stays = f.fast || f.carried || f.rides > 0 || f.dock.on;
+    const float begins = (close ? 88 : 116) * u, gap = (close ? 22 : 34) * u, reach = 400 * u;
+    const float y = !close ? std::max(upper - 112 * u, lamps.second.y - 2 * u) : lamps.second.x > mid - reach ? lamps.second.y + 18 * u : upper - 43 * u;
+    const Letters words = sized(l.type.label, 28);
+    if (!stays) ability(f, pen, {mid, close ? y - 54 * u : y + 52 * u}, 0.5f);
+    for (const float side : {-1.0f, 1.0f}) {
+        const float align = side < 0 ? 1.0f : 0.0f;
+        float x = mid + side * begins;
+        const auto says = [&](const std::string& text, float down, ImU32 c) {
+            // A long name takes two lines; one that is longer than that is told by its beginning.
+            const float room = (close ? 180 : 210) * u;
+            const Letters type = pen.wide(text, words) > room ? sized(l.type.label, 26) : words;
+            std::vector<std::string> lines = pen.wide(text, words) > room ? pen.lines(text, type, room) : std::vector<std::string>{text};
+            if (lines.size() > 2) lines = {text.substr(0, text.find(" + ")), "+ 1 more"};
+            float w = 0, at = y + down * u - 15 * u * static_cast<float>(lines.size() - 1);
+            for (const std::string& line : lines) pen.open({x, at}, type, c, line, align), at += 30 * u, w = std::max(w, pen.wide(line, type));
+            x += side * (w + gap);
+        };
+        if (guns) {
+            const std::string& gun = side < 0 ? f.guns_first : f.guns_second;
+            pen.emblem({x, y}, 38 * u, side < 0 ? "left button" : "right button", l.lit), x += side * 24 * u;
+            says(gun.empty() ? "nothing" : gun, 2, f.set_new > 0 ? l.lit : l.title);
+            const uint32_t n = side < 0 ? f.flares : f.missiles;
+            std::string what = side < 0 ? "flares" : missiles_called(f.arms);
+            what[0] = static_cast<char>(what[0] | 32);
+            if (n == 1) what.resize(what.size() - (what.ends_with("oes") ? 2 : 1));
+            says(std::format("{} {}", n, what), close ? 2.0f : 20.0f, n ? l.title : l.label);
+        } else if (side > 0) says(std::format("fuel {:.0f} %", 100 * f.fuel), 0, f.fuel < 0.2f ? l.danger : l.text);
+        else if (!stays) pen.sentence({x, y}, words, l.text, "F: weapons out", 1);
+    }
+    if (guns && f.set_new > 0) pen.open({mid, y - (close ? 98 : 52) * u}, words, l.title, std::format("group {}", f.set + 1), 0.5f);
+}
+
+// Nothing floats but his weapons along the rim of the dashboard, and two arcs beside the sight (hud.cpp draws those).
+void signal(const HudFacts& f, Pen& pen, Taken& taken)
+{
+    const DisplayLook& l = look();
+    const float u = one(pen);
+    for (const bool own : {true, false}) {
+        const Sheet probe(f, pen, own ? Screen::Left : Screen::Right);
+        const float wide = kSignalNumbers * u, x = own ? probe.wide - 8 * u - wide : 20 * u, top = 6 * u;
+        const Sheet s(f, pen, own ? Screen::Left : Screen::Right, {{own ? x : x + wide, top + 236 * u}, {own ? 20 * u : probe.wide - 20 * u, 168 * u}});
+        const float middle = 0.5f * (own ? x : s.wide + x + wide), round_ = std::min(146 * u, 0.5f * (own ? x : s.wide - x - wide) - 8 * u);
+        const vec2 ring = s.seen(pen, {middle, 92 * u}), r = {round_, 0.42f * round_};
+        const int from = pen.list.VtxBuffer.Size;
+        {
+            const Onto air = ahead(f, pen);
+            if (own) ship_in_ring(pen, ring, r, 2.15f * r.x, f, f.own_ship, true);
+            else if (f.dock.on) {}
+            else if (f.theirs.outline) ship_in_ring(pen, ring, r, 2.15f * r.x, f, f.theirs, false);
+            else if (const HoloPicture picture = course_picture(f)) thing_in_ring(pen, ring, r, 1.7f * r.x, picture);
+        }
+        {
+            const Onto glass = s.onto(f, pen);
+            if (!own) { f.dock.on ? dock_words(f, pen, {{x, top + 12 * u}, s.wide - 2 * x, kAtTheSide}) : f.theirs.outline ? target_words(f, pen, {{x, top + 6 * u}, wide, kAtTheSide}) : course_words(f, pen, {{x, top + 10 * u}, wide, kAtTheSide}); }
+            else {
+                shield_and_hull(pen, {x, top}, wide, f.shield, f.open || f.shield < 0.25f ? l.danger : l.own, f.hull, f.hull < 0.34f ? l.danger : l.title, f.open, 1.10f);
+                power_cells(f, pen, {x, top + 118 * u}, wide, true);
+                hurt_rows(f, pen, {20 * u, -74 * u}, s.wide - 40 * u, 2, 1.05f);
+            }
+        }
+        taken.take_drawn(pen, from);
+    }
+    const Sheet s(f, pen, Screen::Middle, {{22 * u, 246 * u}});
+    const vec2 middle = s.seen(pen, {0.5f * s.wide, 0});
+    const int from = pen.list.VtxBuffer.Size;
+    {
+        const Onto glass = s.onto(f, pen);
+        speed(f, pen, {22 * u, 150 * u}, s.wide - 44 * u);
+        if (f.charges_most > 0) bursts(f, pen, {s.wide - 22 * u, 176 * u}), pen.write({s.wide - 22 * u, 213 * u}, sized(l.type.label, 27), l.text, "burst", 1);
+    }
+    {
+        const Onto air = ahead(f, pen);
+        radar(f, pen, middle + vec2(0, 78 * u), vec2(212, 70) * u);
+    }
+    const Sheet left(f, pen, Screen::Left);
+    {
+        const Onto air = ahead(f, pen);
+        along_the_rim(f, pen, middle.y + s.lift, s.seen(pen, {0, 0}).x - left.seen(pen, {left.wide, 0}).x < 220 * u);
+    }
+    taken.take_drawn(pen, from);
+}
+
+// ---------------------------------------------------------------- at his sides, and the lamps
+
+// A small screen at his elbow is far too small to be read: what it says stands over it in the air, large, once he looks there.
+void side_panes(const HudFacts& f, Pen& pen, Taken& taken)
+{
+    if (!f.looks_around) return;
+    const DisplayLook& l = look();
+    const float u = one(pen), wide = 560 * u, high = 470 * u, pad = 34 * u;
+    for (const Screen screen : {Screen::SideLeft, Screen::SideRight}) {
+        const Glass g = screen_glass(*f.seat, screen);
+        const vec3 eyes = vec3(f.seat->eyes), way = g.middle - eyes, n = glm::normalize(-way), right = glm::normalize(glm::cross(vec3(0, 1, 0), n)), up = glm::cross(n, right);
+        const float metre = 0.5f * pen.size.y / kSees / glm::length(way);             // pixels for a metre there
+        const int from = pen.list.VtxBuffer.Size;
+        {
+            const Onto onto(pen, [=, m = f.cockpit](vec2 p) { return vec3(m * glm::vec4(g.middle + (p.x - 0.5f * wide) / metre * right - (p.y - 0.72f * high) / metre * up, 1)); });
+            pen.air({-20 * u, -20 * u}, {wide + 20 * u, high + 20 * u}, 1.35f), pen.air({-20 * u, -20 * u}, {wide + 20 * u, high + 20 * u}, 1);
+            float y = pen.group({pad, 40 * u}, wide - pad, screen == Screen::SideLeft ? "Ship" : "Jobs") + 26 * u;
+            if (screen == Screen::SideLeft) {
+                const std::pair<const char*, std::string> kRows[] = {{"Credits", f.purse.substr(0, f.purse.find(' '))}, {"Hold", f.hold}, {"Fuel", std::format("{:.0f} %", 100 * f.fuel)}, {"Air", f.air >= 0 ? std::format("{:.0f} s", f.air) : "all is well"}};
+                for (const auto& [name, value] : kRows) {
+                    const bool bad = name[0] == 'A' ? f.air >= 0 : name[0] == 'F' && f.fuel < 0.2f;
+                    pen.write({pad, y}, l.type.sentence, l.label, name), pen.write({0.56f * wide, y}, sized(l.type.number, 36), bad ? l.danger : l.value, value, 1), y += 50 * u;
+                }
+                hud_body(f.own_ship, pen, {0.63f * wide, 90 * u}, {wide - pad, 300 * u});
+                hurt_rows(f, pen, {pad, y + 8 * u}, wide - 2 * pad, 4);
+            } else {
+                if (f.jobs.empty()) pen.write({pad, y}, l.type.sentence, l.label, "You have promised nothing to anybody.");
+                size_t left = f.jobs.size();
+                for (const auto& [name, note] : f.jobs) {
+                    if (y > high - 120 * u && left > 1) { pen.write({pad, y}, l.type.label, l.label, std::format("and {} more", left)); break; }
+                    const bool done = note.starts_with("DONE");
+                    pen.write({pad, y}, l.type.sentence, l.title, name), y += 36 * u, --left;
+                    y = pen.paragraph({pad, y}, sized(l.type.label, 26), done ? l.goal : l.text, done ? "Done, " + note.substr(note.find_first_not_of(' ', 4)) : note, wide - 2 * pad, 1.25f) + 20 * u;
+                }
+            }
+        }
+        taken.take_drawn(pen, from);
     }
 }
 
 // The lamps on the hood: names and places as in tools/space/cockpit.py. They burn only while there is something to tell.
 void warnings(const HudFacts& f, Pen& outer)
 {
+    const DisplayLook& l = look();
     const bool blinks = std::fmod(f.since_begin, 0.7f) < 0.42f, bad = f.hull < 0.34f || f.air >= 0;
     const struct { const char* name; bool on, red; } kLamps[2][4] = {{{"HULL", f.hull < 0.5f, true}, {"SHIELD", f.shield < 0.25f, false}, {"HEAT", f.heat > 0.8f || f.overheated, false}, {"MASTER CAUTION", bad && blinks, true}},
                                                                      {{"MISSILE", f.missile_comes && blinks, true}, {"MASS LOCK", f.clear_in > 0, false}, {"FUEL LOW", f.fuel < 0.2f, false}, {"O2 LOW", f.air >= 0 && blinks, true}}};
     for (int side = 0; side < 2; ++side) {
         const vec3 from = f.seat->warnings * vec3(side == 0 ? -1 : 1, 1, 1), at = vec3(f.seat->eyes) + from, n = glm::normalize(-from), right = glm::normalize(glm::cross(vec3(0, 1, 0), n)), up = glm::cross(n, right);
-        const float big = f.seat->warnings_wide, dot = outer.unit(0.0165f / 0.9f / 1.25f) / 0.0165f;             // pixels for a metre there
+        const float big = f.seat->warnings_wide, dot = 0.5f * outer.size.y / kSees / 0.9f;             // pixels for a metre there
         for (int i = 0; i < 4; ++i) {
             const auto& lamp = kLamps[side][i];
             if (!lamp.on) continue;
             const vec3 middle = at + big * (i % 2 == 0 ? -0.031f : 0.031f) * right + big * (i < 2 ? 0.0095f : -0.0095f) * up + 0.0036f * n;
             const vec2 size = big * vec2(0.0575f, 0.0160f) * dot;
             const Onto lies(outer, [=, m = f.cockpit](vec2 p) { return vec3(m * glm::vec4(middle + (p.x - size.x / 2) / dot * right - (p.y - size.y / 2) / dot * up, 1)); });
-            Pen pen{outer.list, size, outer.view_proj};
-            const ImU32 colour = lamp.red ? IM_COL32(255, 58, 34, 255) : IM_COL32(255, 176, 52, 255);
-            pen.list.AddRectFilled({0, 0}, pen.at(size), colour, 2);
-            const float high = std::min(0.86f, 0.86f * size.x * 0.88f / pen.width(lamp.name, 0.86f, UiFace::Bold));
-            pen.text(size * 0.5f, high, IM_COL32(20, 8, 4, 255), lamp.name, 0.5f, UiFace::Bold);
+            outer.list.AddRectFilled({0, 0}, outer.at(size), lamp.red ? l.danger : l.kind == LookKind::Signal ? l.title : l.goal, 2);
+            Letters type = {UiFace::ArchivoBroadBold, px(17)};
+            type.high *= std::min(1.0f, 0.90f * size.x / outer.wide(lamp.name, type));
+            outer.write(size * 0.5f, type, IM_COL32(20, 8, 4, 255), lamp.name, 0.5f);
         }
     }
 }
 
-// Over the box on the hood, where one sees it without looking down: hardly there, until somebody shifts something.
-void power_hologram(const HudFacts& f, Pen& outer)
-{
-    const vec3 middle = vec3(f.seat->eyes) + f.seat->hologram, n = glm::normalize(-f.seat->hologram), right = glm::normalize(glm::cross(vec3(0, 1, 0), n)), up = glm::cross(n, right);
-    const vec2 size = vec2(0.178f, 0.084f) * outer.unit(1) / (2 * 1.0f * std::tan(glm::radians(32.0f)));
-    const float metre = size.x / 0.178f;
-    const Onto lies(outer, [=, m = f.cockpit](vec2 p) { return vec3(m * glm::vec4(middle + (p.x - size.x / 2) / metre * right - (p.y - size.y / 2) / metre * up, 1)); });
-    Pen pen{outer.list, size, outer.view_proj};
-    const vec2 low = {size.x * 0.5f, size.y * 1.06f};
-    pen.list.AddRectFilled({0, -0.06f * size.y}, pen.at({size.x, size.y * 1.0f}), IM_COL32(4, 12, 20, 120), 0.08f * size.y);        // rings and clouds behind it are as bright
-    for (const float s : {-1.0f, 1.0f}) pen.list.AddTriangleFilled(pen.at(low), pen.at({size.x * (0.5f + 0.5f * s), size.y * 0.80f}), pen.at({size.x * 0.5f, size.y * 0.80f}), faded(kCyan, 0.05f + 0.08f * f.power_new));
-    pen.powers({size.x * 0.05f, size.y * 0.03f}, {size.x * 0.90f, size.y * 0.95f}, f.power, 0.255f, f.power_new, f.power_to);
-}
-
 }   // namespace
 
-void hud_cockpit(const HudFacts& f, Pen& pen)
+Onto ahead(const HudFacts& f, Pen& pen)
+{
+    constexpr float kAway = 0.82f;
+    return {pen, [m = f.cockpit, eyes = f.seat ? vec3(f.seat->eyes) : vec3(0), size = pen.size](vec2 p) {
+        const vec2 way = (p - 0.5f * size) / (0.5f * size.y) * kSees;
+        return vec3(m * glm::vec4(eyes + kAway * vec3(way.x, -way.y, -1), 1));
+    }};
+}
+
+float hood_at(const HudFacts& f, const Pen& pen) { return f.seat ? lamps_at(f, pen).first.y : pen.size.y; }
+
+void hud_cockpit(const HudFacts& f, Pen& pen, Taken& taken)
 {
     if (!f.seat) return;
-    middle_screen(f, pen), left_screen(f, pen), right_screen(f, pen), side_screens(f, pen), warnings(f, pen), power_hologram(f, pen);
-    radar(f, pen);
+    warnings(f, pen);
+    look().kind == LookKind::Ice ? ice(f, pen, taken) : look().kind == LookKind::Ember ? ember(f, pen, taken) : signal(f, pen, taken);
+    side_panes(f, pen, taken);
 }

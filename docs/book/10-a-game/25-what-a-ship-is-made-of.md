@@ -36,9 +36,9 @@ Two engines, one of them out: half as fast. None left: still a fifth, since a sh
 
 ## In our code
 
-`assets/game/hulls/parts.txt` is the list. `src/game/sim/parts.*` reads it and says what hits, what fails and what is mended; `Ship::parts` holds how whole each part is. `body` in `hud.cpp` draws a ship with its parts, for the target at the right, and for one's own ship at the left as soon as something is hurt. Key N goes from part to part. `--set hurts=1` hurts some of them, to look at.
+`assets/game/hulls/parts.txt` is the list. `src/game/sim/parts.*` reads it and says what hits, what fails and what is mended; `Ship::parts` holds how whole each part is. `hud_body` in `hud_parts.cpp` draws a ship with its parts: one's own at the left as soon as something is hurt, and in the seat on the screen at the left elbow. What is broken is said in words as well, the worst first. Key N goes from part to part. `--set hurts=1` hurts some of them, to look at.
 
-{{code: src/scenes/space/hud.cpp#body}}
+{{code: src/scenes/space/hud_parts.cpp#body}}
 
 ## Checking it
 

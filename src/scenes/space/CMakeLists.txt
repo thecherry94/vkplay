@@ -1,5 +1,5 @@
 # The fight in space: the rules are src/game, the renderer is the scene "model" through its stage.h.
-target_sources(vkplay_scenes PRIVATE space_scene.cpp ambush_shown.cpp arrivals.cpp arrivals_shown.cpp bow_shown.cpp cockpit.cpp desk_facts.cpp fight_shown.cpp hud.cpp hud_cockpit.cpp hud_screens.cpp hud_station.cpp hud_workshop.cpp look.cpp pen.cpp pen_kit.cpp lane_shown.cpp mine_shown.cpp mounts.cpp nest_shown.cpp night_shown.cpp place_loader.cpp ship_outline.cpp signs_shown.cpp shield_spot.cpp splinters_shown.cpp steering.cpp traffic_shown.cpp workshop_shown.cpp wrecks_shown.cpp yard_shown.cpp)
+target_sources(vkplay_scenes PRIVATE space_scene.cpp ambush_shown.cpp arrivals.cpp arrivals_shown.cpp bow_shown.cpp cockpit.cpp desk_facts.cpp fight_shown.cpp hud.cpp hud_cockpit.cpp hud_screens.cpp hud_station.cpp hud_workshop.cpp look.cpp pen.cpp pen_kit.cpp lane_shown.cpp mine_shown.cpp mounts.cpp nest_shown.cpp night_shown.cpp place_loader.cpp ship_outline.cpp signs_shown.cpp shield_spot.cpp splinters_shown.cpp steering.cpp traffic_shown.cpp workshop_shown.cpp wrecks_shown.cpp yard_shown.cpp hud_marks.cpp hud_parts.cpp)
 target_link_libraries(vkplay_scenes PUBLIC vkplay_game)
 
 add_executable(test_space test_space.cpp)
@@ -20,6 +20,10 @@ add_test(NAME hud_station_notices COMMAND test_hud_station break)
 add_executable(test_hud_workshop test_hud_workshop.cpp)
 target_link_libraries(test_hud_workshop PRIVATE hud_samples vkplay_scenes)
 add_test(NAME hud_workshop COMMAND test_hud_workshop)
+# No words over words, none outside of the picture, none before the sight, none too small: in flight, in every look.
+add_executable(test_hud_flight test_hud_flight.cpp)
+target_link_libraries(test_hud_flight PRIVATE hud_samples vkplay_scenes)
+add_test(NAME hud_flight COMMAND test_hud_flight)
 add_executable(test_places test_places.cpp)
 target_link_libraries(test_places PRIVATE vkplay_scenes)
 target_compile_definitions(test_places PRIVATE VKPLAY_SOURCE_ASSETS="${CMAKE_SOURCE_DIR}/assets")

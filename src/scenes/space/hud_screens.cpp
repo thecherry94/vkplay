@@ -46,7 +46,7 @@ void hud_radio(const HudFacts& f, Pen& pen)
     const std::vector<std::string> lines = pen.lines(r.words, type, 560 * u);
     float wide = std::max(pen.wide(r.who, l.type.label), 200 * u);
     for (const std::string& line : lines) wide = std::max(wide, pen.wide(line, type));
-    dark(pen, at - glm::vec2(36, 40) * u, at + glm::vec2(x + wide + 60 * u, 100 * u + step * static_cast<float>(lines.size())), a);
+    dark(pen, at - glm::vec2(36, 40) * u, at + glm::vec2(x + wide + 60 * u, 78 * u + step * static_cast<float>(lines.size())), a);
     voice(r, pen, at + glm::vec2(40, 42) * u, a);
     pen.write(at + glm::vec2(x, 18 * u), l.type.label, faded(r.civil ? l.label : l.danger, a), r.who);
     if (r.cut && r.typed >= 1) pen.write(at + glm::vec2(x + pen.wide(r.who, l.type.label) + 20 * u, 18 * u), l.type.label, faded(l.label, a), "signal lost");

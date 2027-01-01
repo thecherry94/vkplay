@@ -39,7 +39,7 @@ at it, and the laser does not know its target's numbers but its kind's.
 
 The digits 1 to 3 shift, 4 is even. The same digits answer whoever talks to him. A digit that ended a talk belongs to that talk until it is let go, or the last answer would also shift the power.
 
-{{file: src/scenes/space/hud_cockpit.cpp}} hangs the three columns over the box on the hood, where the eyes are in a fight.
+`power_cells` in {{file: src/scenes/space/hud_parts.cpp}} draws three rows of four cells with their names. Whatever has just been changed is white for a moment.
 
 ## Checking it
 

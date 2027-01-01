@@ -16,14 +16,10 @@
 #include <string>
 #include <vector>
 
-constexpr ImU32 kPlain = IM_COL32(217, 239, 255, 245), kDim = IM_COL32(140, 180, 208, 150), kSoft = IM_COL32(150, 188, 212, 235);
+constexpr ImU32 kPlain = IM_COL32(217, 239, 255, 245), kSoft = IM_COL32(150, 188, 212, 235);
 constexpr ImU32 kLabel = IM_COL32(127, 169, 196, 255);          // on glass, for what stands over a number
 constexpr ImU32 kCyan = IM_COL32(94, 196, 255, 255), kAmber = IM_COL32(255, 181, 71, 255), kPale = IM_COL32(255, 207, 134, 255);
-constexpr ImU32 kOurs = IM_COL32(94, 196, 255, 230), kTheirs = IM_COL32(255, 120, 60, 240), kWarn = IM_COL32(255, 82, 60, 255), kGood = IM_COL32(111, 224, 168, 245);
-constexpr ImU32 kNobodysInk = IM_COL32(225, 232, 215, 240);       // somebody who only has his own business
-constexpr ImU32 kLane = kCyan;
-constexpr ImU32 kGoal = kAmber;                                 // nothing else has this colour: neither friend nor enemy, and it is found before a planet and before rocks
-constexpr ImU32 kTask = IM_COL32(255, 135, 235, 215);          // nor has this one: what is to be broken in a raiders' nest
+constexpr ImU32 kTheirs = IM_COL32(255, 120, 60, 240), kWarn = IM_COL32(255, 82, 60, 255), kGood = IM_COL32(111, 224, 168, 245);
 ImU32 faded(ImU32 colour, float share);
 
 // As in life/standing.h.
@@ -61,10 +57,6 @@ struct Pen {
     void row(glm::vec2 from, glm::vec2 to, bool chosen, bool lit = false);
     float key(glm::vec2 from_middle, const std::string& name, float high = 0.0215f);        // a key of the keyboard; returns where it ends, in pixels
     void button(glm::vec2 from, glm::vec2 to, const std::string& words, bool first, bool lit);
-    void bar(glm::vec2 from, glm::vec2 wide, float share, ImU32 c);                       // leaning, as in flight
-    void charges(glm::vec2 from, float high, float have, int most, bool burning);         // a chevron for each burst; high: pixels
-    // Where the power goes: three columns with four cells each and their names below. size: of all of it, pixels; lit: 0 to 1, brighter while one changes it.
-    void powers(glm::vec2 from, glm::vec2 size, const float (&units)[3], float letters, float lit, int to);
 
     // ---- The kit of the looks. Places are pixels. Words: m is the middle of the height of their capitals, at their beginning (align 0), middle or end (1).
     ImTextureID out_of_focus = {};          // the picture behind, ui_backdrop(); none: only dark
@@ -112,7 +104,19 @@ struct Pen {
     enum class Spot : uint8_t { Plain, Lit, Chosen };
     void spot(glm::vec2 m, glm::vec2 r, Spot is, float share = 1);       // where something is on a thing in the picture. r: of the thing, for a look that puts it into brackets
     void lead(std::vector<glm::vec2> way, float before, float share = 1);       // a line from a row to such a spot, along these points; it ends so many pixels before the last one
+
+    // ---- In the open, before whatever there is, be it a bright planet: everything gets a dark edge.
+    void open(glm::vec2 m, const Letters& type, ImU32 c, const std::string& words, float align = 0);
+    void stroke(glm::vec2 a, glm::vec2 b, ImU32 c, float thick);                        // thick: pixels at 1440 lines, as px counts
+    void stroke(std::initializer_list<glm::vec2> points, ImU32 c, float thick, bool closed = false);
+    void curve(glm::vec2 m, float r, float from, float to, ImU32 c, float thick);       // in turns: 0 above, 0.25 at the right, so that 0 to 1 is all of it
+    float figures_wide(const std::string& number, const Letters& type) const;
+    // A number and what it counts, on one line: "64 %". m: as for write, of the number. Returns where it ends.
+    float quantity(glm::vec2 m, const Letters& type, ImU32 c, const std::string& number, const std::string& unit, const Letters& small, ImU32 quiet, float align = 0);
+    // A sentence of the game with keys in it, "tap J: cruise   G: next goal", with a key drawn for each. In the open.
+    float sentence(glm::vec2 m, const Letters& type, ImU32 c, const std::string& words, float align = 0);
 };
+Letters sized(Letters type, float pixels);           // the same letters, so many pixels high at 1440 lines
 
 // While it lives, what is drawn with this pen lands on a surface in the world instead of on the picture: place says where a pixel of the drawing lies.
 struct Onto {
@@ -132,6 +136,7 @@ struct PenWords {
     std::string words;
     glm::vec2 corners[4] = {};              // of their box, from the tops of the capitals to a little below the line: upper left, upper right, lower right, lower left; pixels
     float high = 0;                         // their size as a typesetter counts, pixels
+    int drawn = -1;                         // how many letters ImGui has made of them: it leaves out what lies outside of the picture; -1: not counted
 };
 inline std::vector<PenWords>* pen_words = nullptr;
 
