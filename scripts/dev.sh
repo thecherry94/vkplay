@@ -171,7 +171,7 @@ room_in_memory() {
         # A container without a limit, such as the game that somebody plays, counts as 6 GB.
         taken=$("$engine" ps -q | xargs -r "$engine" inspect --format '{{.HostConfig.Memory}}' 2> /dev/null | awk '{ sum += $1 > 0 ? $1 / 1073741824 : 6 } END { print int(sum) }' || true)
         free=$(awk '/^MemAvailable/ { print int($2 / 1048576) }' /proc/meminfo)
-        [ "$((${taken:=0} + said))" -le "$((all - 11))" ] && [ "$free" -ge "$((said < 8 ? said + 2 : 10))" ] && break
+        [ "$((${taken:=0} + said))" -le "$((all - 15))" ] && [ "$free" -ge "$((said < 8 ? said + 2 : 10))" ] && break
         [ "$taken" -eq 0 ] && [ "$free" -ge 8 ] && break
         [ -n "$told" ] || say "dev.sh: waiting for memory: $said GB wanted, $taken of $all GB promised to others, $free GB free" >&2
         told=1
