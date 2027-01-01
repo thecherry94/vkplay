@@ -290,8 +290,9 @@ on_card() {
         flock --timeout "${VKPLAY_WAIT:-1800}" 9 || { rm -f "$ticket"; fail "the graphics card is still taken (a window left open? see: $engine ps)"; }
     fi
     rm -f "$ticket"
-    [ "$command" = show ] || [ -n "${VKPLAY_KEEPS:-}" ] || VKPLAY_YIELDS=1
-    printf '%s\n%s\n' "${VKPLAY_YIELDS:+yields}" "$*" > "$who"
+    local gives_way=yields
+    if [ "$command" = show ] || [ -n "${VKPLAY_KEEPS:-}" ]; then gives_way=; fi
+    printf '%s\n%s\n' "$gives_way" "$*" > "$who"
     may_draw "$@"       # once more: waiting may have taken half an hour
     room_for_shaders
     local before hot code=0
