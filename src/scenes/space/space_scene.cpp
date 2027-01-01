@@ -20,6 +20,7 @@
 #include "game/sim/wrecks.h"
 #include "scenes/model/stage.h"
 #include "scenes/space/fight_shown.h"
+#include "scenes/space/holo_shown.h"
 #include "scenes/space/hud.h"
 #include "scenes/space/look.h"
 #include "scenes/space/place_loader.h"
@@ -64,7 +65,12 @@ public:
         }
     }
     bool create(Gpu& gpu, const SceneInit& init) override;
-    bool resize(Gpu& gpu, VkExtent2D extent) override { return stage_->resize(gpu, extent); }
+    bool resize(Gpu& gpu, VkExtent2D extent) override 
+    {
+        const bool can = stage_->resize(gpu, extent);
+        holo_.resize(gpu, extent);
+        return can;
+    }
     bool draw(const SceneFrame& frame) override;
     bool set(std::string_view name, float value) override;
     void ui() override;
@@ -74,6 +80,7 @@ public:
         // What an evening brings: prices are set by that (docs/superpowers/plans/2026-12-30-the-climb.md).
         if (evening_) log_info("this evening: {:.0f} credits and {:.0f} owed at first, {:.0f} and {:.0f} at the end, after {:.0f} minutes", evening_->credits, evening_->owes, journey_.purse.credits, journey_.purse.owes, std::chrono::duration<double>(std::chrono::steady_clock::now() - evening_->from).count() / 60);
         sound_close(sounds_);
+        holo_.destroy(gpu);
         stage_->destroy(gpu);
     }
     bool drives() const override { return true; }
@@ -88,6 +95,7 @@ public:
         ui_light_want({.glow = look().glow, .backdrop = stops});
         facts_.blurred = stops ? ui_backdrop() : ImTextureID{};
         hud_draw(facts_, *ImGui::GetBackgroundDrawList(), size);
+        if (holo_shows_ > 0) holo_looked_at(size);
     }
 
 private:
@@ -170,6 +178,9 @@ private:
     World before_;                      // the world one step ago
     FightShown shown_;
     HudFacts facts_;
+    Holograms holo_;
+    int holo_shows_ = 0;            // --set holo: for looking at them
+    void holo_looked_at(glm::vec2 size);
     ChaseCamera camera_, seen_;     // behind the ship, or in its cockpit; and the same with a look around
     LookAround look_;
     CockpitState cockpit_;
@@ -287,7 +298,8 @@ bool SpaceScene::create(Gpu& gpu, const SceneInit& init)
     if (init.interactive && !seed_said_) seed_ = 1 + static_cast<int>(std::chrono::system_clock::now().time_since_epoch() / std::chrono::milliseconds(1) % 1000000), log_info("the dice: --set seed={}", seed_);
     SceneInit own = init;
     if (own.model.empty()) own.model = shapes;
-    if (!stage_->create(gpu, own)) return false;
+    holo_.reads(init.assets);
+    if (!stage_->create(gpu, own) || !holo_.create(gpu, *stage_, tuning_.hulls, [this](std::string_view object) { return loader_.mesh(giants(), object); })) return false;
     // A window goes on where he stopped; whatever takes pictures or measures begins anew, unless it asks for a pilot of its own.
     if (init.interactive && saving_ < 0) saving_ = 1;
     if (saving_ > 0 && !arena_ && visit_ == 0) {
@@ -492,6 +504,8 @@ bool SpaceScene::set(std::string_view name, float value)
     if (name == "trigger") return trigger_ = static_cast<int>(value), true;
     if (name == "bursts") return bursts_ = std::max(value, 0.0f), true;
     if (name == "hud") return show_hud_ = on, true;
+    if (name == "holo") return holo_shows_ = static_cast<int>(std::clamp(value, 0.0f, 9.0f)), true;       // holo_show in holo_shown.h
+    if (name == "break") holo_.mistake = static_cast<uint32_t>(std::clamp(value, 0.0f, 1e6f));       // and the stage hears of it as well
     if (name == "reactor" || name == "dish") {                     // 0, in the raiders' nest: it bursts
         if (Ship* it = world_find(fight_.world, name == "dish" ? journey_.nest.dish : journey_.nest.reactor); it && !on) it->hull = 0;
         return true;
@@ -542,7 +556,18 @@ bool SpaceScene::draw(const SceneFrame& frame)
         const uint32_t before = sharpness_.lines, now = sharpness_step(sharpness_, ms, passed_, frame.extent.height, cut_);
         if (now != before) log_info("sharpness: {} lines instead of {}, a frame took {:.1f} ms", now, before, ms), stage_->set("render_lines", static_cast<float>(now));
     }
-    return stage_->draw(frame);
+    if (!stage_->draw(frame)) return false;
+    holo_.draw(frame.cmd, frame.timers);
+    return true;
+}
+
+void SpaceScene::holo_looked_at(glm::vec2 size)
+{
+    if (holo_shows_ == 4) return holo_show_all(holo_, holo_wanted(journey_.system), *ImGui::GetBackgroundDrawList(), size);
+    const Ship* const me = world_find(fight_.world, fight_.player);
+    const Ship* other = world_find(fight_.world, target_);
+    if (!other) for (const Ship& s : fight_.world.ships) if (s.id != fight_.player && flies(s.kind) && (!other || s.side == kTheirs)) other = &s;
+    holo_show(holo_, holo_shows_, me ? me->kind : ShipKind::Sparrow, other ? other->kind : ShipKind::Light, static_cast<double>(fight_.world.step) * kStep, *ImGui::GetBackgroundDrawList(), size);
 }
 
 void SpaceScene::ui()
@@ -1544,6 +1569,7 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
 {
     HudFacts& f = facts_;
     f = {};
+    f.holo = &holo_;
     f.view = view.view, f.fov_y = view.fov_y;
     f.first_person = first_person_;
     f.pointer = controls.pointer;

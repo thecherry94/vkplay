@@ -53,6 +53,14 @@ struct ArrivedMesh {
     }
 };
 
+// Where the triangles of a mesh lie in the tables, for whoever draws it once more, beside the picture.
+struct MeshShape {
+    struct Part { uint32_t first_index = 0, index_count = 0, first_vertex = 0; bool both_sides = false; };      // both_sides: seen from behind as well
+    std::vector<Part> parts;                // none: there is no such mesh
+    glm::vec3 min = glm::vec3(1e9f), max = glm::vec3(-1e9f);        // in its own frame
+};
+MeshShape shape_of(const ArrivedMesh& mesh);
+
 class Meshes {
 public:
     struct Targets {

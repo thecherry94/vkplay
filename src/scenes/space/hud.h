@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+struct HoloSource;
 struct ImDrawList;
 struct Journey;
 struct Seat;
@@ -28,7 +29,7 @@ EdgeMark edge_mark(const glm::mat4& view_proj, glm::vec3 place, glm::vec2 size, 
 struct Pen;
 struct HoloSource;
 struct HudFacts {
-    HoloSource* holo = nullptr;             // pictures of things as lines of light; none: the displays do without
+    HoloSource* holo = nullptr;             // pictures of ships and things, as lines of light (holo.h); nullptr: there are none
     unsigned long long blurred = 0;         // ImTextureID: the picture without the displays, out of focus (ui_backdrop)
     glm::mat4 view = glm::mat4(1);          // of the camera
     float fov_y = 60;

@@ -145,6 +145,22 @@ bool Comings::create(Gpu& gpu, const ModelData& data, const ComingTargets& to, s
     return true;
 }
 
+MeshShape Comings::shape_of(uint32_t mesh) const
+{
+    MeshShape shape;
+    for (size_t run = 0; run < runs_.size(); ++run) {
+        const auto kind = std::ranges::find(runs_[run].meshes, mesh);
+        if (kind == runs_[run].meshes.end()) continue;
+        const Pattern& p = patterns_[run][static_cast<size_t>(kind - runs_[run].meshes.begin())];
+        for (size_t i = 0; i < p.rows.size(); ++i) {
+            shape.parts.push_back({p.rows[i].first_index, p.draws[i].index_count, p.rows[i].first_vertex, p.draws[i].double_sided});
+            shape.min = glm::min(shape.min, p.min[i]), shape.max = glm::max(shape.max, p.max[i]);
+        }
+        break;
+    }
+    return shape;
+}
+
 void Comings::destroy(Gpu& gpu)
 {
     if (facts_.changes > 0) log_info("{} things came and {} went, in {} frames; at most {} at once; {} top levels were built anew because too many had come from afar", facts_.came, facts_.went, facts_.changes, facts_.most_at_once, facts_.builds);
