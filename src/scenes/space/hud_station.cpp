@@ -552,10 +552,15 @@ void told(const HudFacts& f, Pen& pen, const HudFacts::Desk& d, const Places& p,
     const Box around = {{m.x - size * 0.5f - 20 * u, 0}, {p.info_to, top + size * (row.ware ? 0.92f : 0.97f)}};
     // The name of a ware is a title; names of jobs and people are written as one writes them, or one reads capitals for a whole line.
     const Letters title = is(LookKind::Ice) ? row.ware ? Letters{l.type.heading.face, px(60), l.type.heading.gap, true} : as_high(l.type.figure, 54) : is(LookKind::Ember) ? Letters{l.type.heading.face, px(58)} : Letters{l.type.huge.face, px(112), -0.02f};
-    const float y0 = by_look(300.0f, 222.0f, 306.0f) * u;
-    pen.write({p.info - by_look(4.0f, 0.0f, 5.0f) * u, y0}, pen.fitted(row.about.title, title, around.a.x - p.info, px(28)), l.title, row.about.title);
     const float step = by_look(42.0f, 41.0f, 43.0f) * u;
-    float y = by_look(372.0f, 294.0f, 440.0f) * u;
+    float y = by_look(372.0f, 294.0f, 440.0f) * u, first = by_look(300.0f, 222.0f, 306.0f) * u;
+    // A long name takes two lines before it gets smaller than the names in the list; in Signal a line lies below the first.
+    const std::string& name = row.about.title;
+    Letters type = pen.fitted(name, title, around.a.x - p.info, px(28));
+    std::vector<std::string> lines = {name};
+    if (const float least = px(by_look(42.0f, 44.0f, 0.0f)); type.high < least) type = title, type.high = least, lines = pen.lines(name, type, around.a.x - p.info);
+    for (const std::string& line : lines) pen.write({p.info - by_look(4.0f, 0.0f, 5.0f) * u, first}, type, l.title, line), first += pen.unit(type.high) * 1.16f;
+    y += pen.unit(type.high) * 1.16f * static_cast<float>(lines.size() - 1);
     const auto by = [&] { if (!row.about.by.empty()) y = flow(pen, {p.info, y}, p.info_to, l.type.label, l.label, row.about.by, around, 38 * u); };
     if (!row.ware) by(), y += 12 * u;
     const bool quoted = row.about.text.starts_with('"');         // somebody says it, and it is all there is here
