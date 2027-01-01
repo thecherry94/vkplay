@@ -52,13 +52,50 @@ Limits are also where beginners stumble in other games of this kind. They stand 
 
 ## Checking it
 
-`game_fitting` goes through all 26,244 ways to fit each ship. From every one, above a limit or not and without a credit in his pocket, a pilot can go back to the weapons the ship was built with. No exchange leaves him with more than he had. Each piece of advice is followed, and then it has to fit. The heat is measured by somebody who holds the triggers until the guns are too hot. And for 400 ships with a reactor and a hull out of thin air the ready-made fittings fit, too.
+`game_fitting` goes through all 26,244 ways to fit each ship (4,374 for the Shrike, whose large gun nobody can take out). From every one, above a limit or not and without a credit in his pocket, a pilot can go back to the weapons the ship was built with. No exchange leaves him with more than he had. Each piece of advice is followed, and then it has to fit. The heat is measured by somebody who holds the triggers until the guns are too hot. And for 400 ships with a reactor and a hull out of thin air the ready-made fittings fit, too.
 
 `game_save` reads a pilot of the last evening before there were limits, who has bought everything for all five ships: he keeps all of it, flies, is told, and has all of it the next evening. `game_workshop` stands before the screen, is refused, does what it is told, and gets it. `hud_workshop` asks of each of these screens, in three looks and on four shapes of picture, whether words lie over words and whether a click finds what it is on.
 
 And `check_fight outfits=100 skill=0.8` flies them: each ship as built, with each ready-made fitting, with all weapons that fit, and with the lightest ones.
 
-TABLE
+The best way to read it is by columns. Won of 100 fights, and the seconds until then (where nobody wins, until it was over), with our own pilot at skill 0.8; *turns* is against the ship as built:
+
+| Ship, fitting | Turns | Two Skuas | Three Skuas | Lancer | Six Gnats | Bulwark | Their best | All |
+|---|---|---|---|---|---|---|---|---|
+| **Sparrow**, as built | 1.00 | 99 / 46 | 92 / 156 | 100 / 76 | 100 / 95 | 27 / 145 | 0 / 32 | 70 |
+| for a fight | 0.94 | 100 / 18 | 100 / 70 | 100 / 55 | 98 / 185 | 49 / 82 | 0 / 33 | 74 |
+| for trade | 0.92 | 100 / 56 | 96 / 155 | 100 / 72 | 100 / 134 | 24 / 157 | 0 / 34 | 70 |
+| for long trips | 0.92 | 100 / 56 | 96 / 155 | 100 / 72 | 100 / 134 | 24 / 157 | 0 / 34 | 70 |
+| all weapons | 0.95 | 100 / 24 | 96 / 67 | 100 / 38 | 100 / 116 | 38 / 95 | 0 / 29 | 72 |
+| the lightest | 1.04 | 100 / 58 | 89 / 155 | 100 / 74 | 100 / 89 | 27 / 161 | 0 / 35 | 69 |
+| **Harrier**, as built | 1.00 | 100 / 6 | 98 / 33 | 100 / 30 | 88 / 240 | 94 / 42 | 1 / 103 | 80 |
+| for a fight | 0.94 | 100 / 6 | 100 / 24 | 100 / 20 | 67 / 296 | 100 / 21 | 13 / 68 | 80 |
+| for trade | 0.91 | 100 / 6 | 99 / 35 | 100 / 36 | 87 / 237 | 97 / 37 | 4 / 110 | 81 |
+| for long trips | 0.91 | 100 / 6 | 97 / 34 | 100 / 33 | 91 / 214 | 97 / 37 | 1 / 85 | 81 |
+| all weapons | 0.95 | 100 / 9 | 99 / 33 | 100 / 11 | 7 / 363 | 97 / 37 | 5 / 62 | 68 |
+| the lightest | 1.06 | 100 / 6 | 100 / 38 | 100 / 31 | 97 / 143 | 98 / 35 | 1 / 56 | 83 |
+| **Gyrfalcon**, as built | 1.00 | 100 / 10 | 100 / 36 | 100 / 37 | 95 / 265 | 99 / 52 | 1 / 104 | 82 |
+| for a fight | 0.94 | 100 / 6 | 100 / 28 | 100 / 33 | 78 / 278 | 98 / 38 | 4 / 85 | 80 |
+| for trade | 0.92 | 100 / 19 | 99 / 50 | 100 / 40 | 86 / 295 | 94 / 66 | 0 / 42 | 80 |
+| for long trips | 0.92 | 100 / 20 | 100 / 46 | 100 / 38 | 85 / 274 | 97 / 66 | 0 / 44 | 80 |
+| all weapons | 0.95 | 100 / 47 | 97 / 90 | 100 / 20 | 10 / 295 | 60 / 96 | 0 / 45 | 61 |
+| the lightest | 1.07 | 100 / 9 | 100 / 29 | 100 / 35 | 98 / 167 | 99 / 49 | 0 / 48 | 83 |
+| **Shrike**, as built | 1.00 | 100 / 17 | 92 / 74 | 100 / 40 | 47 / 407 | 98 / 45 | 0 / 41 | 73 |
+| for a fight | 0.95 | 100 / 6 | 100 / 42 | 100 / 37 | 30 / 391 | 100 / 33 | 2 / 75 | 72 |
+| for trade | 0.92 | 100 / 17 | 86 / 84 | 100 / 47 | 60 / 312 | 93 / 65 | 2 / 160 | 74 |
+| for long trips | 0.91 | 100 / 17 | 89 / 88 | 100 / 54 | 64 / 267 | 89 / 63 | 4 / 116 | 74 |
+| all weapons | 0.98 | 100 / 7 | 97 / 35 | 100 / 34 | 44 / 294 | 98 / 32 | 2 / 94 | 74 |
+| the lightest | 1.06 | 100 / 16 | 97 / 69 | 100 / 39 | 83 / 248 | 98 / 37 | 3 / 94 | 80 |
+| **Buzzard**, as built | 1.00 | 100 / 9 | 91 / 47 | 100 / 37 | 98 / 36 | 78 / 79 | 0 / 46 | 78 |
+| for a fight | 0.93 | 100 / 19 | 98 / 53 | 100 / 28 | 75 / 218 | 100 / 32 | 11 / 73 | 81 |
+| for trade | 0.93 | 100 / 7 | 91 / 36 | 100 / 39 | 99 / 32 | 88 / 67 | 0 / 46 | 80 |
+| for long trips | 0.92 | 100 / 7 | 98 / 47 | 100 / 40 | 97 / 34 | 94 / 64 | 0 / 44 | 82 |
+| all weapons | 0.95 | 100 / 22 | 97 / 65 | 100 / 31 | 44 / 332 | 98 / 32 | 9 / 72 | 75 |
+| the lightest | 1.04 | 100 / 7 | 92 / 33 | 100 / 36 | 100 / 23 | 78 / 60 | 1 / 128 | 79 |
+
+Nothing is the best in every column. In a Sparrow a lance ends the fight against two Skuas after 18 seconds instead of 46, and in a Harrier it beats the best that raiders have 13 times instead of once; but against six Gnats it does worse than everything without one. All weapons at once is a mistake in a Harrier and in a Gyrfalcon: 68 and 61 of 100 fights instead of 80 and 82. Of what is sensible, the ship as built and the three ready-made fittings, the slowest needs between 1.1 and 1.4 times as long as the quickest; only in the Buzzard it is 1.9 times, since its lance needs 218 seconds for six Gnats and everything else half a minute. Three Skuas are what waits on the way, and nine of ten of these fights are won in any case. So they were flown 400 times more for each: as built, for trade and for long trips a Sparrow wins 94, 93 and 93 of 100, a Harrier 99, 97 and 99, a Gyrfalcon always but for one or two in 400, a Shrike 92, 94 and 94, and a Buzzard 95, 96 and 95. That is the same.
+
+One thing in it is no good news. The lightest ship of all does very well, and mounts that are aimed by hand, which are left out here, do even better: a Harrier with two of them needs 19 seconds where the others need 70. But our pilots aim better than a hand does, and they do so with or without all of these rules.
 
 ## What went wrong
 

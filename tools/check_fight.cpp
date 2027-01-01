@@ -351,9 +351,14 @@ int outfits(int fights, uint64_t seed, float skill, int threads, const Tuning& t
         g_outfit = wanted;
         if (wanted || fights < 20) continue;
         const auto demand = [&](bool holds, const std::string& what) { if (!holds) ++failed, std::printf("FAIL %s: %s\n", kOwn[ship].name, what.c_str()); };
-        // So few fights stray by chance: a share of six times as many by 2 of 100, one of a single fight by 5.
+        // So few fights stray by chance: a share of five times as many by 2 of 100.
         demand(large[1] >= large[0] - 2, "what is ready-made for a fight wins less than the ship as built, Gnats aside");
-        for (const size_t o : {2, 3}) demand(all[o][1].share >= all[0][1].share - 5, std::string("what comes on the way is won less often with the one for ") + kOutfits[o]);
+        // What waits on the way, for whoever has the one for trade or for long trips: nine of ten are won in any case, so it takes many fights to tell one from the other.
+        std::array<double, 3> way = {};
+        for (const size_t o : {0, 2, 3}) g_outfit = outfit_named(tuning, kind, o), way[o ? o - 1 : 0] = practise(1, 400, seed + 5000, skill, threads, tuning, {}, false).share;
+        g_outfit = wanted;
+        std::printf("  400 times %s: as built %.1f %%, for trade %.1f, for long trips %.1f\n", practice_foes(1).name, way[0], way[1], way[2]);
+        for (const size_t o : {1, 2}) demand(way[o] >= way[0] - 3, std::string("what comes on the way is won less often with the one for ") + kOutfits[o + 1]);
         std::set<size_t> best;
         for (size_t which = 0; which < kTheNight; ++which) {
             size_t first = 0;
@@ -361,10 +366,10 @@ int outfits(int fights, uint64_t seed, float skill, int threads, const Tuning& t
             best.insert(first);
         }
         demand(best.size() > 1, "one fitting is the best in every fight");
-        // Without the last one: a hand that aims better than any of ours gains from fixed mounts in every ship, fitted or not.
-        const auto [quick, slow] = std::ranges::minmax(std::vector(took.begin(), took.end() - 1));
-        std::printf("  the best of a fight: %zu different ones; the slowest needs %.2f times as long as the quickest\n", best.size(), slow / quick);
-        demand(slow < 2 * quick, "one is more than twice as quick as another");
+        // As built and ready-made: whatever a sensible pilot flies. The extremes are there to be seen: nobody hunts Gnats with two lances and a rail gun, and no hand aims fixed mounts as ours do here.
+        const auto apart = [&](size_t of) { const auto [quick, slow] = std::ranges::minmax(std::vector(took.begin(), took.begin() + static_cast<ptrdiff_t>(of))); return slow / quick; };
+        std::printf("  the best of a fight: %zu different ones; the slowest needs %.2f times as long as the quickest, with the extremes %.2f\n", best.size(), apart(1 + kReady), apart(many - 1));
+        demand(apart(1 + kReady) < (fights < 100 ? 2.2 : 2.0), "one is more than twice as quick as another");       // with few fights there is some room for chance
     }
     return failed ? 1 : 0;
 }
