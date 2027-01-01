@@ -105,6 +105,14 @@ struct Pen {
     void card(glm::vec2 a, glm::vec2 b, Row is);                        // the ground of a large one, one of a few side by side
     Letters fitted(const std::string& words, Letters type, float room, float least) const;     // smaller, until they fit into so many pixels, but never below `least`
     void other(glm::vec2 a, glm::vec2 b, const std::string& words, const char* key, bool lit = false);        // a button beside the one button: what else one could do, and seldom does
+
+    // For lists of parts, and the thing that they belong to (hud_workshop.cpp).
+    float against_head(glm::vec2 a, float wide, const std::string& words, const std::string& shorter);      // over lines of `against`: with what it is compared, and which side is better; returns the middle of the first of them
+    void steps(glm::vec2 end, int full, int of, ImU32 c);                // how far something is built, or how hard it is: a few small signs that end there
+    void either(glm::vec2 a, glm::vec2 b, const std::string& words, bool is, bool lit);        // one of two ways: this is the one, or it can be chosen
+    enum class Spot : uint8_t { Plain, Lit, Chosen };
+    void spot(glm::vec2 m, glm::vec2 r, Spot is, float share = 1);       // where something is on a thing in the picture. r: of the thing, for a look that puts it into brackets
+    void lead(std::vector<glm::vec2> way, float before, float share = 1);       // a line from a row to such a spot, along these points; it ends so many pixels before the last one
 };
 
 // While it lives, what is drawn with this pen lands on a surface in the world instead of on the picture: place says where a pixel of the drawing lies.
