@@ -17,6 +17,11 @@ Philipp, 2027-01-01: "Our goal should be to be on the same level or even surpass
   5. Leaving the ship, and landing: each with a design of its own first.
 - **Polish later**: close-ups from a hand's breadth, a second pass over paints, rooms for ships one cannot buy.
 
+## Chosen from the drawings (`docs/superpowers/research/ships/drawn`)
+
+Philipp, 2027-01-01: "Bulwark A. Gnat can be the crappy starter ship or one of them. For this Gnat C is perfect. But Gnat A and B are also good design on their own and can be kept for future ships. Marabou A. Petrel B." Built first: Bulwark A and Gnat C, the Gnat with a cockpit of its own, since one is to fly it.
+The Stranger is drawn anew, in the same colours ("It's just a block in space"), the Meridian gets "more love"; the Caracara and Kestrel, outside and inside, are being drawn.
+
 ## What each ship has from now on
 
 - A hull of its own, made as the book says ("A ship that looks built"), with a silhouette of its own and nothing that needs air to fly.
