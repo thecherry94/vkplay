@@ -193,3 +193,4 @@
 36. [A ship that looks built](10-a-game/36-a-ship-that-looks-built.md)
 37. [A room for each ship](10-a-game/37-a-room-for-each-ship.md)
 38. [The flying tank](10-a-game/38-the-flying-tank.md)
+39. [A ship that turns](10-a-game/39-a-ship-that-turns.md)

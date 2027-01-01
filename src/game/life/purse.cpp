@@ -26,7 +26,7 @@ bool stands_still(const Post& p) { return p.keeps_away > 0; }
 const OwnShip kOwn[kOwnShips] = {
     {ShipKind::Sparrow, "Sparrow", "LIGHT FIGHTER", "Quick and small. Do not stay in front of anybody.", "Your first ship. It turns faster than anything else you can buy, and it fits into every cave.",
      "Go dark", "For 4 seconds missiles and raiders lose you. Engines and shield are off meanwhile.", 6000, 12, 8, 4},
-    {ShipKind::Harrier, "Harrier", "MEDIUM FIGHTER", "Point the nose first, then shoot everything at once.", "What the Watch flies. Two larger lasers on the engines, a heavy gun below the nose, and twice the shield and hull of a Sparrow. It turns slower.",
+    {ShipKind::Harrier, "Harrier", "MEDIUM FIGHTER", "Point the nose first, then shoot everything at once.", "What the Watch flies. Two larger lasers on its shoulders, a heavy gun in its belly, and twice the shield and hull of a Sparrow. It turns slower.",
      "Snap turn", "The nose comes round at once while you drift on. Your shield is off for 2 seconds.", 22000, 16, 8, 5},
     {ShipKind::Gyrfalcon, "Gyrfalcon", "FAST HUNTER", "Come from far away, hit once, and be gone.", "Faster than anything else you can buy. Two guns fold out of its chest, two small lasers out of its back. It turns like a Harrier, and it cannot take many hits.",
      "Dive", "For 3 seconds you are much faster and your guns hit half again as hard. You hardly turn, and your shield is off.", 30000, 14, 6, 6},

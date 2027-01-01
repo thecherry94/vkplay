@@ -203,6 +203,8 @@ def finished(look, colour, rough, metal, coated, drawn, letters, warns, burnt, h
     rough = rough + look.gloss + 0.13 * (n1 - 0.5) + 0.06 * (flow - 0.5) + 0.05 * (fine - 0.5)
     marks = [("line", drawn, None)]
     layer = {k: drawn.seen(t, k) if any(k == key[1] for key in drawn.layers) else np.zeros(many, np.float32) for k in ("line", "warn", "words")}
+    inner = (n[:, 0] * p[:, 0] < 0) & (np.abs(n[:, 0]) > 0.6)           # the side of a pod that looks to the hull: what is written outside does not show there as well
+    layer = {k: np.where(inner, 0, v) for k, v in layer.items()}
     light = colour.mean(axis=1) > 0.13
     colour = mix(colour, warns[0], layer["line"] * 0.94)
     colour = mix(colour, warns[1], layer["warn"] * 0.94)

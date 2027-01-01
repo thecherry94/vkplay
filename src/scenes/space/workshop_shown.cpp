@@ -52,17 +52,17 @@ WorkshopLook workshop_look(int bay, ShipKind kind)
         default: return {{13.4f, 5.4f, -17.6f}, {0, 0.4f, -0.4f}, 60};
         }
     }
-    if (kind == ShipKind::Harrier) {                        // 26 metres long and 23 wide: from farther away, but still between the walls
+    if (kind == ShipKind::Harrier) {
         switch (static_cast<Bay>(bay)) {
-        case Bay::Laser: return {{-10.5f, 6.9f, -8.5f}, {-4.0f, 3.1f, 0.4f}, 36};
-        case Bay::Gun: return {{-8.2f, -2.9f, -13.0f}, {0.0f, -3.0f, -5.6f}, 40};
-        case Bay::Missiles: return {{-13.6f, -2.4f, -6.6f}, {-7.5f, -1.0f, 1.2f}, 36};
-        case Bay::Engines: return {{-8.8f, 3.8f, 18.8f}, {-2.6f, 0.4f, 11.0f}, 46};
-        case Bay::Shields: return {{7.0f, 7.2f, 8.5f}, {0, 1.2f, 2.4f}, 42};
-        case Bay::Racks: return {{13.6f, -2.2f, -5.6f}, {7.4f, -0.9f, 2.0f}, 40};
-        case Bay::Tank: return {{7.4f, 6.2f, -7.4f}, {0, 1.6f, -0.6f}, 42};
-        case Bay::Hold: return {{-5.0f, -2.8f, 17.5f}, {0, -1.2f, 4.0f}, 46};
-        default: return {{12.6f, 4.4f, -16.5f}, {0, 0.1f, -0.6f}, 56};
+        case Bay::Laser: return {{-11.6f, 5.4f, -14.0f}, {-5.1f, 1.5f, -6.6f}, 38};
+        case Bay::Gun: return {{6.6f, -4.1f, -15.0f}, {0.0f, -2.9f, -7.6f}, 42};
+        case Bay::Missiles: return {{-8.8f, -4.5f, 1.2f}, {-6.9f, -3.6f, 6.8f}, 44};
+        case Bay::Engines: return {{-13.6f, 2.6f, 20.4f}, {-5.4f, -1.0f, 12.0f}, 48};
+        case Bay::Shields: return {{5.6f, 7.4f, 14.4f}, {0, 1.8f, 7.0f}, 42};
+        case Bay::Racks: return {{8.8f, -4.5f, 1.4f}, {6.9f, -3.6f, 7.0f}, 44};
+        case Bay::Tank: return {{7.6f, 7.4f, -7.2f}, {0, 2.8f, 0.2f}, 42};
+        case Bay::Hold: return {{-5.4f, -3.9f, 15.4f}, {0, -1.9f, 4.6f}, 46};
+        default: return {{13.2f, 4.9f, -17.6f}, {0, 0.1f, -0.6f}, 60};
         }
     }
     switch (static_cast<Bay>(bay)) {
@@ -83,9 +83,9 @@ namespace {
 const ShopSlot kSlots[kShopSlotsMany] = {{static_cast<int>(Bay::Laser), {{2.3f, 0.95f, 0.0f}, {-2.3f, 0.95f, 0.0f}}, 2}, {static_cast<int>(Bay::Gun), {{0, -1.10f, -2.4f}, {}}, 1}, {static_cast<int>(Bay::Missiles), {{3.9f, -0.95f, 1.2f}, {-3.9f, -0.95f, 1.2f}}, 2},
     {static_cast<int>(Bay::Engines), {{2.3f, 0.3f, 6.2f}, {-2.3f, 0.3f, 6.2f}}, 2}, {static_cast<int>(Bay::Shields), {{0, 1.0f, 2.4f}, {}}, 1}, {static_cast<int>(Bay::Racks), {{3.9f, -0.75f, 3.4f}, {-3.9f, -0.75f, 3.4f}}, 2},
     {static_cast<int>(Bay::Tank), {{0, 1.05f, -0.2f}, {}}, 1}, {static_cast<int>(Bay::Hold), {{0, -0.9f, 3.0f}, {}}, 1}};
-const ShopSlot kHarrierSlots[kShopSlotsMany] = {{static_cast<int>(Bay::Laser), {{4.1f, 2.95f, 0.2f}, {-4.1f, 2.95f, 0.2f}}, 2}, {static_cast<int>(Bay::Gun), {{0, -2.85f, -4.5f}, {}}, 1}, {static_cast<int>(Bay::Missiles), {{7.6f, -1.3f, -1.0f}, {-7.6f, -1.3f, -1.0f}}, 2},
-    {static_cast<int>(Bay::Engines), {{4.1f, 0.6f, 13.0f}, {-4.1f, 0.6f, 13.0f}}, 2}, {static_cast<int>(Bay::Shields), {{0, 1.9f, 3.4f}, {}}, 1}, {static_cast<int>(Bay::Racks), {{7.6f, -0.9f, 5.0f}, {-7.6f, -0.9f, 5.0f}}, 2},
-    {static_cast<int>(Bay::Tank), {{0, 2.6f, -0.6f}, {}}, 1}, {static_cast<int>(Bay::Hold), {{0, -1.95f, 5.0f}, {}}, 1}};
+const ShopSlot kHarrierSlots[kShopSlotsMany] = {{static_cast<int>(Bay::Laser), {{5.05f, 1.15f, -6.0f}, {-5.05f, 1.15f, -6.0f}}, 2}, {static_cast<int>(Bay::Gun), {{0, -2.7f, -7.6f}, {}}, 1}, {static_cast<int>(Bay::Missiles), {{6.85f, -3.2f, 6.6f}, {-6.85f, -3.2f, 6.6f}}, 2},
+    {static_cast<int>(Bay::Engines), {{7.5f, -1.2f, 13.4f}, {-7.5f, -1.2f, 13.4f}}, 2}, {static_cast<int>(Bay::Shields), {{0, 2.3f, 7.0f}, {}}, 1}, {static_cast<int>(Bay::Racks), {{6.85f, -3.2f, 8.6f}, {-6.85f, -3.2f, 8.6f}}, 2},
+    {static_cast<int>(Bay::Tank), {{0, 3.6f, 0.0f}, {}}, 1}, {static_cast<int>(Bay::Hold), {{0, -2.1f, 4.0f}, {}}, 1}};
 const ShopSlot kShrikeSlots[kShopSlotsMany] = {{static_cast<int>(Bay::Laser), {{4.0f, 1.6f, -4.3f}, {-4.0f, 1.6f, -4.3f}}, 2}, {static_cast<int>(Bay::Gun), {{0, -0.6f, -9.4f}, {}}, 1}, {static_cast<int>(Bay::Missiles), {{4.15f, -1.7f, -4.6f}, {-4.15f, -1.7f, -4.6f}}, 2},
     {static_cast<int>(Bay::Engines), {{4.35f, 0.2f, 12.2f}, {-4.35f, 0.2f, 12.2f}}, 2}, {static_cast<int>(Bay::Shields), {{0, 1.3f, 5.6f}, {}}, 1}, {static_cast<int>(Bay::Racks), {{4.15f, -1.8f, -3.0f}, {-4.15f, -1.8f, -3.0f}}, 2},
     {static_cast<int>(Bay::Tank), {{0, 2.6f, 0.2f}, {}}, 1}, {static_cast<int>(Bay::Hold), {{0, -2.0f, 3.6f}, {}}, 1}};
@@ -155,7 +155,7 @@ void FightShown::workshop_shows(Stage& stage, const FightView& v, const glm::mat
     // A work lamp that follows the eye, from over its shoulder: whatever he looks at is lit.
     const vec3 eye = vec3(v.eye - v.origin), looks = vec3(ship * glm::vec4(workshop_wants(*v.workshop).to, 1));
     const vec3 to = looks - eye, side = glm::normalize(glm::cross(to, vec3(ship * glm::vec4(0, 1, 0, 0))));
-    wanted.push_back({.place = eye + 1.9f * side + vec3(ship * glm::vec4(0, 1.3f, 0, 0)), .radius = 0.25f, .light = (workshop_wants(*v.workshop).from.y < 0 ? v.workshop->ship == ShipKind::Gyrfalcon ? 44.0f : 16.0f : v.workshop->ship == ShipKind::Gyrfalcon ? 13.0f : 46.0f) * white});
+    wanted.push_back({.place = eye + 1.9f * side + vec3(ship * glm::vec4(0, 1.3f, 0, 0)), .radius = 0.25f, .light = (workshop_wants(*v.workshop).from.y < 0 ? v.workshop->ship == ShipKind::Gyrfalcon || v.workshop->ship == ShipKind::Harrier ? 44.0f : 16.0f : v.workshop->ship == ShipKind::Gyrfalcon ? 13.0f : 46.0f) * white});
     if (looks.y < eye.y + 1.2f && workshop_wants(*v.workshop).from.y < 0)            // under the ship it is dark. These stand close to what he looks at: from farther away as much light would make the air grey before it
         wanted.push_back({.place = looks - 0.35f * to - 1.3f * side - vec3(ship * glm::vec4(0, 0.9f, 0, 0)), .radius = 0.12f, .light = 15.0f * white}), wanted.push_back({.place = looks + 0.25f * to + 1.6f * side - vec3(ship * glm::vec4(0, 1.0f, 0, 0)), .radius = 0.12f, .light = 11.0f * cool});
     air_ = true, stage.air(at({0, 6.5f, 0}), 21, vec3(ship * glm::vec4(0, 0, 1, 0)), 22.6f, 0.0022f, 0.4f);

@@ -99,8 +99,8 @@ constexpr Arms arms_with(Gun gun, Arms arms = {})
     arms.guns[shines(gun) ? 0 : 1].gun = gun;
     return arms;
 }
-// What a ship of that kind leaves its yard with. The mounts have the same order in all of them: what shines, what throws something, and then whatever else there is. The Harrier: on each engine a laser that aims
-// for itself, numbers 0 and 2, which are one choice for whoever fits it, and below the nose a large cannon that looks where that does.
+// What a ship of that kind leaves its yard with. The mounts have the same order in all of them: what shines, what throws something, and then whatever else there is. The Harrier: on each shoulder a laser that aims
+// for itself, numbers 0 and 2, which are one choice for whoever fits it, and in its belly a large cannon that looks where that does.
 constexpr Arms arms_built(ShipKind kind)
 {
     Arms arms;

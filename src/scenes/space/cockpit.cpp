@@ -38,11 +38,19 @@ constexpr Seat kBuzzard = {
     .lamps = {{{0, 0.40f, 0.04f}, {0, -1, 0.10f}, 50, 0.75f * vec3(1.0f, 0.78f, 0.50f)}, {{-0.95f, -0.05f, 0.85f}, {0.1f, -1, -0.15f}, 62, 0.34f * vec3(1.0f, 0.74f, 0.45f)}, {{0.95f, -0.05f, 0.85f}, {-0.1f, -1, -0.15f}, 62, 0.34f * vec3(1.0f, 0.74f, 0.45f)},
               {{0, -0.58f, -0.60f}, {0, -1, -0.30f}, 75, 0.16f * vec3(1.0f, 0.62f, 0.28f)}}};
 
+// The smallest bridge of a navy: white light from above, blue from below.
+constexpr Seat kHarrier = {
+    .room = "cockpit_harrier", .stick = "stick_harrier", .throttle = "throttle_harrier", .glass = "harrier_glass", .cabin = "harrier_cabin", .own = true, .eyes = {0, 2.80, -7.60},
+    .screens = {{{0, -0.405f, -0.770f}, 0.350f, 0.205f}, {{-0.482f, -0.382f, -0.672f}, 0.262f, 0.203f}, {{0.482f, -0.382f, -0.672f}, 0.262f, 0.203f}, {{-0.850f, -0.450f, -0.235f}, 0.176f, 0.135f}, {{0.850f, -0.450f, -0.235f}, 0.176f, 0.135f}},
+    .stick_at = {0.610f, -0.575f, -0.400f}, .warnings = {0.380f, -0.212f, -0.850f}, .warnings_wide = 1.1f, .hologram = {0, -0.150f, -0.992f}, .alarm = {0, 0.38f, 0.04f}, .screen_light = 0.24f * vec3(0.48f, 0.72f, 1.0f),
+    .lamps = {{{0, 0.40f, 0.04f}, {0, -1, 0.10f}, 50, 0.85f * vec3(0.94f, 0.96f, 1.0f)}, {{-0.95f, -0.05f, 0.85f}, {0.1f, -1, -0.15f}, 62, 0.32f * vec3(0.92f, 0.95f, 1.0f)}, {{0.95f, -0.05f, 0.85f}, {-0.1f, -1, -0.15f}, 62, 0.32f * vec3(0.92f, 0.95f, 1.0f)},
+              {{0, -0.62f, -0.52f}, {0, -1, -0.30f}, 75, 0.22f * vec3(0.34f, 0.56f, 1.0f)}}};
+
 }   // namespace
 
 const Seat& seat_of(ShipKind kind)
 {
-    return kind == ShipKind::Shrike ? kShrike : kind == ShipKind::Gyrfalcon ? kGyrfalcon : kind == ShipKind::Buzzard ? kBuzzard : kSparrow;
+    return kind == ShipKind::Shrike ? kShrike : kind == ShipKind::Gyrfalcon ? kGyrfalcon : kind == ShipKind::Buzzard ? kBuzzard : kind == ShipKind::Harrier ? kHarrier : kSparrow;
 }
 
 // book-begin: screens

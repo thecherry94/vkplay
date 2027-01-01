@@ -80,7 +80,7 @@ std::string hulls_load(const std::filesystem::path& folder, Hulls& out)
 
 std::string pieces_read(std::string_view text, std::array<std::array<glm::vec3, 8>, kWreckHulls>& out)
 {
-    constexpr std::array<std::string_view, kWreckHulls> kNames = {"fighter", "skua", "marabou", "shrike", "gyrfalcon", "buzzard"};       // by wreck_hull
+    constexpr std::array<std::string_view, kWreckHulls> kNames = {"fighter", "skua", "marabou", "shrike", "gyrfalcon", "buzzard", "harrier"};       // by wreck_hull
     std::array<std::array<glm::vec3, 8>, kWreckHulls> all = {};
     std::array<size_t, kWreckHulls> many = {};
     std::istringstream lines{std::string(text)};

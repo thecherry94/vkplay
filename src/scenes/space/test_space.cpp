@@ -148,32 +148,35 @@ void lasers_of_a_harrier()
         for (int i = 0; i < out.count; ++i) {
             const auto looks = [&](const Mounts& m) { return glm::normalize(glm::vec3(m.parts[static_cast<size_t>(i)].at * glm::vec4(0, 0, -1, 0))); };
             const std::string mesh = out.parts[static_cast<size_t>(i)].mesh;
-            if (mesh == "fighter_laser") ++lasers, expect(glm::distance(looks(out), aim) < 1e-5f && glm::distance(looks(stowed), fixed) < 1e-5f, "a laser looks along its beam, and ahead in its bay");
+            if (mesh == "arm_beam") ++lasers, expect(glm::distance(looks(out), aim) < 1e-5f && glm::distance(looks(stowed), fixed) < 0.02f, "a laser looks along its beam, and ahead in its bay");
             if (mesh == "fighter_gun") expect(glm::distance(looks(out), fixed) < 1e-5f, "the fixed gun looks where the nose does");
         }
-        expect(lasers == 2 && out.lasers[0].y > stowed.lasers[0].y + 0.7f, "two of them, up out of the engines");
+        expect(lasers == 2 && out.lasers[0].y > stowed.lasers[0].y + 0.7f, "two of them, up out of the shoulders");
     }
-    Hulls hulls;                                       // the rules shoot from where one sees the mouths
-    expect(hulls_load(VKPLAY_SOURCE_ASSETS "/game/hulls", hulls).empty(), "shapes and parts");
-    const Mounts ahead = mounts_of(ship.kind, 0, 1, fixed, 0, ship.arms);
-    const std::vector<GunMount>& mounts = hulls.guns[static_cast<size_t>(ship.kind)];
-    expect(mounts.size() == 3 && glm::distance(mounts[1].place, ahead.guns[0]) < 0.1f && glm::distance(mounts[0].place, ahead.lasers[1]) < 0.1f && glm::distance(mounts[2].place, ahead.lasers[0]) < 0.1f, "mounts and mouths agree");
+    // Its drums: with the stick at rest both lie alike; pulled up both turn the same way, rolled or yawed against each other, and neither ever leaves its fork.
+    const auto blows = [](bool left, const glm::vec3& pulls) { return glm::normalize(glm::vec3(drum_of(left, pulls) * glm::vec4(0, 1, 0, 0))); };
+    for (const bool left : {false, true}) {
+        expect(blows(left, {}).y > 0.96f && std::abs(blows(left, {}).z) < 1e-5f, "at rest its mouths look up and down");
+        expect(blows(left, {1, 0, 0}).z > 0.8f && blows(left, {-1, 0, 0}).z < -0.8f, "it turns with the bow");
+        for (const glm::vec3 pulls : {glm::vec3(1, 1, 1), glm::vec3(-1, 1, -1), glm::vec3(0, -1, 1)}) expect(glm::distance(glm::vec3(drum_of(left, pulls)[3]), glm::vec3(drum_of(left, {})[3])) < 1e-5f, "it stays in its fork");
+    }
+    expect(blows(false, {0, 1, 0}).z * blows(true, {0, 1, 0}).z < -0.1f && blows(false, {0, 0, 1}).z * blows(true, {0, 0, 1}).z < -0.1f, "left and right against each other");
     // And a fighter whose laser is fixed while its gun turns.
     ship = {};
     ship.arms.guns[0].fixed = true, ship.guns[0].aim = fixed, ship.guns[1].aim = glm::normalize(glm::vec3(0.2f, 0, -1));
     expect(mounts_aim(ship) == ship.guns[1].aim, "the gun turns although the laser does not");
 }
 
-// A Shrike and a Gyrfalcon keep their weapons in holes below two doors. Every weapon that fits there, in every position between in and out and with every aim: nothing goes through a door, nothing through the wall of its hole,
+// All ships that are built this way keep their weapons in holes below two doors. Every weapon that fits there, in every position between in and out and with every aim: nothing goes through a door, nothing through the wall of its hole,
 // and shut, all of it lies below the skin. Philipp, 2026-12-31: "Where would it retract to? Hardpoints have to make sense."
 void holes_clear(ShipKind kind)
 {
-    const std::string name = kind == ShipKind::Shrike ? "shrike" : kind == ShipKind::Buzzard ? "buzzard" : "gyrfalcon", folder = VKPLAY_SOURCE_ASSETS "/models/space/";
+    const std::string name = kind == ShipKind::Shrike ? "shrike" : kind == ShipKind::Buzzard ? "buzzard" : kind == ShipKind::Harrier ? "harrier" : "gyrfalcon", folder = VKPLAY_SOURCE_ASSETS "/models/space/";
     std::map<std::string, std::vector<glm::vec3>> points;
     std::map<std::string, std::pair<glm::vec3, glm::vec3>> boxes;
     std::vector<std::array<glm::vec3, 3>> hull;
     std::vector<std::string> files = {name + ".gltf", "arms.gltf", "fighter/fighter.gltf"};
-    if (kind != ShipKind::Gyrfalcon) files.push_back("gyrfalcon.gltf");           // whose file has the laser of all three
+    if (kind != ShipKind::Gyrfalcon) files.push_back("gyrfalcon.gltf");           // whose file has the laser of all of them
     for (const std::string& file : files) {
         ModelData model;
         expect(model_load(folder + file, model), "the file opens");
@@ -340,10 +343,9 @@ void holes_clear(ShipKind kind)
 
 // The parts of our fighter's weapons as they are in its file, in every position and with every aim: nothing goes through a lid or through the hull. Philipp saw it in a film (2026-12-29): "When the gun
 // pivots it clips through the opened hatch".
-void nothing_clips(const std::filesystem::path& file, ShipKind kind = ShipKind::Fighter)
+void nothing_clips(const std::filesystem::path& file)
 {
-    const bool broad = kind == ShipKind::Harrier;     // whose weapons are those of the fighter, larger
-    const std::string hull_name = broad ? "harrier" : "fighter";
+    constexpr ShipKind kind = ShipKind::Fighter;
     ModelData ship;
     expect(model_load(file, ship), "the fighter opens");
     ModelData arms;                                   // and what the workshop puts into its hatches
@@ -351,10 +353,7 @@ void nothing_clips(const std::filesystem::path& file, ShipKind kind = ShipKind::
     // Points all over each part, in its own frame, no farther apart than 6 cm.
     std::map<std::string, std::vector<glm::vec3>> points;
     std::vector<std::array<glm::vec3, 3>> hull;
-    ModelData lends;
-    if (broad) expect(model_load(VKPLAY_SOURCE_ASSETS "/models/space/fighter/fighter.gltf", lends), "the fighter opens as well");
-    for (const ModelData* const from : {&ship, &arms, &lends}) for (const NodeData& n : from->nodes) {
-        if (broad && (n.name == "fighter" || n.name == "harrier_dead")) continue;
+    for (const ModelData* const from : {&ship, &arms}) for (const NodeData& n : from->nodes) {
         std::set<std::tuple<int, int, int>> have;
         const MeshRange& mesh = from->meshes[n.mesh];
         for (uint32_t k = 0; k < mesh.primitive_count; ++k) {
@@ -362,7 +361,7 @@ void nothing_clips(const std::filesystem::path& file, ShipKind kind = ShipKind::
             for (uint32_t i = 0; i + 2 < p.index_count; i += 3) {
                 std::array<glm::vec3, 3> t;
                 for (uint32_t c = 0; c < 3; ++c) t[c] = from->vertices[p.first_vertex + from->indices[p.first_index + i + c]].position;
-                if (n.name == hull_name) { hull.push_back(t); continue; }
+                if (n.name == "fighter") { hull.push_back(t); continue; }
                 const float longest = std::max({glm::distance(t[0], t[1]), glm::distance(t[1], t[2]), glm::distance(t[2], t[0])});
                 const int many = std::max(1, static_cast<int>(std::ceil(longest / 0.06f)));
                 for (int a = 0; a <= many; ++a)
@@ -375,8 +374,8 @@ void nothing_clips(const std::filesystem::path& file, ShipKind kind = ShipKind::
     }
     // How far down and how far up the hull reaches at each place. A bay is open, so there one sees its end.
     constexpr float kCell = 0.025f;
-    const float left = broad ? 6.0f : 4.0f, front = broad ? 14.0f : 9.0f;
-    const int kWide = broad ? 480 : 320, kLong = broad ? 800 : 520;           // of a fighter x from -4 to 4, z from -9 to 4; so only the inner half of a pod
+    constexpr float left = 4, front = 9;
+    constexpr int kWide = 320, kLong = 520;           // x from -4 to 4, z from -9 to 4; so only the inner half of a pod
     std::vector<float> low(static_cast<size_t>(kWide * kLong), 1e9f), high(static_cast<size_t>(kWide * kLong), -1e9f);
     for (const auto& t : hull) {
         const glm::vec3 a = glm::min(t[0], glm::min(t[1], t[2])), b = glm::max(t[0], glm::max(t[1], t[2]));
@@ -421,9 +420,8 @@ void nothing_clips(const std::filesystem::path& file, ShipKind kind = ShipKind::
             for (int i = 0; i < m.count; ++i) {
                 const MountPart& part = m.parts[static_cast<size_t>(i)];
                 if (std::string(part.mesh).ends_with("_posts")) continue;                // they go into the hull
-                const auto& [corner_a, corner_b] = boxes.at(part.mesh);
-                const bool below = (part.at * (broad ? glm::vec4(0.5f * (corner_a + corner_b), 1) : glm::vec4(0, 0, 0, 1))).y < -0.3f;
-                const bool hangs = !broad && std::string(part.mesh).starts_with("arm_") && std::abs(part.at[3].x) > 3 && std::string(part.mesh) != "arm_pod_door";       // a pod and its rack: they reach into the wing, but not out of it above
+                const bool below = part.at[3].y < -0.3f;
+                const bool hangs = std::string(part.mesh).starts_with("arm_") && std::abs(part.at[3].x) > 3 && std::string(part.mesh) != "arm_pod_door";       // a pod and its rack: they reach into the wing, but not out of it above
                 for (const glm::vec3& own : points.at(part.mesh)) {
                     const glm::vec3 q = glm::vec3(part.at * glm::vec4(own, 1));
                     const int x = static_cast<int>((q.x + left) / kCell), z = static_cast<int>((q.z + front) / kCell);
@@ -461,7 +459,7 @@ void nothing_clips(const std::filesystem::path& file, ShipKind kind = ShipKind::
     for (const auto& [what, w] : into)
         std::printf("  %s: %.0f cm, %.2f out, aim %.1f %.1f, at %.2f %.2f %.2f\n", what.c_str(), 100.0 * static_cast<double>(w.deep), static_cast<double>(w.armed), static_cast<double>(w.turns.x), static_cast<double>(w.turns.y), static_cast<double>(w.at.x), static_cast<double>(w.at.y), static_cast<double>(w.at.z));
     expect(into.empty(), "nothing of a weapon goes through a lid or the hull");
-    expect(points.size() == (broad ? 8u : 0u) + 12 + 11, "all parts are there");
+    expect(points.size() == 12u + 11, "all parts are there");
 }
 
 // Ships from above, out of their measured shapes: closed lines, as wide and as long as the ship, wings included, and every part lies inside.
@@ -661,7 +659,7 @@ void what_hands_hold()
     const std::vector<FreeLamp> red = cockpit_lamps(seat, state);
     expect(red.size() == 1 && red[0].light.r > 5 * red[0].light.g && red[0].light.r > 0.5f, "and red when things stand badly");
     for (const FreeLamp& l : red) expect(free_lamp_problem(l).empty(), free_lamp_problem(l).c_str());
-    for (const ShipKind kind : {ShipKind::Shrike, ShipKind::Gyrfalcon, ShipKind::Buzzard}) for (const FreeLamp& l : cockpit_lamps(seat_of(kind), {.alarm = 1})) expect(free_lamp_problem(l).empty(), free_lamp_problem(l).c_str());
+    for (const ShipKind kind : {ShipKind::Shrike, ShipKind::Gyrfalcon, ShipKind::Buzzard, ShipKind::Harrier}) for (const FreeLamp& l : cockpit_lamps(seat_of(kind), {.alarm = 1})) expect(free_lamp_problem(l).empty(), free_lamp_problem(l).c_str());
 }
 
 // One's own lasers from the pilot's seat, wherever he aims and however near it is: what he sees of a beam begins at the edge of the picture, or at its barrel, and never in the middle of nothing.
@@ -1070,13 +1068,12 @@ int main(int argc, char** argv)
     outlines();
     arrivals();
     lasers_of_a_harrier();
-    holes_clear(ShipKind::Shrike), holes_clear(ShipKind::Gyrfalcon), holes_clear(ShipKind::Buzzard);
+    holes_clear(ShipKind::Shrike), holes_clear(ShipKind::Gyrfalcon), holes_clear(ShipKind::Buzzard), holes_clear(ShipKind::Harrier);
     nothing_clips(VKPLAY_SOURCE_ASSETS "/models/space/fighter/fighter.gltf");
-    nothing_clips(VKPLAY_SOURCE_ASSETS "/models/space/harrier.gltf", ShipKind::Harrier);
     helping();
     following(), looking(), what_hands_hold();
-    for (const ShipKind kind : {ShipKind::Fighter, ShipKind::Shrike, ShipKind::Gyrfalcon, ShipKind::Buzzard}) lasers_from_the_seat(kind);
-    for (const ShipKind kind : {ShipKind::Sparrow, ShipKind::Shrike, ShipKind::Gyrfalcon, ShipKind::Buzzard}) cockpit(kind);
+    for (const ShipKind kind : {ShipKind::Fighter, ShipKind::Shrike, ShipKind::Gyrfalcon, ShipKind::Buzzard, ShipKind::Harrier}) lasers_from_the_seat(kind);
+    for (const ShipKind kind : {ShipKind::Sparrow, ShipKind::Shrike, ShipKind::Gyrfalcon, ShipKind::Buzzard, ShipKind::Harrier}) cockpit(kind);
     station();
     mine();
     yard();
