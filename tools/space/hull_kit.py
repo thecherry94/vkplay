@@ -133,11 +133,12 @@ def lamps_written(folder, name, lamps):
         f.write("\n".join([*head, *old, *new]) + "\n")
 
 
-def finish(name, what, hull, parts, bays, skin=None, size=4096, twins=None, glass=None, lamps=(), solid=None, single=(), inside=None, closed=()):
+def finish(name, what, hull, parts, bays, skin=None, size=4096, twins=None, glass=None, lamps=(), solid=None, single=(), inside=None, closed=(), also={}):
     """hull: its things; parts: name -> things, each in its own frame. bays: (frame, how wide, how long) of the holes on its right side and in its middle: hulls.py measures the shape with all of them shut.
     twins: (what lies on its right side, what lies in its middle, which triangles share nothing): then the left side shares the sheet of the right one, and `hull` is all of it together. glass: panes that one looks through, a
     mesh of their own. lamps: for lamps.txt. solid: what is torn to pieces instead of the hull, if that is not closed. single: like bays, for holes that only one side has.
     closed: what moves by itself and belongs to its shape while it rests, as it lies then: measured with the hull.
+    also: name -> who paints the same ship for somebody else: `<name>_<that>` and its doors, the same shapes with another picture of its colours.
     inside: whoever sits behind the glass and what is around him, as one sees it from outside: a mesh of its own, since from his own seat one sees cockpit_<name>.py's room in its place."""
     folder = sys.argv[sys.argv.index("--") + 1]
     file, out = File(), Materials()
@@ -163,6 +164,10 @@ def finish(name, what, hull, parts, bays, skin=None, size=4096, twins=None, glas
         out.put("skin", {"name": f"{name} skin", "pbrMetallicRoughness": {"baseColorTexture": out.picture(f"{name}/base.png", f"{name} base"), "metallicRoughnessTexture": out.picture(f"{name}/orm.png", f"{name} orm")},
                          "normalTexture": out.picture(f"{name}/normal.png", f"{name} normal")})
         paint_sheet(sheet, colours, paint, os.path.join(folder, name))
+        for other, paints in also.items():
+            first = out.materials[out.numbers["skin"]]
+            out.put(f"skin {other}", {**first, "name": f"{name} skin {other}", "pbrMetallicRoughness": {**first["pbrMetallicRoughness"], "baseColorTexture": out.picture(f"{name}/{other}.png", f"{name} {other}")}})
+            paint_sheet(sheet, colours, paints, os.path.join(folder, name), other)
 
     def made(n, things, limit):
         if not sheet or n not in sheet.names:
@@ -174,6 +179,9 @@ def finish(name, what, hull, parts, bays, skin=None, size=4096, twins=None, glas
     file.mesh(f"{name}_fire", [p for p in all_ if burns(p)])
     for n, things in parts.items():
         file.mesh(n if n.startswith("arm_") else f"{name}_{n}", made(n, things, 40 if skin else 20))
+    for other in also:
+        for m in [m for m in file.meshes if any(p["material"] == out.numbers["skin"] for p in m["primitives"])]:
+            file.mesh(name + "_" + other + m["name"][len(name):], [{**p, "material": out.numbers[f"skin {other}"]} if p["material"] == out.numbers["skin"] else p for p in m["primitives"]])
     burnt = {SHELL: ("burnt shell", tuple(0.32 * c for c in what[SHELL][1]), 0, 1.0, "lacquer", 5.0, None), "bay": ("burnt machinery", (0.050, 0.047, 0.045), 0.3, 0.95, "machinery", 3.0, None)}
     for k, w in burnt.items():
         out.stuff(("burnt", k), (f"{name} {w[0]}", *w[1:]), "hull", "hull")
@@ -197,7 +205,8 @@ def finish(name, what, hull, parts, bays, skin=None, size=4096, twins=None, glas
     write(file, out, folder, name, f"{name}.py")
 
 
-def paint_sheet(sheet, colours, paint, folder):
+def paint_sheet(sheet, colours, paint, folder, only=None):
+    """only: nothing but a picture of its colours, under this name."""
     from surface import save, srgb
     os.makedirs(folder, exist_ok=True)
     t = sheet.texels()
@@ -211,8 +220,8 @@ def paint_sheet(sheet, colours, paint, folder):
         base[-k:, x], orm[-k:, x], normal[-k:, x] = srgb(np.array(colours[s][0], np.float32)[None])[0], (1, colours[s][1], 0), (0.5, 0.5, 1)
     c = [np.array(colours[s][0]) for s in sheet.stuffs]
     between = [srgb((c[i] + (c[j] - c[i]) * f)[None].astype(np.float32))[0] for i in range(len(c)) for j in range(i) for f in (0, 0.33, 0.67, 1)][:60]
-    for kind, picture, levels, how in (("base", base, 256, "table"), ("orm", orm, 176, "table"), ("normal", normal, 63, "normal")):
-        print(f"{kind}: {save(folder, kind + '.png', picture[::-1], levels, how, between if kind == 'base' else ()) / 1e6:.1f} MB")        # rows run down here
+    for kind, picture, levels, how in ((only or "base", base, 256, "table"), *(() if only else (("orm", orm, 176, "table"), ("normal", normal, 63, "normal")))):
+        print(f"{kind}: {save(folder, kind + '.png', picture[::-1], levels, how, between if picture is base else ()) / 1e6:.1f} MB")        # rows run down here
 
 
 def begin():

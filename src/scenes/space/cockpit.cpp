@@ -54,12 +54,19 @@ constexpr Seat lancer_seat()
     return s;
 }
 constexpr Seat kLancer = lancer_seat();
+constexpr Seat gnat_seat()
+{
+    Seat s = kSparrow;
+    s.glass = "gnat_glass", s.cabin = "gnat_cabin", s.eyes = {0.84, 0.795, -1.535};
+    return s;
+}
+constexpr Seat kGnat = gnat_seat();
 
 }   // namespace
 
 const Seat& seat_of(ShipKind kind)
 {
-    return kind == ShipKind::Shrike ? kShrike : kind == ShipKind::Gyrfalcon ? kGyrfalcon : kind == ShipKind::Buzzard ? kBuzzard : kind == ShipKind::Harrier ? kHarrier : kind == ShipKind::Lancer ? kLancer : kSparrow;
+    return kind == ShipKind::Shrike ? kShrike : kind == ShipKind::Gyrfalcon ? kGyrfalcon : kind == ShipKind::Buzzard ? kBuzzard : kind == ShipKind::Harrier ? kHarrier : kind == ShipKind::Lancer ? kLancer : kind == ShipKind::Gnat ? kGnat : kSparrow;
 }
 
 // book-begin: screens

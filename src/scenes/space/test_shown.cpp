@@ -85,7 +85,7 @@ private:
 };
 
 Tuning g_tuning;
-constexpr ShipKind kKinds[] = {ShipKind::Sparrow, ShipKind::Harrier, ShipKind::Shrike, ShipKind::Gyrfalcon, ShipKind::Buzzard, ShipKind::Lancer, ShipKind::Fighter, ShipKind::Petrel};
+constexpr ShipKind kKinds[] = {ShipKind::Sparrow, ShipKind::Harrier, ShipKind::Shrike, ShipKind::Gyrfalcon, ShipKind::Buzzard, ShipKind::Lancer, ShipKind::Gnat, ShipKind::Fighter, ShipKind::Petrel};
 std::string name_of(ShipKind kind) { return ship_mesh(kind, kOurs); }
 
 // One pilot alone, and whoever watches him from 60 metres away.

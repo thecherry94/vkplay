@@ -1,9 +1,9 @@
-"""Ships that are kin of others: the same hulls with other paint or other parts on them, and one that is new and tiny.
+"""Ships that are kin of others: the same hulls with other paint or other parts on them.
 
     python3 tools/space/kin.py assets/models/space [--check]
 
 Reads fighter, skua and marabou, and writes kin.gltf, kin.bin and kin/*.png: `sparrow`, the worn fighter that everybody begins with; `bulwark`, a Marabou
-behind a plate (what has been added to them are a mesh of its own, `bulwark_more`, since all ships of a run have five materials); `gnat`, six metres. Afterwards: tools/space/hulls.py assets only=gnat only=bulwark. Needs numpy and PIL. The same input gives the same files.
+behind a plate (what has been added to them are a mesh of its own, `bulwark_more`, since all ships of a run have five materials). Afterwards: tools/space/hulls.py assets only=bulwark. Needs numpy and PIL. The same input gives the same files.
 """
 import json
 import math
@@ -180,14 +180,6 @@ def tube(a, b, ra, rb, sides=14, caps=True):
     return faces
 
 
-def lofted(sections):
-    """A hull through cross-sections (z, [(x, y) ...]) of as many corners each, closed at both ends. Corners go against the clock, seen from ahead (-z looks at one)."""
-    rings = [[np.array([x, y, z], float) for x, y in pts] for z, pts in sections]
-    k = len(rings[0])
-    faces = [[a[i], a[(i + 1) % k], b[(i + 1) % k], b[i]] for a, b in zip(rings, rings[1:]) for i in range(k)]
-    return faces + [rings[0][::-1], rings[-1]]
-
-
 def outward(faces, middle):
     """Turns each face so that it looks away from there."""
     out = []
@@ -279,32 +271,6 @@ def bulwark():
     return m
 
 
-def gnat():
-    """Six metres: a seat before an engine, two guns beside the knees, four stubs with jets. Welded from what was there."""
-    m = Mesh()
-    six = lambda w, h, y=0.0: [(-w, y - 0.35 * h), (-0.55 * w, y - h), (0.55 * w, y - h), (w, y - 0.35 * h), (0.62 * w, y + h), (-0.62 * w, y + h)]
-    m.add("plate", outward(lofted([(-2.9, six(0.22, 0.16, -0.18)), (-2.2, six(0.55, 0.42, -0.10)), (-1.0, six(0.82, 0.66)), (0.5, six(0.86, 0.72)), (1.3, six(0.70, 0.62))]), np.array([0, 0, -0.6])), 0.35)
-    m.add("dark glass", outward(lofted([(-1.85, [(-0.34, 0.30), (0.34, 0.30), (0.24, 0.46), (-0.24, 0.46)]), (-1.1, [(-0.44, 0.52), (0.44, 0.52), (0.30, 0.98), (-0.30, 0.98)]), (-0.1, [(-0.42, 0.60), (0.42, 0.60), (0.26, 0.96), (-0.26, 0.96)])]), np.array([0, 0.6, -0.9])), 0.4)
-    m.add("steel", tube((0, 0, 1.2), (0, 0, 2.7), 0.62, 0.50, 18), 0.5)
-    m.add("steel", tube((0, 0, 2.6), (0, 0, 3.05), 0.46, 0.60, 18, caps=False), 0.5)
-    m.add("steel", [f[::-1] for f in tube((0, 0, 2.62), (0, 0, 3.05), 0.40, 0.55, 18, caps=False)], 0.5)
-    m.add("fire", outward([[np.array([0.42 * math.cos(t), 0.42 * math.sin(t), 2.74]) for t in np.linspace(0, 2 * math.pi, 18, endpoint=False)]], np.array([0, 0, 0.0])), 0.5)
-    for s in (1, -1):
-        turn = (lambda f: f) if s == 1 else mirrored
-        m.add("steel", turn(tube((0.72, -0.24, -0.6), (0.72, -0.24, -3.05), 0.075, 0.06, 10)), 0.5)
-        m.add("plate", turn(outward(box((0.56, -0.46, -1.2), (0.92, -0.06, 0.5)), np.array([0.74, -0.26, -0.35]))), 0.35)
-        for y, up in ((0.35, 1.35), (-0.45, -1.25)):
-            faces = [np.array(f, float) for f in box((0.6, -0.06, 0.4), (2.35, 0.06, 1.35))]
-            faces = [f * (1, 1, 1) + np.stack([0 * f[:, 0], y + (f[:, 0] - 0.6) / 1.75 * (up - y), 0.5 * (f[:, 0] - 0.6) / 1.75], axis=1) for f in faces]
-            m.add("accent" if y > 0 else "plate", turn(faces), 0.35)
-            m.add("steel", turn(tube((2.35, up, 0.7), (2.35, up, 2.3), 0.15, 0.17, 12)), 0.5)
-            m.add("fire", turn(outward([[np.array([2.35 + 0.12 * math.cos(t), up + 0.12 * math.sin(t), 2.31]) for t in np.linspace(0, 2 * math.pi, 12, endpoint=False)]], np.array([2.35, up, 0.0]))), 0.5)
-        for a, b in (((0.70, 0.3, -1.6), (0.85, 0.3, 0.4)), ((0.60, -0.5, -1.4), (0.76, -0.55, 0.9))):
-            m.add("steel", turn(tube(a, b, 0.05, 0.05, 8)), 0.5)
-    m.add("steel", tube((0.25, 0.7, 0.4), (0.25, 1.75, 0.9), 0.02, 0.012, 6), 0.5)
-    return m
-
-
 # ---------------------------------------------------------------- the file
 
 LIDS = ("lid_right_outer", "lid_right_inner", "lid_left_outer", "lid_left_inner", "hatch_right", "hatch_left")          # what opens on a fighter, in her paint
@@ -338,7 +304,7 @@ def build():
         return material(name, pbrMetallicRoughness={"baseColorFactor": [0.02, 0.02, 0.02, 1], "metallicFactor": 0, "roughnessFactor": 0.5}, emissiveFactor=colour, extensions={"KHR_materials_emissive_strength": {"emissiveStrength": strength}})
     raw = bytearray()
     g["buffers"].append({"uri": "kin.bin", "byteLength": 0})
-    extra = {"plate": tiled("kin plate", "armour", (0.17, 0.165, 0.16), 1.0, 1.0), "steel": tiled("kin steel", "sheet", (0.42, 0.41, 0.40), 1.0, 1.0), "accent": tiled("kin accent", "armour", (0.52, 0.30, 0.05), 1.0, 1.0),
+    extra = {"plate": tiled("kin plate", "armour", (0.17, 0.165, 0.16), 1.0, 1.0), "steel": tiled("kin steel", "sheet", (0.42, 0.41, 0.40), 1.0, 1.0),
              "lamp": material("kin lamp", pbrMetallicRoughness={"baseColorFactor": [0.75, 0.72, 0.65, 1], "metallicFactor": 1.0, "roughnessFactor": 0.12}), "fire": shines("kin fire", [1.0, 0.36, 0.10], 7.0),
              "dark glass": material("kin dark glass", pbrMetallicRoughness={"baseColorFactor": [0.012, 0.014, 0.016, 1], "metallicFactor": 0, "roughnessFactor": 0.08})}
     extra["shot at"] = material("kin front", pbrMetallicRoughness={"baseColorTexture": {"index": texture("kin/front_base.png")}, "metallicRoughnessTexture": {"index": texture("kin/front_orm.png")}},
@@ -410,7 +376,7 @@ def build():
         return out
 
     for name, prims in (("sparrow", lambda: parts_of("fighter", "sparrow_", None)), *((f"sparrow_{lid}", lambda lid=lid: parts_of("fighter", "sparrow_", None, f"fighter_{lid}")) for lid in LIDS),
-                        ("bulwark", lambda: parts_of("marabou", "kin/bulwark_base.png", None)), ("bulwark_more", lambda: primitives(bulwark(), extra)), ("gnat", lambda: primitives(gnat(), extra))):
+                        ("bulwark", lambda: parts_of("marabou", "kin/bulwark_base.png", None)), ("bulwark_more", lambda: primitives(bulwark(), extra))):
         g["meshes"].append({"name": name, "primitives": prims()})
         g["nodes"].append({"name": name, "mesh": len(g["meshes"]) - 1})
         g["scenes"][0]["nodes"].append(len(g["nodes"]) - 1)

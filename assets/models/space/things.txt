@@ -22,6 +22,7 @@ place shrike.gltf 0 0 0
 place gyrfalcon.gltf 0 0 0
 place buzzard.gltf 0 0 0
 place lancer.gltf 0 0 0
+place gnat.gltf 0 0 0
 place cockpit_shrike.gltf 0 0 0
 place cockpit_gyrfalcon.gltf 0 0 0
 place cockpit_buzzard.gltf 0 0 0
