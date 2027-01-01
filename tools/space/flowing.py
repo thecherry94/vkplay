@@ -64,10 +64,10 @@ def bent(rows, soft=0.45):
 
 
 def rounded_creases(b, width, least=10.0, segments=3, only=None):
-    """Edges where two faces meet at an angle become round. only(edge) -> bool."""
+    """Edges where two faces meet at an angle become round, and are of what lies beside them (material=-1: without it Blender takes the first stuff, and dark things get edges in the light paint). only(edge) -> bool."""
     edges = [e for e in b.edges if len(e.link_faces) == 2 and e.calc_face_angle(0) > math.radians(least) and (only is None or only(e))]
     if edges:
-        bmesh.ops.bevel(b, geom=edges + list({v for e in edges for v in e.verts}), offset=width, offset_type="OFFSET", segments=segments, profile=0.5, affect="EDGES", clamp_overlap=True, loop_slide=True)
+        bmesh.ops.bevel(b, geom=edges + list({v for e in edges for v in e.verts}), offset=width, offset_type="OFFSET", segments=segments, profile=0.5, affect="EDGES", clamp_overlap=True, loop_slide=True, material=-1)
     return b
 
 

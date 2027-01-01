@@ -3,7 +3,13 @@ paint, dirt that air never took along, and what burns has blackened. All of it i
 import numpy as np
 
 from shapes import NUMBER
-from surface import BARE, DIRT, SOOT, mix, rough_noise, step
+import surface
+from surface import BARE, DIRT, SOOT, mix, step
+
+
+def rough_noise(p, seed=0, octaves=4, piece=250_000):
+    """As in surface.py, but a piece of the sheet after the other: on its way each pixel needs a hundred times what comes out in the end, and a sheet of 4096 has eight million of them."""
+    return np.concatenate([surface.rough_noise(p[i:i + piece], seed, octaves).astype(np.float32) for i in range(0, max(1, len(p)), piece)])
 
 
 def tangents(n):
@@ -28,6 +34,7 @@ class Look:
         self.tint = np.ones(many, np.float32)
         self.gloss = np.zeros(many, np.float32)
         self.marks = np.zeros(many, np.float32)              # small writing
+        self.taken = np.zeros(many, bool)                    # where something real is, such as a joint: no lid is engraved across it
         self.next = 1
 
     def slope(self, f, w, h=0.004):
@@ -176,6 +183,8 @@ def put_screws(look, k, q, r):
 
 def lid(look, k, a, b, w, l, latch=True):
     d = chamfer(a, b, w, l, min(w, l) * 0.24)
+    if look.taken[k][d < 0.03].any():
+        return
     inside = 1 - step(0.0030, 0.0085, np.abs(d))
     look.dark[k] = np.maximum(look.dark[k], inside)
     look.height[k] = np.minimum(look.height[k], -0.004 * inside)
@@ -187,41 +196,41 @@ def lid(look, k, a, b, w, l, latch=True):
 
 
 def hole(look, k, q, deep, dark=1.0):
+    if look.taken[k][q < 0.03].any():
+        return
     on = 1 - step(-0.003, 0.0045, q)
     look.dark[k] = np.maximum(look.dark[k], dark * on)
     look.height[k] = np.minimum(look.height[k], -deep * on)
 
 
-def finished(look, colour, rough, metal, coated, drawn, letters, warns, burnt, hands, worn=1.0):
-    """Colour, roughness, metal and slopes out of all that. coated: 0 to 1, where there is a coat that can wear off."""
-    t, p, n = look.t, look.p, look.n
-    many = len(p)
+def used(look, k, colour, rough, metal, coated, layer, letters, warns, burnt, hands, worn):
+    """These pixels as years have left them."""
+    p, n, many = look.p[k], look.n[k], len(look.p[k])
+    tint, gloss, marks, seam, metal_spot, dark = (a[k] for a in (look.tint, look.gloss, look.marks, look.seam, look.metal_spot, look.dark))
     n1, n2, n3 = rough_noise(p * 0.55, 1, 4), rough_noise(p * 5, 5, 3), rough_noise(p * 38, 9, 2)
     flow = rough_noise(p * np.array((6.0, 6.0, 0.42), np.float32), 13, 3)                       # runs back along the ship
     fine = rough_noise(p * np.array((34.0, 34.0, 2.2), np.float32), 17, 2)
-    colour = colour * (look.tint * (0.965 + 0.07 * n1))[:, None]
-    rough = rough + look.gloss + 0.13 * (n1 - 0.5) + 0.06 * (flow - 0.5) + 0.05 * (fine - 0.5)
-    marks = [("line", drawn, None)]
-    layer = {k: drawn.seen(t, k) if any(k == key[1] for key in drawn.layers) else np.zeros(many, np.float32) for k in ("line", "warn", "words")}
+    colour = colour * (tint * (0.965 + 0.07 * n1))[:, None]
+    rough = rough + gloss + 0.13 * (n1 - 0.5) + 0.06 * (flow - 0.5) + 0.05 * (fine - 0.5)
     inner = (n[:, 0] * p[:, 0] < 0) & (np.abs(n[:, 0]) > 0.6)           # the side of a pod that looks to the hull: what is written outside does not show there as well
     layer = {k: np.where(inner, 0, v) for k, v in layer.items()}
     light = colour.mean(axis=1) > 0.13
     colour = mix(colour, warns[0], layer["line"] * 0.94)
     colour = mix(colour, warns[1], layer["warn"] * 0.94)
     ink = np.where(light[:, None], np.float32(letters[0]), np.float32(letters[1]))
-    words = np.maximum(layer["words"], 0.62 * look.marks) * (0.80 + 0.35 * step(0.30, 0.55, n2 * 0.6 + fine * 0.4))       # printed on, and no longer everywhere
+    words = np.maximum(layer["words"], 0.62 * marks) * (0.80 + 0.35 * step(0.30, 0.55, n2 * 0.6 + fine * 0.4))       # printed on, and no longer everywhere
     colour = colour + (ink - colour) * np.clip(words, 0, 0.95)[:, None]
     # Dirt lies beside seams, and runs back from them; around what hands open there is more of it.
     x = np.stack((np.abs(p[:, 0]), p[:, 1], p[:, 2]), 1)
     touched = np.zeros(many, np.float32)
     for at, r in hands:
         touched = np.maximum(touched, np.exp(-(np.linalg.norm(x - np.array(at, np.float32), axis=1) / r) ** 2 * 1.6))
-    beside = np.exp(-look.seam / 0.035) * (0.35 + 0.9 * step(0.35, 0.75, n2))
+    beside = np.exp(-seam / 0.035) * (0.35 + 0.9 * step(0.35, 0.75, n2))
     streaks = (1 - 0.9 * np.abs(n[:, 2])) * step(0.52, 0.80, flow) * step(0.40, 0.70, n1) * (0.5 + 0.8 * fine)
     dirt = np.clip(worn * (0.30 * beside + 0.42 * streaks + 0.24 * touched * step(0.35, 0.8, n2)), 0, 0.6)
     colour, rough = mix(colour, np.array(DIRT) * 0.8, dirt), rough + 0.22 * dirt
     # Worn: thin and bright along seams that look ahead, and only here and there.
-    want = step(0.020, 0.004, look.seam) * step(0.60, 0.80, n1 * 0.5 + n2 * 0.5 + 0.10 * touched) * step(0.42, 0.62, n3) * coated * worn
+    want = step(0.020, 0.004, seam) * step(0.60, 0.80, n1 * 0.5 + n2 * 0.5 + 0.10 * touched) * step(0.42, 0.62, n3) * coated * worn
     colour, rough, metal = mix(colour, np.array(BARE) * np.float32(0.8), want * 0.85), rough + (0.30 - rough) * want, metal + (1 - metal) * want * 0.9
     scratch = step(0.80, 0.90, rough_noise(p * np.array((60.0, 60.0, 1.1), np.float32), 31, 2)) * step(0.50, 0.68, n1) * coated * worn
     colour, rough = mix(colour, np.array(BARE) * np.float32(0.7), scratch * 0.22), rough - 0.05 * scratch
@@ -233,9 +242,21 @@ def finished(look, colour, rough, metal, coated, drawn, letters, warns, burnt, h
     soot = np.clip(soot, 0, 0.85)
     colour, rough, metal = mix(colour, SOOT, soot), rough + 0.28 * soot, metal * (1 - 0.6 * soot)
     # What is engraved, last.
-    spot = look.metal_spot
+    spot = metal_spot
     colour, rough, metal = mix(colour, (0.30, 0.30, 0.30), 0.8 * spot), rough + (0.36 - rough) * 0.8 * spot, metal + (1 - metal) * 0.8 * spot
-    colour, rough, metal = colour * (1 - 0.80 * look.dark)[:, None], rough + (0.80 - rough) * 0.8 * look.dark, metal * (1 - 0.8 * look.dark)
+    colour, rough, metal = colour * (1 - 0.80 * dark)[:, None], rough + (0.80 - rough) * 0.8 * dark, metal * (1 - 0.8 * dark)
+    return colour, rough, metal
+
+
+def finished(look, colour, rough, metal, coated, drawn, letters, warns, burnt, hands, worn=1.0, piece=500_000):
+    """Colour, roughness, metal and slopes out of all that. coated: 0 to 1, where there is a coat that can wear off. Every pixel for itself, so a piece of the sheet after the other: what is worked out on the way takes ten times the room of what stays."""
+    t, p = look.t, look.p
+    many = len(p)
+    look.t1 = look.t2 = None                                           # there are no more fields to come
+    layer = {k: drawn.seen(t, k) if any(k == key[1] for key in drawn.layers) else np.zeros(many, np.float32) for k in ("line", "warn", "words")}
+    for i in range(0, many, piece):
+        k = slice(i, i + piece)
+        colour[k], rough[k], metal[k] = used(look, k, colour[k], rough[k], metal[k], coated[k], {n: a[k] for n, a in layer.items()}, letters, warns, burnt, hands, worn)
     # Plates are not flat: each is pulled in a little where it is fixed, and that is what one sees in the light that runs over it.
     pillow = -0.0016 * np.exp(-look.seam / 0.09) + 0.0022 * (rough_noise(p * 1.1, 41, 2) - 0.5)
     sx, sy = t.slopes((look.height + pillow).astype(np.float32))
