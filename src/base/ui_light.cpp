@@ -19,6 +19,7 @@
 #include <cstddef>
 #include <future>
 #include <iterator>
+#include <span>
 #include <vector>
 
 namespace {
@@ -65,8 +66,9 @@ struct Light {
 
     VkExtent2D extent = {};
     GpuImage layer;                     // what shines, as large as the picture; cleared in every frame
-    GpuImage glow[2], small[2];         // small: for the backdrop first, then for the glow
-    GpuImage behind;
+    GpuImage glow[2];                   // a quarter of that size: what shines, and the finished glow
+    GpuImage small[2];                  // a sixteenth, before and after softening: for the backdrop first, then for the glow
+    GpuImage behind;                    // the backdrop, a quarter of the size
     VkDescriptorSet behind_id = VK_NULL_HANDLE;
     std::vector<const GpuImage*> fresh;     // never written
     uint32_t patience = 0;              // frames until somebody asks for memory again
@@ -74,6 +76,7 @@ struct Light {
     UiLight wanted;
     bool handed_out = false;            // somebody draws the backdrop in this frame
     bool layered = false;               // and what shines is drawn into the layer
+    VkImageView picture = VK_NULL_HANDLE;   // what the UI is drawn into
 } g;
 
 // ---- What is made when it is first needed ----------------------------------------------------------------------------------------
@@ -316,30 +319,86 @@ void draw_backdrop(VkCommandBuffer cmd, const DisplayImage& display, GpuTimers* 
 }
 // book-end: backdrop
 
-// book-begin: no-lamp
-// The picture out of focus is drawn by the UI, but it is no lamp: a sun in it must not shine a second time. So the commands that draw it get
-// another pipeline, by way of two commands of our own around each.
-void bind(VkPipeline pipeline)
+// ---- Two images at once ------------------------------------------------------------------------------------------------------------
+
+VkRenderingAttachmentInfo drawn_into(VkImageView view, VkAttachmentLoadOp load)
 {
-    const auto* now = static_cast<const ImGui_ImplVulkan_RenderState*>(ImGui::GetPlatformIO().Renderer_RenderState);
-    vkCmdBindPipeline(now->CommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+    return {.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, .imageView = view, .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, .loadOp = load, .storeOp = VK_ATTACHMENT_STORE_OP_STORE};
 }
-void keep_backdrop_dull(ImDrawData& data)
+void rendering_begin(VkCommandBuffer cmd, std::span<const VkRenderingAttachmentInfo> images)
 {
-    ImDrawCmd dull, shining;
+    const VkRenderingInfo info = {.sType = VK_STRUCTURE_TYPE_RENDERING_INFO, .renderArea = {{0, 0}, g.extent}, .layerCount = 1, .colorAttachmentCount = static_cast<uint32_t>(images.size()), .pColorAttachments = images.data()};
+    vkCmdBeginRendering(cmd, &info);
+}
+// The picture was drawn into, and will be again, in a pass of its own.
+void picture_again(VkCommandBuffer cmd) { memory_barrier(cmd, kDrawn, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, kDrawn, kBlended); }
+
+// book-begin: first-light
+// Called by ImGui's backend between two of its commands: what comes now shines. So far only the picture was drawn into; from here on the layer
+// is as well. Buffers, textures and the cut-out stay bound.
+VkCommandBuffer backend_cmd() { return static_cast<const ImGui_ImplVulkan_RenderState*>(ImGui::GetPlatformIO().Renderer_RenderState)->CommandBuffer; }
+void bind(VkPipeline pipeline) { vkCmdBindPipeline(backend_cmd(), VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline); }
+
+void first_light(const ImDrawList*, const ImDrawCmd*)
+{
+    const VkCommandBuffer cmd = backend_cmd();
+    vkCmdEndRendering(cmd);
+    picture_again(cmd);
+    // What was in the layer is not needed, but the last frame may still be reading it.
+    image_barrier(cmd, g.layer.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, kCompute, 0, kDrawn, kBlended);
+    const VkRenderingAttachmentInfo both[] = {drawn_into(g.picture, VK_ATTACHMENT_LOAD_OP_LOAD), drawn_into(g.layer.view, VK_ATTACHMENT_LOAD_OP_CLEAR)};
+    rendering_begin(cmd, both);
+    bind(g.pipelines.shining);
+}
+
+// How many corners there are before the first triangle that gives light, by the limits of ui_draw.slang. A texture can only make a colour darker.
+unsigned dark_corners(const ImDrawList& list, const ImDrawCmd& c)
+{
+    if (g.mistake == kBreakUiAllShines) return 0;
+    for (unsigned i = 0; i < c.ElemCount; ++i) {
+        const ImVec4 color = ImGui::ColorConvertU32ToFloat4(list.VtxBuffer[static_cast<int>(c.VtxOffset + list.IdxBuffer[static_cast<int>(c.IdxOffset + i)])].col);
+        if (std::max({color.x, color.y, color.z}) > 0.35f && color.w > 0.2f) return i - i % 3;
+    }
+    return c.ElemCount;
+}
+
+// Puts commands of our own between those of the UI: at the first light, and around the picture out of focus. That is drawn by the UI too, but
+// it is no lamp: a sun in it must not shine a second time. False, and nothing has changed: nothing shines.
+bool light_commands(ImDrawData& data)
+{
+    ImDrawCmd first, dull, shining;
+    first.UserCallback = first_light;
     dull.UserCallback = [](const ImDrawList*, const ImDrawCmd*) { bind(g.pipelines.dull); };
     shining.UserCallback = [](const ImDrawList*, const ImDrawCmd*) { bind(g.pipelines.shining); };
+    bool lit = false;
     for (ImDrawList* const list : data.CmdLists) {
-        for (int i = 0; i < list->CmdBuffer.Size; ++i) {
-            const ImDrawCmd& command = list->CmdBuffer[i];
-            if (command.UserCallback || command.TexRef._TexData || command.TexRef._TexID != reinterpret_cast<ImTextureID>(g.behind_id)) continue;
-            list->CmdBuffer.insert(list->CmdBuffer.Data + i, dull);
-            list->CmdBuffer.insert(list->CmdBuffer.Data + i + 2, shining);
-            i += 2;
+        ImVector<ImDrawCmd>& all = list->CmdBuffer;
+        const auto put = [&](int at, const ImDrawCmd& command) { all.insert(all.Data + at, command); };
+        for (int i = 0; i < all.Size; ++i) {
+            const ImDrawCmd c = all[i];
+            if (c.UserCallback) {       // one of them binds ImGui's own pipeline again
+                if (lit && c.UserCallback == ImGui::GetPlatformIO().DrawCallback_ResetRenderState) put(++i, shining);
+                continue;
+            }
+            if (!c.TexRef._TexData && c.TexRef._TexID == reinterpret_cast<ImTextureID>(g.behind_id)) {
+                if (lit) put(i, dull), put(i + 2, shining), i += 2;
+                continue;
+            }
+            const unsigned dark = lit ? c.ElemCount : dark_corners(*list, c);
+            if (dark == c.ElemCount) continue;
+            lit = true;
+            put(i, first);
+            if (dark > 0) {             // panel and letters are often one command: cut it in two
+                put(i, c);
+                all[i].ElemCount = dark, all[i + 2].IdxOffset += dark, all[i + 2].ElemCount -= dark;
+                ++i;
+            }
+            ++i;
         }
     }
+    return lit;
 }
-// book-end: no-lamp
+// book-end: first-light
 
 }   // namespace
 
@@ -392,21 +451,15 @@ void ui_light_begin(VkExtent2D extent)
 }
 
 // book-begin: layer
-VkImageView ui_light_before(VkCommandBuffer cmd, const DisplayImage& display, ImDrawData& data, GpuTimers* timers)
+void ui_light_before(VkCommandBuffer cmd, const DisplayImage& display, ImDrawData& data, GpuTimers* timers)
 {
     const bool late = g.mistake == kBreakUiBackdropLate;
     if (g.handed_out && !late) draw_backdrop(cmd, display, timers);
     if (g.handed_out && late) passes_begin(cmd), passes_end(cmd);
     const bool same_size = display.extent.width == g.extent.width && display.extent.height == g.extent.height;
-    g.layered = g.wanted.glow > 0 && same_size && data.TotalVtxCount > 0 && glow_there();
-    if (!g.layered) return VK_NULL_HANDLE;
-    if (g.behind_id) keep_backdrop_dull(data);
-    // What was in it is not needed, but the last frame may still be reading it.
-    image_barrier(cmd, g.layer.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, kCompute, 0, kDrawn, kBlended);
-    return g.layer.view;
+    g.picture = display.view_ui;
+    g.layered = g.wanted.glow > 0 && same_size && data.TotalVtxCount > 0 && glow_there() && light_commands(data);
 }
-
-VkPipeline ui_light_pipeline() { return g.pipelines.shining; }
 
 void ui_light_after(VkCommandBuffer cmd, const DisplayImage& display, GpuTimers* timers)
 {
@@ -427,23 +480,9 @@ void ui_light_after(VkCommandBuffer cmd, const DisplayImage& display, GpuTimers*
     pass(cmd, p.glow, read_of(g.small[1]), g.glow[1], mix, &g.glow[0]);
     passes_end(cmd);
 
-    // The same image was drawn into by the UI, in a pass of its own.
-    memory_barrier(cmd, kDrawn, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, kDrawn, kBlended);
-    const VkRenderingAttachmentInfo color = {
-        .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
-        .imageView = display.view_ui,
-        .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-        .loadOp = VK_ATTACHMENT_LOAD_OP_LOAD,
-        .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
-    };
-    const VkRenderingInfo rendering = {
-        .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
-        .renderArea = {{0, 0}, display.extent},
-        .layerCount = 1,
-        .colorAttachmentCount = 1,
-        .pColorAttachments = &color,
-    };
-    vkCmdBeginRendering(cmd, &rendering);
+    picture_again(cmd);
+    const VkRenderingAttachmentInfo picture = drawn_into(g.picture, VK_ATTACHMENT_LOAD_OP_LOAD);
+    rendering_begin(cmd, {&picture, 1});
     set_viewport_scissor(cmd, display.extent);
     const VkDescriptorImageInfo read = {.imageView = g.glow[1].view, .imageLayout = VK_IMAGE_LAYOUT_GENERAL}, wide = {.imageView = g.small[1].view, .imageLayout = VK_IMAGE_LAYOUT_GENERAL},
                                 sampler = {.sampler = g.sampler};

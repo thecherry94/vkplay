@@ -90,7 +90,7 @@ private:
     float sun_azimuth_ = glm::degrees(std::atan2(kToSun.x, kToSun.z));
     float sun_elevation_ = glm::degrees(std::asin(kToSun.y));
     bool show_normals_ = false;
-    bool display_ = false;                    // a display over the picture, and its light (base/ui_light.h)
+    int display_ = 0;                         // a display over the picture, and its light (base/ui_light.h)
     UiLight light_;
 };
 
@@ -301,18 +301,18 @@ void ShapesScene::ui()
     ImGui::SliderFloat("sun azimuth", &sun_azimuth_, -180.0f, 180.0f, "%.0f deg");
     ImGui::SliderFloat("sun elevation", &sun_elevation_, 0.0f, 90.0f, "%.0f deg");
     ImGui::Checkbox("show normals", &show_normals_);
-    ImGui::Checkbox("a display", &display_);
-    if (!display_) return;
+    ImGui::Combo("a display", &display_, "none\0beside the picture\0over all of it\0");
+    if (display_ == 0) return;
     ImGui::SliderFloat("its glow", &light_.glow, 0, 1);
     ImGui::Checkbox("the picture behind it", &light_.backdrop);
     ui_light_want(light_);
     const glm::vec2 size = ui_size();
-    sample_display(*ImGui::GetBackgroundDrawList(), {size.x, size.y}, ui_backdrop());
+    sample_display(*ImGui::GetBackgroundDrawList(), {size.x, size.y}, ui_backdrop(), display_ == 2);
 }
 
 bool ShapesScene::set(std::string_view name, float value)
 {
-    if (name == "display") display_ = value != 0;
+    if (name == "display") display_ = value >= 2 ? 2 : value >= 1 ? 1 : 0;
     else if (name == "glow") light_.glow = value;
     else if (name == "backdrop") light_.backdrop = value != 0;
     else return false;

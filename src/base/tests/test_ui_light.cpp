@@ -127,6 +127,12 @@ void some_screen(ImDrawList& list, glm::vec2 size)
     }
     list.AddLine({h * 0.02f, h * 0.15f}, {size.x * 0.7f, h * 0.87f}, kWhite, 1.7f);
     list.AddCircle({size.x * 0.5f, h * 0.7f}, h * 0.1f, kBlue, 64, 3);
+    // Whoever asks ImGui's backend for another sampler puts everything back afterwards, the pipeline too.
+    const ImGuiPlatformIO& backend = ImGui::GetPlatformIO();
+    list.AddCallback(backend.DrawCallback_SetSamplerNearest, nullptr);
+    list.AddText(ui_face(UiFace::Medium), h * 0.04f, {h * 0.06f, h * 0.81f}, kWhite, "hard pixels");
+    list.AddCallback(backend.DrawCallback_ResetRenderState, nullptr);
+    list.AddText(ui_face(UiFace::Medium), h * 0.04f, {h * 0.06f, h * 0.85f}, kBlue, "and soft ones");
 }
 
 // ---- What is right ------------------------------------------------------------------------------------------------------------------
@@ -312,13 +318,14 @@ bool backdrop_is_soft(Rig& rig)
     return expect(bend <= 2, "its sharpest bend from pixel to pixel", bend) && good;
 }
 
-// It can be drawn in pieces, each at its place, and is no lamp.
+// It can be drawn in pieces, each at its place, and is no lamp. Nor does a bright thing below it shine through.
 bool backdrop_is_no_lamp(Rig& rig)
 {
     const std::vector<Patch> bright = {{{0, 0}, {1, 1}, {40, 40, 40}}, {{0.2f, 0.2f}, {0.8f, 0.5f}, {250, 245, 240}}};
     const Draw piece = [](ImDrawList& list, glm::vec2 size) {
         const ImTextureID behind = ui_backdrop();
         if (!behind) return;
+        list.AddRectFilled({size.x * 0.4f, size.y * 0.3f}, {size.x * 0.6f, size.y * 0.4f}, kWhite);
         list.PushClipRect({0, 0}, {size.x, size.y * 0.35f});
         list.AddImage(behind, {0, 0}, {size.x, size.y}, {0, 0}, {1, 1});
         list.PopClipRect();

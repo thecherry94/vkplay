@@ -29,14 +29,14 @@ struct Sheet {
 
 }   // namespace
 
-void sample_display(ImDrawList& list, ImVec2 size, ImTextureID behind)
+void sample_display(ImDrawList& list, ImVec2 size, ImTextureID behind, bool whole)
 {
     const Sheet s = {list, size.y / 1440};
     const float wide = size.x / s.line;         // in lines
-    // The screen: at the left two thirds, so that the picture itself is still seen beside it.
-    const float right = wide * 0.66f;
-    if (behind) list.AddImage(behind, {0, 0}, s.at(right, 1440), {0, 0}, {right / wide, 1}, IM_COL32(140, 140, 140, 255));
-    else s.box(0, 0, right, 1440, IM_COL32(2, 6, 10, 235));
+    // The screen: at the left two thirds, so that the picture itself is still seen beside it; or all of it.
+    const float right = whole ? wide : wide * 0.66f;
+    if (behind) list.AddImage(behind, {0, 0}, s.at(right, 1440), {0, 0}, {right / wide, 1}, IM_COL32(165, 165, 165, 255));
+    s.box(0, 0, right, 1440, IM_COL32(2, 8, 13, behind ? 184 : 235));
 
     s.words(120, 130, 84, kTitle, "TRADE");
     s.words(420, 160, 42, kText, "Kestrel, port");
@@ -64,6 +64,8 @@ void sample_display(ImDrawList& list, ImVec2 size, ImTextureID behind)
     s.words(120, 966, 32, kText, "After three it has to cool down.");
     s.box(right - 620, 1250, 500, 92, kGoal);
     s.words(right - 560, 1268, 42, kInk, "Buy and fit  6,960", UiFace::Bold);
+
+    if (whole) return;
 
     // Marks over the open picture, as in flight.
     const float x = wide * 0.72f, y = 500, w = wide * 0.16f, h = 260;

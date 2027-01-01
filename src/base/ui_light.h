@@ -28,11 +28,10 @@ struct GpuTimers;
 void ui_light_create(Gpu& gpu, bool patient);
 void ui_light_destroy();                        // the GPU must be idle, and ImGui still there
 void ui_light_begin(VkExtent2D extent);         // a frame of this size is begun; nobody wants anything yet
-// Around the drawing of the UI. Before: the backdrop, if it is wanted. Returns the layer for what shines, a second image to draw into,
-// already a colour attachment, to be cleared to 0; or null: draw as ever. Then ui_light_pipeline draws into both.
-VkImageView ui_light_before(VkCommandBuffer cmd, const DisplayImage& display, ImDrawData& data, GpuTimers* timers);
-VkPipeline ui_light_pipeline();
-void ui_light_after(VkCommandBuffer cmd, const DisplayImage& display, GpuTimers* timers);      // the glow, if there was a layer
+// Around the drawing of the UI, which is as ever. Before: the backdrop, if it is wanted. And if there is to be a glow, `data` gets commands of
+// ours, which from the first thing that shines on let ImGui's backend draw into a second image as well. After: the glow.
+void ui_light_before(VkCommandBuffer cmd, const DisplayImage& display, ImDrawData& data, GpuTimers* timers);
+void ui_light_after(VkCommandBuffer cmd, const DisplayImage& display, GpuTimers* timers);
 
 // For tests: a deliberate mistake, before the first frame. 1031 to 1034 and 1038 are in shaders/ui_light.slang.
 void ui_light_break(uint32_t mistake);

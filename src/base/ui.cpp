@@ -188,39 +188,29 @@ void ui_page(const Ui& ui, const std::string& title, const std::string& doing)
 void ui_render(Ui&, VkCommandBuffer cmd, const DisplayImage& target, GpuTimers* timers)
 {
     ImGui::Render();
-    ImDrawData& data = *ImGui::GetDrawData();
-    const VkImageView shines = ui_light_before(cmd, target, data, timers);      // null, unless somebody wants a glow
+    ui_light_before(cmd, target, *ImGui::GetDrawData(), timers);
 
     // A second rendering pass over the finished scene: keep what is there.
     // `view_ui` is an UNORM view of the sRGB display image. Dear ImGui's
     // colours are sRGB values and it blends them as they are; through an
     // sRGB view the GPU would encode them a second time and the UI would
     // come out pale.
-    const VkRenderingAttachmentInfo colors[] = {
-        {
-            .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
-            .imageView = target.view_ui,
-            .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-            .loadOp = VK_ATTACHMENT_LOAD_OP_LOAD,
-            .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
-        },
-        {
-            .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
-            .imageView = shines,
-            .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-            .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
-            .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
-        },
+    const VkRenderingAttachmentInfo color = {
+        .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+        .imageView = target.view_ui,
+        .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+        .loadOp = VK_ATTACHMENT_LOAD_OP_LOAD,
+        .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
     };
     const VkRenderingInfo rendering = {
         .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
         .renderArea = {{0, 0}, target.extent},
         .layerCount = 1,
-        .colorAttachmentCount = shines ? 2u : 1u,
-        .pColorAttachments = colors,
+        .colorAttachmentCount = 1,
+        .pColorAttachments = &color,
     };
     vkCmdBeginRendering(cmd, &rendering);
-    ImGui_ImplVulkan_RenderDrawData(&data, cmd, shines ? ui_light_pipeline() : VK_NULL_HANDLE);
+    ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), cmd);
     vkCmdEndRendering(cmd);
     ui_light_after(cmd, target, timers);
 }
