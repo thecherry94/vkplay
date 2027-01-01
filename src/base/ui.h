@@ -15,6 +15,7 @@
 #include <span>
 #include <string>
 
+struct DisplayImage;
 struct ImFont;
 struct GLFWwindow;
 
@@ -67,7 +68,7 @@ UiLayout ui_layout(VkExtent2D image, glm::vec2 density);
 // One frame, if ui.visible:
 //   ui_begin_frame -> ui_begin_panel -> (scene widgets) -> ui_end_panel -> ui_render
 // ui_render must be called while `target` is in COLOR_ATTACHMENT_OPTIMAL and
-// no rendering is active; it draws over what is there.
+// no rendering is active; it draws over what is there. What shines spills light, if somebody has asked for it (ui_light.h).
 void ui_begin_frame(Ui& ui, VkExtent2D display_extent, float dt);
 void ui_begin_panel(Ui& ui, const UiStats& stats);
 void ui_end_panel();
@@ -76,7 +77,7 @@ glm::vec2 ui_size();
 void ui_hide_pointer(const Ui& ui);
 // Instead of the panel, in the middle of an otherwise empty window: what is being waited for.
 void ui_page(const Ui& ui, const std::string& title, const std::string& doing);
-void ui_render(Ui& ui, VkCommandBuffer cmd, VkImageView target, VkExtent2D extent);
+void ui_render(Ui& ui, VkCommandBuffer cmd, const DisplayImage& target, GpuTimers* timers = nullptr);
 // Instead of ui_render, when a frame that was begun will not be drawn: the
 // frame was abandoned, or the panel is hidden and the frame only existed to
 // consume input.

@@ -79,7 +79,7 @@ int main(int many, char** args)
         for (int y = 0; y < size.y; ++y) for (int x = 0; x < size.x; ++x)
             for (int k = 0; k < 3; ++k) picture.rgba[(static_cast<size_t>(y) * size.x + x) * 4 + k] = from[(static_cast<size_t>(y * static_cast<int>(h) / size.y) * w + x * static_cast<int>(w) / size.x) * 4 + k];
     }
-    const CpuPicture soft = out_of_focus(picture, 24.0f * static_cast<float>(size.y) / 1440);
+    const CpuPicture soft = out_of_focus(picture, 34.0f * static_cast<float>(size.y) / 1440);
 
     ui_on_cpu_begin(glm::vec2(size), std::filesystem::path(args[0]).parent_path() / "fonts");
     UiOnCpu ui;

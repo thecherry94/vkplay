@@ -123,6 +123,7 @@ add_library(vkplay_base STATIC
     tangents.cpp
     tonemap.cpp
     ui.cpp
+    ui_light.cpp
     ui_on_cpu.cpp
     upload.cpp
     upload_plan.cpp
@@ -408,13 +409,14 @@ vkplay_compile_shaders(base_shaders shaders/first.slang shaders/tonemap.slang sh
     shaders/taa.slang shaders/guides.slang shaders/find_rise.slang shaders/realtime_paths.slang shaders/realtime_compose.slang
     shaders/denoise.slang shaders/bloom.slang shaders/auto_exposure.slang shaders/local_tone.slang shaders/fog.slang shaders/steam.slang shaders/rain.slang shaders/rings_after.slang shaders/pane_drops.slang
     shaders/skin.slang shaders/sway.slang shaders/bend.slang shaders/moving_shadows.slang shaders/particles.slang shaders/effects.slang shaders/flames_shared.slang shaders/day_sky.slang shaders/clouds.slang
-    shaders/water_light.slang shaders/wind_waves.slang shaders/lake_paths.slang shaders/lake_after.slang shaders/lake_around.slang shaders/clear_paths.slang shaders/guides_clear.slang shaders/world_rays.slang shaders/free_cells.slang shaders/free_light.slang shaders/beams.slang)
+    shaders/water_light.slang shaders/wind_waves.slang shaders/lake_paths.slang shaders/lake_after.slang shaders/lake_around.slang shaders/clear_paths.slang shaders/guides_clear.slang shaders/world_rays.slang shaders/free_cells.slang shaders/free_light.slang shaders/beams.slang
+    shaders/ui_draw.slang shaders/ui_light.slang)
 add_dependencies(vkplay_base base_shaders)
 
 # GPU tests: no window, but a GPU and the validation layers.
 vkplay_compile_shaders(base_test_shaders tests/test_pbr_probe.slang tests/test_gbuffer_probe.slang
     tests/test_accel_probe.slang tests/test_environment_probe.slang)
-foreach(test accel pbr pbr_sample tonemap gbuffer dlss dlss_rr upload failures pipeline_batch)
+foreach(test accel pbr pbr_sample tonemap gbuffer dlss dlss_rr upload failures pipeline_batch ui_light)
     add_executable(test_${test} tests/test_${test}.cpp)
     target_link_libraries(test_${test} PRIVATE vkplay_base)
     add_dependencies(test_${test} base_test_shaders)
@@ -422,6 +424,7 @@ foreach(test accel pbr pbr_sample tonemap gbuffer dlss dlss_rr upload failures p
     set_tests_properties(gpu_${test} PROPERTIES ENVIRONMENT DISABLE_VULKAN_OBS_CAPTURE=1 TIMEOUT 60
         WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 endforeach()
+set_tests_properties(gpu_ui_light PROPERTIES TIMEOUT 240)     # calculates its blurs the slow way
 # Thirty starts, each with shaders made side by side while the driver is still waking up.
 add_executable(test_first_pipeline tests/test_first_pipeline.cpp)
 target_link_libraries(test_first_pipeline PRIVATE vkplay_base)

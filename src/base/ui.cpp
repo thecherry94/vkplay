@@ -1,7 +1,9 @@
 #include "base/ui.h"
 
+#include "base/display_image.h"
 #include "base/log.h"
 #include "base/platform.h"
+#include "base/ui_light.h"
 
 #include <GLFW/glfw3.h>
 #include <imgui.h>
@@ -14,7 +16,7 @@
 namespace {
 
 // The format of the view the UI draws through, see ui_render.
-constexpr VkFormat kUiFormat = VK_FORMAT_R8G8B8A8_UNORM;
+constexpr VkFormat kUiFormat = kDisplayFormatUi;
 
 void check_result(VkResult result)
 {
@@ -86,7 +88,7 @@ bool ui_create(Gpu& gpu, GLFWwindow* window, bool with_input, Ui& out)
     info.Device = gpu.device;
     info.QueueFamily = gpu.queue_family;
     info.Queue = gpu.queue;
-    info.DescriptorPoolSize = IMGUI_IMPL_VULKAN_MINIMUM_SAMPLED_IMAGE_POOL_SIZE;   // the backend makes its own pool
+    info.DescriptorPoolSize = IMGUI_IMPL_VULKAN_MINIMUM_SAMPLED_IMAGE_POOL_SIZE + 4;   // the backend makes its own pool; 4: pictures of ours, such as ui_backdrop
     // How many frames the backend keeps vertex buffers for before reusing
     // them: one more than can be in flight.
     info.MinImageCount = 2;
@@ -105,6 +107,7 @@ bool ui_create(Gpu& gpu, GLFWwindow* window, bool with_input, Ui& out)
         return false;
     }
     // book-end: init
+    ui_light_create(gpu, !with_input);
     out.created = true;
     return true;
 }
@@ -113,6 +116,7 @@ void ui_destroy(Gpu& gpu, Ui& ui)
 {
     if (!ui.created) return;
     vkDeviceWaitIdle(gpu.device);
+    ui_light_destroy();
     ImGui_ImplVulkan_Shutdown();
     if (ui.with_input) ImGui_ImplGlfw_Shutdown();
     ImGui::DestroyContext();
@@ -138,6 +142,7 @@ void ui_begin_frame(Ui& ui, VkExtent2D display_extent, float dt)
     io.DisplayFramebufferScale = {layout.density.x, layout.density.y};
     if (!ui.with_input) io.DeltaTime = dt > 0.0f ? dt : 1.0f / 60.0f;
     ImGui::NewFrame();
+    ui_light_begin(display_extent);
 }
 
 // book-begin: panel
@@ -193,25 +198,26 @@ void ui_page(const Ui& ui, const std::string& title, const std::string& doing)
 }
 
 // book-begin: render
-void ui_render(Ui&, VkCommandBuffer cmd, VkImageView target, VkExtent2D extent)
+void ui_render(Ui&, VkCommandBuffer cmd, const DisplayImage& target, GpuTimers* timers)
 {
     ImGui::Render();
+    ui_light_before(cmd, target, *ImGui::GetDrawData(), timers);
 
     // A second rendering pass over the finished scene: keep what is there.
-    // `target` is an UNORM view of the sRGB display image. Dear ImGui's
+    // `view_ui` is an UNORM view of the sRGB display image. Dear ImGui's
     // colours are sRGB values and it blends them as they are; through an
     // sRGB view the GPU would encode them a second time and the UI would
     // come out pale.
     const VkRenderingAttachmentInfo color = {
         .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
-        .imageView = target,
+        .imageView = target.view_ui,
         .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
         .loadOp = VK_ATTACHMENT_LOAD_OP_LOAD,
         .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
     };
     const VkRenderingInfo rendering = {
         .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
-        .renderArea = {{0, 0}, extent},
+        .renderArea = {{0, 0}, target.extent},
         .layerCount = 1,
         .colorAttachmentCount = 1,
         .pColorAttachments = &color,
@@ -219,6 +225,7 @@ void ui_render(Ui&, VkCommandBuffer cmd, VkImageView target, VkExtent2D extent)
     vkCmdBeginRendering(cmd, &rendering);
     ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), cmd);
     vkCmdEndRendering(cmd);
+    ui_light_after(cmd, target, timers);
 }
 // book-end: render
 

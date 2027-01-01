@@ -82,6 +82,7 @@
 11. [Looking through mirrors](05-real-time/11-mirrors.md)
 12. [Through the lens](05-real-time/12-through-the-lens.md)
 13. [Tone by area](05-real-time/13-tone-by-area.md)
+14. [Displays that shine](05-real-time/14-displays-that-shine.md)
 
 ## Part 5b — Air, fire, water, glass
 

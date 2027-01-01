@@ -123,7 +123,7 @@ void ui_on_cpu_draw(const UiOnCpu& ui, CpuPicture& picture)
         glm::vec3 c = glm::vec3(layer.at[i]) + glm::vec3(p[0], p[1], p[2]) / 255.0f * (1 - layer.at[i].a);
         if (ui.glow > 0) {                                      // not where all around is bright already: black words on a white row stay black
             const glm::vec3 n = glm::vec3(near_[i]), g = ui.glow * (0.55f * n + 0.45f * glm::vec3(wide[i]));
-            const float full = std::clamp(1 - 1.6f * std::max({n.x, n.y, n.z}), 0.0f, 1.0f);
+            const float full = std::clamp(1 - 1.6f * std::max({n.x, n.y, n.z}), 0.0f, 1.0f) * (1 - glm::smoothstep(0.4f, 0.55f, std::max({wide[i].x, wide[i].y, wide[i].z})));       // as ui_light.slang
             c += g * full * (1.0f - glm::clamp(c, 0.0f, 1.0f));
         }
         for (int k = 0; k < 3; ++k) p[k] = static_cast<uint8_t>(std::clamp(c[k], 0.0f, 1.0f) * 255 + 0.5f);
