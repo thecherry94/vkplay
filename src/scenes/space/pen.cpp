@@ -183,23 +183,3 @@ void Pen::powers(glm::vec2 from, glm::vec2 size, const float (&units)[3], float 
         text({x + wide / 2, from.y + size.y - unit(letters) * 0.42f}, letters, units[i] > 2.01f ? kPlain : kSoft, kNames[i]);
     }
 }
-
-void Pen::icon(glm::vec2 m, float r, char what, ImU32 c)
-{
-    const float w = 1.7f * thin();
-    const auto path = [&](std::initializer_list<glm::vec2> points, bool closed) {
-        list.PathClear();
-        for (const glm::vec2 p : points) list.PathLineTo(at(m + p * r));
-        list.PathStroke(c, closed ? ImDrawFlags_Closed : 0, w);
-    };
-    switch (what) {
-    case 'h': case 'w': path({{-0.75f, -0.42f}, {0, -0.84f}, {0.75f, -0.42f}, {0.75f, 0.42f}, {0, 0.84f}, {-0.75f, 0.42f}}, true), path({{-0.75f, -0.42f}, {0, 0}, {0.75f, -0.42f}}, false), path({{0, 0}, {0, 0.84f}}, false); break;
-    case 'p': case 'g': list.AddCircle(at(m + glm::vec2(0, -0.38f) * r), 0.38f * r, c, 0, w), list.PathClear(), list.PathArcTo(at(m + glm::vec2(0, 0.85f) * r), 0.68f * r, 3.14159f, 6.28318f, 20), list.PathStroke(c, 0, w); break;
-    case 'r': list.AddCircle(at(m), 0.62f * r, c, 0, w); for (const glm::vec2 d : {glm::vec2(1, 0), glm::vec2(-1, 0), glm::vec2(0, 1), glm::vec2(0, -1)}) path({d * 0.36f, d * 0.95f}, false); break;
-    case 'n': path({{-0.85f, 0.8f}, {-0.45f, -0.7f}, {-0.05f, -0.15f}, {0.35f, -0.85f}, {0.85f, 0.8f}}, true), path({{-0.2f, 0.8f}, {-0.2f, 0.35f}, {0.2f, 0.35f}, {0.2f, 0.8f}}, false); break;
-    case 's': path({{-0.85f, 0}, {-0.4f, -0.45f}, {0.4f, -0.45f}, {0.85f, 0}, {0.4f, 0.45f}, {-0.4f, 0.45f}}, true), path({{-0.75f, 0.75f}, {0.75f, -0.75f}}, false); break;
-    case 'f': list.AddCircle(at(m), 0.42f * r, c, 0, w); for (int i = 0; i < 8; ++i) { const float a = 0.785398f * static_cast<float>(i); path({glm::vec2(std::cos(a), std::sin(a)) * 0.55f, glm::vec2(std::cos(a), std::sin(a)) * 0.9f}, false); } break;
-    case 'l': path({{0.1f, -0.75f}, {-0.75f, -0.75f}, {-0.75f, 0.75f}, {0.1f, 0.75f}}, false), path({{-0.2f, 0}, {0.85f, 0}}, false), path({{0.5f, -0.35f}, {0.85f, 0}, {0.5f, 0.35f}}, false); break;
-    default: break;
-    }
-}
