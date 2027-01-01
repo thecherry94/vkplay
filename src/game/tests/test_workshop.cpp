@@ -172,6 +172,23 @@ void other_places()
     v.hand({.bay = 0}), v.hand({.offer = 1});
     if (v.j.workshop.by_hand) v.hand({.turns = true});
     for (const WorkshopBar& b : workshop_seen(v.j).bars) if (b.name == "Range") CHECK(b.better == 1 && b.says == "53 % more", "a pulse laser reaches %s", b.says.c_str());
+    // Each heading over the fights stands over its own: the ships that one can try, and what comes for a corvette.
+    for (const bool corvette : {false, true}) {
+        v.j.purse.corvette = corvette;
+        v.hand({.bay = static_cast<int>(Bay::Practice)});
+        std::string group;
+        const std::vector<WorkshopRow> fights = workshop_seen(v.j).offers;
+        for (size_t i = 0; i < fights.size(); ++i) {
+            if (!fights[i].group.empty()) group = fights[i].group;
+            const PracticeFoes& foes = practice_foes(static_cast<int>(i));
+            CHECK((group == "IN YOUR PETREL") == (foes.in == ShipKind::Petrel) && (group == "TRY ANOTHER SHIP") == (foes.in != ShipKind::Petrel && foes.in != ShipKind::Fighter), "'%s' stands below '%s'", foes.name, group.c_str());
+        }
+        for (const WorkshopRow& row : fights) CHECK(row.of == 5 ? row.level >= 1 && row.level <= 5 : row.title == "The first night", "%s: %d of %d", row.title.c_str(), row.level, row.of);
+    }
+    v.j.purse.corvette = false;
+    // A swarm falls for fewer flares than seekers do. That is less, and it is better.
+    v.hand({.bay = static_cast<int>(Bay::Missiles)}), v.hand({.offer = 1});
+    for (const WorkshopBar& b : workshop_seen(v.j).bars) if (b.name == "Fooled by flares") CHECK(b.better == 1 && b.says == "66 % less", "a swarm is fooled %s", b.says.c_str());
     // The way back is the same everywhere: out of the list, out of the room, up.
     for (int card = 0; card < 3; ++card) {
         while (room_of(v.j.workshop.bay) != ShopRoom::Home) v.hand({.backs = true});

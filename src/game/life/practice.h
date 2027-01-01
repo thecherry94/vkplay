@@ -13,6 +13,7 @@ struct Journey;
 struct PracticeFoes {
     const char *name, *who;
     Rank rank;
+    int hard;                           // of five; 0: a story
     std::vector<ShipKind> ships;
     ShipKind in = ShipKind::Fighter;    // which ship he flies there; Fighter: the one that stands in the hall
 };

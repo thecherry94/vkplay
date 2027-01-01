@@ -55,6 +55,11 @@ three of them and comes up again. `space_workshop_selftest` does it as somebody 
 
 **A mark that was hidden by a list.** From the first point of view the nearer pod lay behind the panel at the left, so the line for the missiles began at the far one, in the middle of the hull. The eye went back to 18 metres.
 
+**Less was worse.** A swarm follows 12 % of all flares, seekers 35 %, and the screen called that *66 % less* and red. Everything that could not be seen from a number alone had been taken for the more the better. One sees such a thing when better and worse get headings of their own.
+
+**A list that was one short.** How hard each training fight is stood in a second list beside that of the fights. With the Buzzard a fight came into the middle, and its number was forgotten: the two fights of the corvette moved by one, the last one read what lay behind the list, and the heading *In your Petrel* stood over the Buzzard. A picture showed five blocks in one look and none in another. The number now
+belongs to the fight.
+
 ## Further reading
 
 - *Weapons out* in this part, for the hatches themselves.
