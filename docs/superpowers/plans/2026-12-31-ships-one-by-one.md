@@ -22,6 +22,8 @@ Philipp, 2027-01-01: "Our goal should be to be on the same level or even surpass
 Philipp, 2027-01-01: "Bulwark A. Gnat can be the crappy starter ship or one of them. For this Gnat C is perfect. But Gnat A and B are also good design on their own and can be kept for future ships. Marabou A. Petrel B." And then: "Caracara B" (a broad head of armour on a freighter's body, fighters out of the open hold). Built first: Bulwark A and Gnat C, the Gnat with a cockpit of its own, since one is to fly it.
 The Stranger is drawn anew, in the same colours ("It's just a block in space"), the Meridian gets "more love"; Kestrel, outside and inside, is being drawn.
 
+**Kestrel C** (Philipp, 2027-01-01: "Kestrel C"): six towns at the ends of six towers around the mouth of the harbour, joined by tubes; a quay of 600 m and the reactor behind. Drawings: `docs/superpowers/research/stations/drawn`. Its hall is drawn apart and chosen later.
+
 Notes of the draughtsmen for whoever builds them: Marabou A needs a bow of its own (all raiders drawn share one), its shoulders' front faces are plain, and its belly was never drawn. Petrel B has five turrets where the rules have six, and its bow is that of the other two. Caracara B has nothing at its stern but engines; its hold just takes a fighter of 26 m.
 
 ## What each ship has from now on
