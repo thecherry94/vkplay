@@ -36,7 +36,7 @@ void kit(Pen& pen, HoloSource* holo)
         y += high + pen.unit(px(l.kind == LookKind::Ember ? 7.0f : 2.0f));
     }
     pen.paragraph(at(120, 750), l.type.sentence, l.text, "Hold the trigger for a second, then one huge hit. After three it has to cool down.", at(640, 0).x);
-    pen.limit(at(120, 860), at(550, 1040), {"Energy", 31, 34, 40, "", "3 more with the lance"}), pen.limit(at(620, 860), at(1050, 1040), {"Weight", 46, 47, 60, "t", "1 t more"}), pen.limit(at(1120, 860), at(1550, 1040), {"Heat", 22, 29, 30, "", "close to the limit"});
+    pen.limit(at(120, 860), at(550, 1040), {"Energy", 31, 34, 40, "34", "31", "of 40", "6 left"}), pen.limit(at(620, 860), at(1050, 1040), {"Weight", 46, 41, 60, "41", "46", "of 60 t", "19 t left"}), pen.limit(at(1120, 860), at(1550, 1040), {"Heat", 0.7f, 1.2f, 1, "1.5 s", "2.6 s", "until hot", "that is very soon"});
     const float right = at(1640, 0).x, wide = at(800, 0).x;
     pen.group(at(1640, 280), right + wide, "Against your beam laser");
     const Pen::Against kLines[] = {{"Damage a second", "58", "3.5 times", 1}, {"On shields", "80 %", "47 % less", -0.5f}, {"On hulls", "90 %", "50 % more", 0.5f}, {"Range", "2,000 m", "33 % more", 0.33f}, {"Energy a second", "17", "19 % more", -0.19f}};

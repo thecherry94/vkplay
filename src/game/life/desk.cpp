@@ -249,7 +249,7 @@ DeskSeen desk_seen(const Journey& j)
         const double used = hold_used(j.purse), room = hold_room(j.purse);
         const auto many = [](long n, const char* one, const char* more) { return n == 0 ? std::format("no {}", more) : std::format("{} {}", n, n == 1 ? one : more); };
         out.cards = {{"Jobs", many(static_cast<long>(jobs), "offer", "offers")}, {"Trade", used < 0.5 ? "your hold is empty" : std::format("{:.0f} of {:.0f} t loaded", used, room)}, {"Bar", many(static_cast<long>(people), "guest", "guests")},
-                     {"Hangar", j.purse.flies ? "change ships" : workshop_here(j) ? "workshop, training" : "no workshop here"}, {"Take off", std::format("fuel {:.0f} %", 100 * j.purse.fuel / tank_room(j.purse))}};
+                     {"Hangar", j.purse.flies ? "change ships" : !workshop_here(j) ? "no workshop here" : load_fits(j.fight.tuning, kOwn[j.purse.fighter].kind, outfit_of(j.purse)) ? "workshop, training" : "too much in your ship"}, {"Take off", std::format("fuel {:.0f} %", 100 * j.purse.fuel / tank_room(j.purse))}};
         return out;
     }
     switch (j.desk.page) {

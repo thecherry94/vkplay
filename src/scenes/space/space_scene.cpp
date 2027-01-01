@@ -273,6 +273,7 @@ bool SpaceScene::create(Gpu& gpu, const SceneInit& init)
         log_error("'{}': {}", path_text(numbers), problem);
         return false;
     }
+    if (const std::string lacks = fitting_lacks(tuning_); !lacks.empty()) log_warn("{}", lacks);
     if (const std::string problem = hulls_load(numbers.parent_path() / "hulls", tuning_.hulls); !problem.empty()) {
         log_error("{}: {}", path_text(numbers.parent_path() / "hulls"), problem);
         return false;
@@ -515,7 +516,7 @@ bool SpaceScene::set(std::string_view name, float value)
     if (name == "impatient" && on) hurried_ = true;                 // a run without a window that waits for nothing, for measuring
     if (name == "night") return night_said_ = std::clamp(static_cast<int>(value), 0, kNightBeats), true;       // the first night, from this beat on
     if (name == "practice") return practice_ = std::clamp(static_cast<int>(value), 0, 11), shop_ = practice_ > 0 ? 10 * static_cast<int>(Bay::Practice) + practice_ : -1, true;   // with dock=2 visit=38: out for a fight against these, 1 to 6
-    if (name == "shop") return shop_ = std::clamp(static_cast<int>(value), 0, 107), true;       // while docked at Kestrel: into the workshop, to place shop / 10, and there to row shop % 10 of what there is, from 1; 100: up again; 107: only to the cards
+    if (name == "shop") return shop_ = std::clamp(static_cast<int>(value), 0, 119), true;       // while docked at Kestrel: into the workshop, to place shop / 10, and there to row shop % 10 of what there is, from 1; 100: up again; 107: only to the cards; 110 to 113: what is ready-made
     if (name == "harrier") return harrier_ = on, true;          // likewise his Harrier
     if (name == "shrike") return shrike_ = on, true;
     if (name == "gyrfalcon") return gyrfalcon_ = on, true;
@@ -593,7 +594,7 @@ void SpaceScene::keeps(float passed, bool now)
 {
     if (save_file_.empty() || rounds_ == 0 || first_night_) return;
     const Purse& p = journey_.purse;
-    const std::array<double, 6> is = {p.credits, static_cast<double>(p.jobs.size()), hold_used(p), static_cast<double>(p.holds + 3 * p.racks + 9 * p.coils), static_cast<double>(journey_.docking.state == Docking::State::Docked), static_cast<double>(world_find(fight_.world, fight_.player) != nullptr)};
+    const std::array<double, 6> is = {p.credits, static_cast<double>(p.jobs.size()), hold_used(p), static_cast<double>(p.holds + 3 * (p.racks + 3 * (p.coils + 3 * (p.tanks + 3 * p.jets)))), static_cast<double>(journey_.docking.state == Docking::State::Docked), static_cast<double>(world_find(fight_.world, fight_.player) != nullptr)};
     if (is != kept_) kept_ = is, keep_in_ = std::min(keep_in_, 0.7f);
     if ((keep_in_ -= passed) > 0 && !now) return;
     keep_in_ = 60;

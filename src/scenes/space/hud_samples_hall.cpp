@@ -55,6 +55,8 @@ struct Visit {
     Bay bay = Bay::Laser;
     int offer = -1;                     // -1: only the place, he has not gone into it
     bool by_hand = false, takes = false, corvette = false;
+    std::array<int, kParts> steps = {0, 1, 0, 0, 1};        // what is built in, as kFittings
+    bool overfull = false;              // everything that one can buy is in it
 };
 HudFacts hall(HudSample how, const Visit& v)
 {
@@ -65,7 +67,11 @@ HudFacts hall(HudSample how, const Visit& v)
     Hall h = first;
     Purse& p = h.j.purse;
     p.credits = how == HudSample::Long ? 1312480 : v.credits, p.parked[v.ship] = {.his = true, .arms = arms_built(kOwn[v.ship].kind)}, p.corvette = v.corvette;
-    fighter_takes(p, v.ship), p.racks = 1, p.jets = 1, h.j.workshop.shown = p.arms;
+    fighter_takes(p, v.ship);
+    Outfit in = outfit_of(p);
+    in.steps = v.steps;
+    if (v.overfull) arm_put(in.arms, 0, 2), arm_put(in.arms, 1, 2), in.arms.missile = Arms::Torpedo, in.steps = {2, 2, 2, 2, 2};
+    outfit_put(p, in), h.j.workshop.shown = p.arms;
     if (v.bay != Bay::kCount) h.hand({.bay = static_cast<int>(v.bay)}, 0.5);
     if (v.offer >= 0) h.hand({.offer = v.offer}, 2 * kFolds + kExchanges + 0.2);
     if (v.by_hand) h.hand({.turns = true});
@@ -85,7 +91,7 @@ HudFacts rooms(HudSample how) { return hall(how, {.bay = Bay::kCount}); }
 HudFacts weapons(HudSample how)
 {
     HudFacts f = hall(how, {.offer = 2});
-    if (how == HudSample::Long) f.shop.seen.button = "Swap, get 1,312,480", f.shop.says = "One after the other: the first has to be in before the second.", f.shop.good = false;
+    if (how == HudSample::Long) f.shop.seen.button = "Swap, get 1,312,480", f.shop.says = "Needs 12 more energy, 14 t too heavy. Take out a step of the shield coils, or aim the rail gun yourself.", f.shop.good = false;
     return f;
 }
 HudFacts place(HudSample how) { return hall(how, {.bay = Bay::Gun}); }                                                     // before he goes into one: all of the ship
@@ -94,14 +100,18 @@ HudFacts by_hand(HudSample how) { return hall(how, {.credits = 900, .bay = Bay::
 HudFacts missiles(HudSample how) { return hall(how, {.bay = Bay::Missiles, .offer = 1, .takes = true}); }                   // he has just bought them
 HudFacts built_in_gun(HudSample how) { return hall(how, {.ship = 3, .bay = Bay::Gun, .offer = 0}); }
 HudFacts upgrade(HudSample how) { return hall(how, {.bay = Bay::Engines, .offer = 1}); }
-HudFacts step_two(HudSample how) { return hall(how, {.bay = Bay::Tank, .offer = 1, .takes = true}); }                        // before the first
+HudFacts step_two(HudSample how) { return hall(how, {.bay = Bay::Tank, .offer = 1, .takes = true}); }                        // both steps at once
 HudFacts triggers(HudSample how) { return hall(how, {.bay = Bay::Triggers, .offer = 3}); }
-HudFacts budgets(HudSample how)
-{
-    HudFacts f = weapons(how);
-    f.shop.budgets = {{"Energy", 31, 34, 40, "", "3 more with the lance"}, {"Weight", 46, 47, 60, "t", "1 t more with the lance"}, {"Heat", 22, 29, 30, "", "close to the limit"}};
-    return f;
-}
+// What does not fit, for want of energy, of weight, and of both; what is taken out again; all at once; and a ship from before there were limits.
+HudFacts no_energy(HudSample how) { return hall(how, {.credits = 60000, .offer = 2, .steps = {0, 0, 2, 0, 1}}); }
+HudFacts no_room(HudSample how) { return hall(how, {.credits = 60000, .bay = Bay::Hold, .offer = 2, .steps = {0, 1, 1, 1, 1}}); }
+HudFacts neither(HudSample how) { return hall(how, {.credits = 60000, .bay = Bay::Gun, .offer = 2, .steps = {1, 0, 2, 0, 1}}); }
+HudFacts taken_out(HudSample how) { return hall(how, {.bay = Bay::Shields, .offer = 1, .steps = {0, 0, 2, 0, 1}}); }
+HudFacts all_at_once(HudSample how) { return hall(how, {.credits = 60000, .bay = Bay::Ready, .offer = 0}); }
+HudFacts all_dear(HudSample how) { return hall(how, {.ship = 0, .credits = 3900, .bay = Bay::Ready, .offer = 1, .steps = {}}); }
+HudFacts all_choose(HudSample how) { return hall(how, {.bay = Bay::Ready}); }
+HudFacts overfull(HudSample how) { return hall(how, {.bay = Bay::Gun, .overfull = true}); }
+HudFacts overfull_part(HudSample how) { return hall(how, {.bay = Bay::Racks, .offer = 0, .overfull = true}); }
 HudFacts ships(HudSample how) { return hall(how, {.ship = 0, .credits = 24480, .bay = Bay::Ships, .offer = how == HudSample::Long ? 4 : 1}); }
 HudFacts ship_too_dear(HudSample how) { return hall(how, {.ship = 1, .bay = Bay::Ships, .offer = 3}); }
 HudFacts ship_he_flies(HudSample how) { return hall(how, {.ship = 1, .bay = Bay::Ships, .offer = 1}); }
@@ -110,7 +120,7 @@ HudFacts training(HudSample how) { return hall(how, {.bay = Bay::Practice, .offe
 HudFacts night(HudSample how) { return hall(how, {.bay = Bay::Practice, .offer = kTheNight}); }
 
 constexpr HudSampleOf kSamples[] = {{"rooms", rooms}, {"weapons", weapons}, {"place", place}, {"own", own_part}, {"by_hand", by_hand}, {"missiles", missiles}, {"bow", built_in_gun}, {"upgrade", upgrade}, {"step_two", step_two}, {"triggers", triggers},
-                                    {"budgets", budgets}, {"ships", ships}, {"dear", ship_too_dear}, {"flown", ship_he_flies}, {"corvette", corvette}, {"training", training}, {"night", night}};
+                                    {"no_energy", no_energy}, {"no_room", no_room}, {"neither", neither}, {"taken_out", taken_out}, {"ready", all_at_once}, {"ready_dear", all_dear}, {"ready_place", all_choose}, {"overfull", overfull}, {"overfull_part", overfull_part}, {"ships", ships}, {"dear", ship_too_dear}, {"flown", ship_he_flies}, {"corvette", corvette}, {"training", training}, {"night", night}};
 
 }   // namespace
 

@@ -398,7 +398,8 @@ void Pen::holo(const HoloPicture& p, vec2 m, float wide_, ImU32 c)
 void Pen::meter(vec2 a, float w, float share, ImU32 c, float added)
 {
     const DisplayLook& l = look();
-    share = std::clamp(share, 0.0f, 1.0f), added = std::clamp(added, 0.0f, 1 - share);
+    const float freed = std::clamp(-added, 0.0f, std::clamp(share, 0.0f, 1.0f));
+    share = std::clamp(share, 0.0f, 1.0f) - freed, added = std::clamp(added, 0.0f, 1 - share);
     if (l.kind == LookKind::Ice) {                                       // a bar of light
         const float h = unit(px(8));
         list.AddRectFilled(at(a), {a.x + w, a.y + h}, faded(l.lit, 0.16f));
@@ -412,7 +413,7 @@ void Pen::meter(vec2 a, float w, float share, ImU32 c, float added)
     const int many = std::max(8, static_cast<int>(w / step));
     for (int i = 0; i < many; ++i) {
         const float x = a.x + w * static_cast<float>(i) / static_cast<float>(many), t = (static_cast<float>(i) + 0.5f) / static_cast<float>(many);
-        const ImU32 is = t <= share ? c : t <= share + added ? l.added : faded(l.lit, ember ? 0.26f : 0.18f);
+        const ImU32 is = t <= share ? c : t <= share + freed ? faded(c, 0.48f) : t <= share + added ? l.added : faded(l.lit, ember ? 0.26f : 0.18f);
         const float high = ember && i % 5 != 0 ? h * 0.62f : h;
         list.AddRectFilled({x, a.y + h - high}, {x + thick, a.y + h}, is);
     }
@@ -428,9 +429,9 @@ void Pen::dial(vec2 m, float r, float share, ImU32 c, float added, float warns)
         for (int i = 0; i <= steps; ++i) list.PathLineTo(at(round_at(m, vec2(r0), turn(glm::mix(from, to, static_cast<float>(i) / static_cast<float>(steps))))));
         list.PathStroke(colour, 0, thick);
     };
-    const float thick = r * 0.17f;
-    share = std::clamp(share, 0.0f, 1.0f), added = std::clamp(added, 0.0f, 1 - share);
-    arc(r * 0.86f, 0, 1, faded(l.lit, 0.13f), thick);
+    const float thick = r * 0.17f, freed = std::clamp(-added, 0.0f, std::clamp(share, 0.0f, 1.0f));
+    share = std::clamp(share, 0.0f, 1.0f) - freed, added = std::clamp(added, 0.0f, 1 - share);
+    arc(r * 0.86f, 0, 1, faded(l.lit, 0.13f), thick), arc(r * 0.86f, share, share + freed, faded(c, 0.42f), thick);
     arc(r * 0.86f, 0, share, c, thick), arc(r * 0.86f, share, share + added, share + added > warns ? l.danger : l.added, thick);
     if (warns < 1) arc(r * 1.06f, warns, 1, l.danger, std::max(1.5f, r * 0.030f));
     for (int i = 0; i <= 20; ++i) {
@@ -442,49 +443,50 @@ void Pen::dial(vec2 m, float r, float share, ImU32 c, float added, float warns)
 void Pen::limit(vec2 a, vec2 b, const Limit& is)
 {
     const DisplayLook& l = look();
-    const float most = std::max(is.most, 1e-3f), now = is.now / most, add = (is.with - is.now) / most;
-    const bool close = is.with > 0.9f * most;
-    const std::string has = std::format("{:.0f}", is.with), of = std::format("of {:.0f}{}{}", is.most, is.unit.empty() ? "" : " ", is.unit);
-    const ImU32 strong = close ? l.danger : l.value;
+    const float most = std::max(is.most, 1e-3f), now = is.now / most, with = is.with / most, add = with - now;
+    const bool over = with > 1.0001f, other = is.was != is.has;
+    const ImU32 strong = over ? l.danger : l.value, used = now > 1.0001f && over ? l.danger : l.used;
     if (l.kind == LookKind::Ember) {
         const float r = std::min((b.y - a.y) * 0.5f, unit(px(84)));
         const vec2 m = {a.x + r * 1.18f, (a.y + b.y) * 0.5f + r * 0.12f};
-        dial(m, r * 0.86f, now, l.used, add);
+        dial(m, r * 0.86f, now, used, add, over ? 0.999f : 1.0f);
         Letters big = l.type.number;
         big.high = px(46);
-        figures({m.x, m.y - r * 0.02f}, big, strong, has, 0.5f);
-        write({m.x, m.y + r * 0.42f}, l.type.label, l.label, of, 0.5f);
+        figures({m.x, m.y - r * 0.02f}, fitted(is.has, big, r * 1.02f, px(34)), strong, is.has, 0.5f);
+        write({m.x, m.y + r * 0.38f}, l.type.label, l.label, is.of, 0.5f);
         const float x = m.x + r * 1.28f;
         Letters name = l.type.group;
         name.high = px(27);
-        write({x, m.y - r * 0.40f}, name, l.title, is.name), write({x, m.y + r * 0.08f}, l.type.label, l.text, std::format("now {:.0f}", is.now));
-        if (!is.note.empty()) write({x, m.y + r * 0.50f}, l.type.label, close ? l.danger : l.label, is.note);
+        write({x, m.y - r * 0.40f}, name, l.title, is.name);
+        if (other) write({x, m.y + r * 0.08f}, l.type.label, l.text, "now " + is.was);
+        if (!is.note.empty()) write({x, m.y + r * (other ? 0.50f : 0.08f)}, l.type.label, over ? l.danger : l.label, is.note);
         return;
     }
     const float y = a.y + unit(px(26));
     if (l.kind == LookKind::Ice) {
         write({a.x, y}, l.type.group, l.label, is.name);
-        const float x = b.x - wide(of, l.type.label);
-        write({x, y + unit(px(4))}, l.type.label, l.label, of), figures({x - unit(px(10)), y - unit(px(2))}, l.type.number, close ? l.danger : l.title, has);
-        const float top = y + unit(px(38)), h = unit(px(16)), w = b.x - a.x;
-        list.AddRectFilled({a.x, top}, {b.x, top + h}, faded(l.lit, 0.16f)), list.AddRectFilled({a.x, top}, {a.x + w * std::min(now, 1.0f), top + h}, l.used);
-        if (add > 0) list.AddRectFilled({a.x + w * std::min(now, 1.0f), top - h * 0.25f}, {a.x + w * std::min(now + add, 1.0f), top + h * 1.25f}, close ? l.danger : l.added);
+        const float x = b.x - wide(is.of, l.type.label);
+        write({x, y + unit(px(4))}, l.type.label, l.label, is.of), figures({x - unit(px(10)), y - unit(px(2))}, l.type.number, over ? l.danger : l.title, is.has);
+        const float top = y + unit(px(38)), h = unit(px(16)), w = b.x - a.x, full = std::min(std::min(now, with), 1.0f);
+        list.AddRectFilled({a.x, top}, {b.x, top + h}, faded(l.lit, 0.16f)), list.AddRectFilled({a.x, top}, {a.x + w * full, top + h}, used);
+        if (add > 0 && now < 1) list.AddRectFilled({a.x + w * full, top - h * 0.25f}, {a.x + w * std::min(with, 1.0f), top + h * 1.25f}, over ? l.danger : l.added);
+        if (add < 0 && with < 1) list.AddRect({a.x + w * full, top}, {a.x + w * std::min(now, 1.0f), top + h}, l.used, 0, 0, std::max(1.0f, unit(px(2))));         // what would be free again
         list.AddRectFilled({b.x - unit(px(3)), top - h * 0.6f}, {b.x, top + h * 1.6f}, l.title);
         for (int i = 0; i <= 8; ++i) list.AddRectFilled({a.x + w * static_cast<float>(i) / 8, top + h * 1.7f}, {a.x + w * static_cast<float>(i) / 8 + thin(), top + h * (i % 2 == 0 ? 2.3f : 2.0f)}, l.line);
-        if (!is.note.empty()) write({a.x, top + h * 3.9f}, l.type.label, close ? l.danger : l.label, is.note);
+        const float below = top + h * 3.9f;
+        if (other) write({b.x, below}, l.type.label, l.label, "now " + is.was, 1);
+        if (!is.note.empty()) write({a.x, below}, l.type.label, over ? l.danger : l.label, is.note);
     } else {
+        // In a narrow picture what is less important is left out: the sign says that it is too much, and the ticks say how much it is now.
         write({a.x, y}, l.type.label, l.label, is.name);
-        // In a narrow picture what is less important is left out: the sign says that it is close, and the ticks say how much it is now.
-        if (close) {
-            const float x = a.x + wide(is.name, l.type.label) + unit(px(34));
-            emblem({x, y}, unit(px(30)), "danger", l.title);
-            if (x + unit(px(24)) + wide(is.note, l.type.label) < b.x + unit(px(12))) write({x + unit(px(24)), y}, l.type.label, l.title, is.note);
-        }
-        const float line = y + unit(px(50));
-        figures({a.x, line}, l.type.figure, l.value, has, 0), write({a.x + wide(has, l.type.figure) + unit(px(16)), line + unit(px(10))}, l.type.sentence, l.text, of);
-        if (const std::string now_ = std::format("{:.0f} now", is.now); a.x + wide(has, l.type.figure) + wide(of, l.type.sentence) + wide(now_, l.type.label) + unit(px(36)) < b.x) write({b.x, line + unit(px(12))}, l.type.label, l.label, now_, 1);
-        meter({a.x, line + unit(px(42))}, b.x - a.x, now, l.used, add);
-        list.AddRectFilled({b.x, line + unit(px(36))}, {b.x + unit(px(3)), line + unit(px(66))}, l.title);
+        float x = b.x - wide(is.note, l.type.label);
+        if (over) emblem({std::max(x - unit(px(26)), a.x + wide(is.name, l.type.label) + unit(px(28))), y}, unit(px(30)), "danger", l.danger), x -= unit(px(44));
+        if (!is.note.empty() && x > a.x + wide(is.name, l.type.label) + unit(px(12))) write({b.x, y}, l.type.label, over ? l.danger : l.label, is.note, 1);
+        const float line = y + unit(px(50)), number = std::max(figures_wide(is.has, l.type.figure), wide(is.has, l.type.figure));
+        figures({a.x, line}, l.type.figure, strong, is.has, 0), write({a.x + number + unit(px(16)), line + unit(px(10))}, l.type.sentence, l.text, is.of);
+        if (const std::string now_ = "now " + is.was; other && a.x + number + wide(is.of, l.type.sentence) + wide(now_, l.type.label) + unit(px(36)) < b.x) write({b.x, line + unit(px(12))}, l.type.label, l.label, now_, 1);
+        meter({a.x, line + unit(px(42))}, b.x - a.x, now, used, add);
+        list.AddRectFilled({b.x, line + unit(px(36))}, {b.x + unit(px(3)), line + unit(px(66))}, over ? l.danger : l.title);
     }
 }
 // book-end: limits
