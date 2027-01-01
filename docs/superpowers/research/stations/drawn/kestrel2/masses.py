@@ -105,7 +105,7 @@ def tail(z, quay=620, wide=150, kind=0):
             a = math.pi * (k + 0.5) / 2
             for j in range(3):
                 o = V((math.cos(a), math.sin(a), 0))
-                b.beam(o * (110 + 84 * j), o * (186 + 84 * j), 150, 4, "light", (0, 0, 1)) if False else b.box(o * (150 + 84 * j) + V((0, 0, y + 330)), (78, 5, 150 - 12 * j), "light", axes=(o, V((0, 0, 1)).cross(o), V((0, 0, 1))))
+                b.box(o * (150 + 84 * j) + V((0, 0, y + 330)), (78, 5, 150 - 12 * j), "light", axes=(o, V((0, 0, 1)).cross(o), V((0, 0, 1))))
             b.beam(V((0, 0, y + 330)), V((math.cos(a) * 190, math.sin(a) * 190, y + 330)), 10, 10, "dim")
         b.turned([(26, y + 250), (26, y + 420), (100, y + 424), (104, y + 440), (40, y + 450), (62, y + 466), (70, y + 486), (70, y + 570), (48, y + 596), (0.1, y + 600)], 28, "mid")
     elif kind == 1:                             # one thick body that gets thinner in steps, ships at both sides, a large pair of fins
