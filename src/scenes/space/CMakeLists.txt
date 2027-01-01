@@ -10,6 +10,10 @@ add_executable(test_places test_places.cpp)
 target_link_libraries(test_places PRIVATE vkplay_scenes)
 target_compile_definitions(test_places PRIVATE VKPLAY_SOURCE_ASSETS="${CMAKE_SOURCE_DIR}/assets")
 add_test(NAME space_places COMMAND test_places)
+add_executable(test_shown test_shown.cpp)
+target_link_libraries(test_shown PRIVATE vkplay_scenes)
+target_compile_definitions(test_shown PRIVATE VKPLAY_SOURCE_ASSETS="${CMAKE_SOURCE_DIR}/assets")
+add_test(NAME space_shown COMMAND test_shown)
 
 # The fight itself, without a window: a pilot flies the player's ship. A second round begins while the first one runs, then a look from the nose; nothing may be left over or refused.
 vkplay_run_test(space_gpu_rounds CODE 0 WITHOUT "could not come|does not arrive" ARGS --scene space --validate --set arena=1 --set bot=1 --size 640x360 --set upscaler=1 --frames 110 --set again=1@40 --set first_person=1@70 --set bursts=0.5
@@ -67,12 +71,18 @@ vkplay_run_test(space_gpu_shrike CODE 0 WITHOUT "is refused|could not come|does 
 vkplay_run_test(space_gpu_gyrfalcon CODE 0 WITHOUT "is refused|could not come|does not arrive|no mesh" ARGS --scene space --validate --set ambush=0 --set save=0 --set seed=2 --set visit=4 --set gyrfalcon=1 --set weapons=1 --set trigger=2@120 --set trigger=3@200 --size 640x360 --set upscaler=1 --frames 300 --screenshot ${TEST_OUT}/space_gyrfalcon.png)
 vkplay_run_test(space_gpu_buzzard CODE 0 WITHOUT "is refused|could not come|does not arrive|no mesh" ARGS --scene space --validate --set ambush=0 --set save=0 --set seed=2 --set visit=4 --set buzzard=1 --set weapons=1 --set trigger=2@120 --set trigger=3@200 --size 640x360 --set upscaler=1 --frames 300 --screenshot ${TEST_OUT}/space_buzzard.png)
 vkplay_run_test(space_gpu_harrier CODE 0 WITHOUT "is refused|could not come|does not arrive|no mesh" ARGS --scene space --validate --set ambush=0 --set save=0 --set seed=2 --set visit=4 --set harrier=1 --set weapons=1 --set trigger=2@120 --set trigger=3@200 --size 640x360 --set upscaler=1 --frames 300 --screenshot ${TEST_OUT}/space_harrier.png)
-# Lancers alone, until they have shown their lamp, shot and passed: seen from beside the one who is closest.
-vkplay_run_test(space_gpu_lancer CODE 0 WITHOUT "is refused|could not come|does not arrive|no mesh" ARGS --scene space --validate --set save=0 --set seed=3 --set arena=1 --set raiders=1 --set bot=1 --set photo=16 --set photo_around=35 --set photo_theirs=1 --size 640x360 --set upscaler=1 --set ends=3@430 --frames 500 --screenshot ${TEST_OUT}/space_lancer.png)
-# Seven fights one after the other in a ship with a run of its own: what stood there before has gone each time. Until 2027-01-01 its hull, its glass and its pilot stayed, and after four fights there was no place left for him.
-vkplay_run_test(space_gpu_again CODE 0 WITHOUT "is refused|could not come|no mesh|no room" ARGS --scene space --validate --set save=0 --set ambush=0 --set seed=2 --set visit=4 --set harrier=1 --set again=1@20 --set again=1@32 --set again=1@44 --set again=1@56 --set again=1@68 --set again=1@80 --size 640x360 --set upscaler=1 --frames 110 --screenshot ${TEST_OUT}/space_again.png)
+# Lancers alone, until they have shown their lamp, shot and passed: seen from beside the one who is closest. By the rules the first shot falls at frame 418.
+vkplay_run_test(space_gpu_lancer CODE 0 REGEX "a Lancer shoots its lance" WITHOUT "is refused|could not come|does not arrive|no mesh" ARGS --scene space --validate --set save=0 --set seed=3 --set arena=1 --set raiders=1 --set bot=1 --set photo=16 --set photo_around=35 --set photo_theirs=1 --size 640x360 --set upscaler=1 --set ends=3@460 --frames 530 --screenshot ${TEST_OUT}/space_lancer.png)
+# Eighteen fights one after the other in a ship with a run of its own: what stood there before has gone each time. Until 2027-01-01 its hull, its glass and its pilot stayed, and after four fights there was no place left for him.
+# There are 14 places for glass and as many for pilots, so fewer rounds would not notice those. Runs with more places than that: space_shown, which needs one round.
+set(again)
+foreach(round RANGE 16)
+    math(EXPR frame "20 + 8 * ${round}")            # a place rests for some frames before somebody else may have it
+    list(APPEND again --set again=1@${frame})
+endforeach()
+vkplay_run_test(space_gpu_again CODE 0 WITHOUT "is refused|could not come|no mesh|no room" ARGS --scene space --validate --set save=0 --set ambush=0 --set seed=2 --set visit=4 --set harrier=1 ${again} --size 640x360 --set upscaler=1 --frames 160 --screenshot ${TEST_OUT}/space_again.png)
 # A trial flight in the raiders' ship: its lance loads while the trigger is held, and then it shoots.
-vkplay_run_test(space_gpu_lancer_flown CODE 0 WITHOUT "is refused|could not come|no mesh|no room" ARGS --scene space --validate --set save=0 --set ambush=0 --set seed=2 --set visit=4 --set lancer=1 --set weapons=1 --set trigger=1 --size 640x360 --set upscaler=1 --frames 260 --screenshot ${TEST_OUT}/space_lancer_flown.png)
+vkplay_run_test(space_gpu_lancer_flown CODE 0 REGEX "a Lancer shoots its lance" WITHOUT "is refused|could not come|no mesh|no room" ARGS --scene space --validate --set save=0 --set ambush=0 --set seed=2 --set visit=4 --set lancer=1 --set weapons=1 --set trigger=1 --size 640x360 --set upscaler=1 --frames 260 --screenshot ${TEST_OUT}/space_lancer_flown.png)
 vkplay_run_test(space_gpu_ends_of_planes CODE 0 WITHOUT "is refused|could not come|does not arrive|no mesh" ARGS --scene space --validate --set ambush=0 --set save=0 --set seed=2 --set visit=4 --set raiders=5 --set ends=3@60 --size 640x360 --set upscaler=1 --frames 300 --screenshot ${TEST_OUT}/space_ends_of_planes.png)
 # Behind the glass of both sits somebody: seen from close by.
 find_package(Python3 3.9 COMPONENTS Interpreter REQUIRED)

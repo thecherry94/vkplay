@@ -56,7 +56,11 @@ The warning is the lamp of the rules, drawn: the number that they count up befor
 
 **A ship too many.** With the new Lancer no station arrived any more: the one table that holds all triangles was full. Every one of our own ships lay in it twice, as it is and with its engines dead, 130,000 triangles for three plates that do not shine. What burns is a small thing of its own now, which goes when the engines do.
 
-**Ghosts.** While that was changed, somebody read what happens when a fight begins anew. Hulls, glass and pilots of the new ships were forgotten there: they stayed where they had been, and as there are four places for each kind, after the fourth fight there was none for the player. A test starts seven fights one after the other now.
+**Ghosts.** While that was changed, somebody read what happens when a fight begins anew. Hulls, glass and pilots of the new ships were forgotten there: they stayed where they had been, and as there are four places for each kind, after the fourth fight there was none for the player. A test starts eighteen fights one after the other now: the first version of it had seven, and with 14 places for glass it would not have noticed those.
+
+**The wrong engine went dark.** A Lancer has three nozzles above each other and two engines, one above and one below. The program took the first engine for the first nozzle, the second for the second, and nothing for the third. So whoever shot its lower engine to pieces saw the middle one go out, and the lowest burnt on. The Buzzard and both corvettes of ours had a middle nozzle that nothing could put out. Which engine feeds which nozzle is written down now (`Engines::engine`); one that lies between two hangs on both: with one of them gone it stutters, with both it is dark.
+
+**A lance that was out, and shone.** Its two weapons stood in the list of parts as `weapon`, a word for guns that are good for everything a raider fires. That was true of the ship before. Now one of them is the lance and the other the guns, and with the lance shot to pieces the rules let it shoot on, half as strong, while its beam was drawn by whether the guns were whole. It was also drawn twice, once for each of two lasers at the same place. They are called `laser` and `gun` now, and each is gone when it is gone.
 
 ## Further reading
 

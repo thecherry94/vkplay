@@ -13,9 +13,13 @@
 #include <cstdlib>
 #include <cstring>
 #include <iterator>
+#include <map>
+#include <random>
 #include <set>
+#include <span>
 #include <string>
 #include <type_traits>
+#include <vector>
 
 namespace {
 
@@ -114,6 +118,13 @@ std::vector<Event> g_events;
 SkinPush g_push;
 VkPipeline g_bound = VK_NULL_HANDLE;
 
+std::map<VkBuffer, VkDeviceSize> g_sizes;              // of all buffers
+bool g_maps = true;                                    // false: no more memory can be mapped, so writing fails
+// One table on the card, as all copies so far have left it, and what the processor has written for them.
+VkBuffer g_table = VK_NULL_HANDLE;
+std::vector<uint8_t> g_on_card;
+std::map<VkBuffer, const void*> g_written;
+
 VkDeviceAddress address_of(VkBuffer buffer) { return reinterpret_cast<uint64_t>(buffer) << 32; }
 
 void unexpected()
@@ -146,17 +157,19 @@ VmaAllocator fake_memory()
     };
     f.vkFreeMemory = [](VkDevice, VkDeviceMemory memory, const VkAllocationCallbacks*) { std::free(reinterpret_cast<void*>(memory)); };
     f.vkMapMemory = [](VkDevice, VkDeviceMemory memory, VkDeviceSize, VkDeviceSize, VkMemoryMapFlags, void** out) {
+        if (!g_maps) return VK_ERROR_MEMORY_MAP_FAILED;
         *out = reinterpret_cast<void*>(memory);
         return VK_SUCCESS;
     };
     f.vkUnmapMemory = [](VkDevice, VkDeviceMemory) {};
     f.vkBindBufferMemory = [](VkDevice, VkBuffer, VkDeviceMemory, VkDeviceSize) { return VK_SUCCESS; };
-    f.vkCreateBuffer = [](VkDevice, const VkBufferCreateInfo*, const VkAllocationCallbacks*, VkBuffer* out) {
+    f.vkCreateBuffer = [](VkDevice, const VkBufferCreateInfo* info, const VkAllocationCallbacks*, VkBuffer* out) {
         *out = handle<VkBuffer>(++g_handles);
+        g_sizes[*out] = info->size;
         return VK_SUCCESS;
     };
     f.vkDestroyBuffer = [](VkDevice, VkBuffer, const VkAllocationCallbacks*) {};
-    f.vkGetBufferMemoryRequirements = [](VkDevice, VkBuffer, VkMemoryRequirements* out) { *out = {.size = 4096, .alignment = 16, .memoryTypeBits = 1}; };
+    f.vkGetBufferMemoryRequirements = [](VkDevice, VkBuffer buffer, VkMemoryRequirements* out) { *out = {.size = std::max<VkDeviceSize>(4096, (g_sizes[buffer] + 15) / 16 * 16), .alignment = 16, .memoryTypeBits = 1}; };
     const VmaAllocatorCreateInfo info = {
         .flags = VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT,
         .physicalDevice = handle<VkPhysicalDevice>(1),
@@ -181,7 +194,15 @@ void fake_commands()
         if (size == sizeof(g_push)) std::memcpy(&g_push, data, sizeof(g_push));
     };
     vkCmdDispatch = [](VkCommandBuffer, uint32_t, uint32_t, uint32_t) { g_events.push_back({.kind = Event::Dispatch, .joints = g_push.joints, .pipeline = g_bound}); };
-    vkCmdCopyBuffer = [](VkCommandBuffer, VkBuffer from, VkBuffer, uint32_t, const VkBufferCopy*) { g_events.push_back({.kind = Event::Copy, .from = from}); };
+    vkCmdCopyBuffer = [](VkCommandBuffer, VkBuffer from, VkBuffer to, uint32_t count, const VkBufferCopy* regions) {
+        g_events.push_back({.kind = Event::Copy, .from = from});
+        if (to != g_table || to == VK_NULL_HANDLE) return;
+        for (const VkBufferCopy& r : std::span(regions, count)) {
+            const bool within = r.size > 0 && r.srcOffset + r.size <= g_sizes[from] && r.dstOffset + r.size <= g_on_card.size();
+            CHECK(within);
+            if (within) std::memcpy(g_on_card.data() + r.dstOffset, static_cast<const uint8_t*>(g_written.at(from)) + r.srcOffset, static_cast<size_t>(r.size));
+        }
+    };
 }
 
 constexpr VkPipelineStageFlags2 kCompute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, kVertex = VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT,
@@ -269,6 +290,82 @@ bool places_keep_frames_apart(Gpu& gpu)
     return apart;
 }
 
+// A scene whose table on the card is followed through all copies: 40 things that rest, 7 that sway, and 300 that move.
+struct Followed {
+    Gpu& gpu;
+    MovingScene scene;
+    MovingBuffers buffers;
+    Model model;
+    LightList lights;
+    std::minstd_rand chance{7};
+    uint32_t frame = 0;
+
+    explicit Followed(Gpu& with) : gpu(with)
+    {
+        scene.first_instance = 40, scene.swaying = 7;
+        scene.instances.resize(300), scene.movement.resize(300), scene.lamps.resize(3);
+        for (GpuBuffer& upload : buffers.upload) {
+            CHECK(buffer_create(gpu, 300 * (sizeof(GpuInstance) + sizeof(GpuMovement)), VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, upload));
+            g_written[upload.buffer] = upload.mapped;
+        }
+        for (GpuBuffer& lamps : buffers.lamps) {            // memory of their own, which is mapped anew for each writing: that can be made to fail
+            const VkBufferCreateInfo info = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = 3 * sizeof(LightTriangle), .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT};
+            const VmaAllocationCreateInfo how = {.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT, .usage = VMA_MEMORY_USAGE_AUTO};
+            CHECK(vmaCreateBuffer(gpu.allocator, &info, &how, &lamps.buffer, &lamps.allocation, nullptr) == VK_SUCCESS);
+            lamps.size = info.size;
+        }
+        model.instances.buffer = g_table = handle<VkBuffer>(++g_handles);
+        g_on_card.assign(behind() + 64, 0xee);
+    }
+    ~Followed() { moving_destroy(gpu, buffers), g_table = VK_NULL_HANDLE, g_written.clear(); }
+
+    static constexpr size_t kInstances = 40 * sizeof(GpuInstance), kMovement = 340 * sizeof(GpuInstance) + 7 * sizeof(GpuMovement);
+    static constexpr size_t behind() { return kMovement + 300 * sizeof(GpuMovement); }
+    size_t any(size_t below) { return chance() % below; }
+    void changes(size_t many)
+    {
+        for (size_t i = 0; i < many; ++i) {
+            if (any(2)) scene.instances[any(300)].world[any(3)].w = static_cast<float>(chance());
+            else scene.movement[any(300)].rows[any(3)].y = static_cast<float>(chance());
+        }
+    }
+    bool sends() { return g_events.clear(), moving_upload(gpu, buffers, VK_NULL_HANDLE, frame++ % kFramesInFlight, scene, model, lights); }
+    // The card has what the program has, and nothing beside it has been touched.
+    bool same() const
+    {
+        const auto untouched = [](size_t from, size_t to) { return std::all_of(g_on_card.begin() + static_cast<std::ptrdiff_t>(from), g_on_card.begin() + static_cast<std::ptrdiff_t>(to), [](uint8_t b) { return b == 0xee; }); };
+        return std::memcmp(g_on_card.data() + kInstances, scene.instances.data(), 300 * sizeof(GpuInstance)) == 0 && std::memcmp(g_on_card.data() + kMovement, scene.movement.data(), 300 * sizeof(GpuMovement)) == 0 &&
+               untouched(0, kInstances) && untouched(340 * sizeof(GpuInstance), kMovement) && untouched(behind(), g_on_card.size());
+    }
+};
+
+// Only what has changed is sent, and after each frame the whole table on the card is right all the same.
+void card_follows(Gpu& gpu)
+{
+    Followed f(gpu);
+    uint32_t wrong = 0;
+    for (int i = 0; i < 600; ++i) {
+        f.changes(i % 5 == 4 ? 0 : i % 50 == 0 ? 400 : f.any(6));
+        CHECK(f.sends());
+        wrong += !f.same();
+    }
+    CHECK(wrong == 0);
+}
+
+// A frame whose lamps could not be written is not sent, and neither is what was written before them. So the next one has to bring it.
+void lost_frames_are_made_up(Gpu& gpu)
+{
+    Followed f(gpu);
+    CHECK(f.sends() && f.same());
+    for (int i = 0; i < 20; ++i) {
+        f.changes(4);
+        g_maps = false;
+        CHECK(!f.sends() && std::ranges::none_of(g_events, [](const Event& e) { return e.kind == Event::Copy; }));
+        g_maps = true;
+        CHECK(f.sends() && f.same());
+    }
+}
+
 // Which entries have to be sent: whole blocks, neighbours together, and everything once.
 void only_what_changed()
 {
@@ -339,6 +436,8 @@ int main()
     CHECK(skins_keep_frames_apart(gpu, 0));
     CHECK(!skins_keep_frames_apart(gpu, 166));
     CHECK(places_keep_frames_apart(gpu));
+    card_follows(gpu);
+    lost_frames_are_made_up(gpu);
     CHECK(sky_waits(gpu, 0));
     CHECK(!sky_waits(gpu, kBreakSkyWaitsNot));
     vmaDestroyAllocator(gpu.allocator);

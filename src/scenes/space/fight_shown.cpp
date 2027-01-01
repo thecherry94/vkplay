@@ -1,6 +1,7 @@
 #include "scenes/space/fight_shown.h"
 
 #include "game/sim/ability.h"
+#include "base/log.h"
 #include "game/ambush.h"
 #include "game/sim/lane.h"
 #include "game/life/life.h"
@@ -17,6 +18,7 @@
 #include <cmath>
 #include <cstring>
 #include <optional>
+#include <span>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -82,20 +84,22 @@ Pose pose_of(const FightView& v, const std::vector<T> World::* kind, const T& no
 }
 glm::mat4 matrix(const Pose& p, float size = 1) { return glm::scale(glm::translate(glm::mat4(1), p.place) * glm::mat4_cast(p.facing), size * vec3(1, 1, p.longer)); }
 
-// Things that move: those who are new come, those who are gone go, the others go on.
+// Things that move: those who are new come, those who are gone go, the others go on. Whoever is of another kind than in the last picture goes, and comes as what he is now.
 template <class T, class Mesh, class World4>
-void follow(Stage& stage, uint32_t run, std::map<uint32_t, Handle>& have, const std::vector<T>& all, const Mesh& mesh, const World4& world)
+void follow(Stage& stage, uint32_t run, Followers& have, const std::vector<T>& all, const Mesh& mesh, const World4& world)
 {
     std::set<uint32_t> there;
     for (const T& t : all) {
         const std::optional<glm::mat4> at = world(t);
         if (!at) continue;
         there.insert(t.id);
-        Handle& h = have[t.id];
-        if (!h) h = stage.spawn(run, stage.mesh(mesh(t)), *at, true);
-        else stage.move(run, h, *at);
+        Follower& f = have[t.id];
+        const auto kind = static_cast<uint8_t>(t.kind);
+        if (f.is && f.kind != kind) stage.remove(run, f.is, true), f.is = {};
+        if (f.is) stage.move(run, f.is, *at);
+        else f = {stage.spawn(run, stage.mesh(mesh(t)), *at, true), kind};
     }
-    std::erase_if(have, [&](const auto& h) { return !there.contains(h.first) && (stage.remove(run, h.second, true), true); });
+    std::erase_if(have, [&](const auto& f) { return !there.contains(f.first) && (stage.remove(run, f.second.is, true), true); });
 }
 
 // Ships that are made of more stuffs than fighters are: each kind has places of its own.
@@ -133,16 +137,25 @@ const char* ship_mesh(ShipKind kind, uint8_t side)
 }
 Engines engines_of(ShipKind kind)
 {
-    if (kind == ShipKind::Goshawk || kind == ShipKind::Petrel) return {{{21.5f, 0, 69}, {-21.5f, 0, 69}, {0, 0.4f, 62}}, 3, 3.8f};
+    if (kind == ShipKind::Goshawk || kind == ShipKind::Petrel) return {{{21.5f, 0, 69}, {-21.5f, 0, 69}, {0, 0.4f, 62}}, 3, 3.8f, 0, {0, 1, kAllEngines}};
     if (capital(kind)) return {{{9.2f, 0.2f, 70}, {-9.2f, 0.2f, 70}, {}}, 2, 4.4f};
     if (kind == ShipKind::Harrier) return {{{-7.50f, -1.40f, 13.75f}, {7.50f, -1.40f, 13.75f}, {}}, 2, 1.02f};
     if (kind == ShipKind::Shrike) return {{{-4.35f, -0.10f, 12.95f}, {4.35f, -0.10f, 12.95f}, {}}, 2, 0.50f, 0.78f};
     if (kind == ShipKind::Gyrfalcon) return {{{-2.02f, -0.10f, 16.1f}, {2.02f, -0.10f, 16.1f}, {}}, 2, 0.52f, 0.28f};
-    if (kind == ShipKind::Buzzard) return {{{-9.96f, 0.45f, 12.95f}, {9.96f, 0.45f, 12.95f}, {0, -0.42f, 14.6f}}, 3, 0.62f, 0.56f};
-    if (kind == ShipKind::Lancer) return {{{0, 1.85f, 8.05f}, {0, 0.05f, 7.45f}, {0, -1.75f, 6.85f}}, 3, 0.46f};
+    if (kind == ShipKind::Buzzard) return {{{-9.96f, 0.45f, 12.95f}, {9.96f, 0.45f, 12.95f}, {0, -0.42f, 14.6f}}, 3, 0.62f, 0.56f, {0, 1, kAllEngines}};
+    if (kind == ShipKind::Lancer) return {{{0, 1.85f, 8.05f}, {0, 0.05f, 7.45f}, {0, -1.75f, 6.85f}}, 3, 0.46f, 0, {0, kAllEngines, 1}};
     if (kind == ShipKind::Gnat) return {{{0, 0, 3.0f}, {}, {}}, 1, 0.45f};
     if (is_heavy(kind)) return {{{-7.4f, -1.1f, 16.6f}, {7.4f, -1.1f, 16.6f}, {0, 0.2f, 17.4f}}, 3, 1.5f};
     return {{{-2.3f, -0.1f, 8.7f}, {2.3f, -0.1f, 8.7f}, {}}, 2, 0.75f};
+}
+
+float nozzle_works(const Engines& engines, int nozzle, const ShipParts& parts, const Ship& ship)
+{
+    const int its = engines.engine[nozzle];
+    if (its == kAllEngines) return works(ship, parts, PartKind::Engine);
+    int seen = 0;
+    for (size_t i = 0; i < parts.size(); ++i) if (parts[i].kind == PartKind::Engine && seen++ == its) return part_works(ship.parts[i]);
+    return 1;                                                   // nobody has said what it is made of
 }
 
 // book-begin: engine-burns
@@ -296,13 +309,12 @@ void FightShown::begin(Stage& stage, Sounds& sounds, const Fight& fight, const d
 {
     goes(stage), hunters_go(stage), signs_go(stage), lane_now_.clear(), lanes_drop(stage);
     for (const auto& [run, all] : {std::pair{kShipsRun, &ships_}, {kTurretsRun, &turrets_}, {kReactorsRun, &reactors_}, {kDishesRun, &dishes_}, {kWatchRun, &watch_}, {kPiecesRun, &pieces_}, {kCapitalsRun, &capitals_}, {kMountedRun, &on_capitals_}, {kBigPiecesRun, &big_pieces_}, {kMissilesRun, &missiles_}, {kGlassRun, &glass_}, {kCabinRun, &cabins_}, {kMountsRun, &fires_}})
-        for (const auto& [id, h] : *all) stage.remove(run, h, true);
-    for (size_t l = 0; l < std::size(kLarge); ++l) for (const auto& [id, h] : large_ones_[l]) stage.remove(kLarge[l].run, h, true);
+        for (const auto& [id, f] : *all) stage.remove(run, f.is, true);
+    for (size_t l = 0; l < std::size(kLarge); ++l) for (const auto& [id, f] : large_ones_[l]) stage.remove(kLarge[l].run, f.is, true);
     while (!mounted_.empty()) mounts_go(stage, mounted_.begin()->first);
     for (const auto& [id, e] : endings_) { if (e.ship) stage.remove(e.run, e.ship, true); if (e.more) stage.remove(kMounts6Run, e.more, true); if (e.sits) stage.remove(kCabinRun, e.sits, true); }
     for (const Handle h : lamps_) lamp_remove(stage.lamps(), h);
-    for (const auto& [id, h] : engines_) sound_stop(sounds, h);
-    for (const auto& [id, h] : hums_) sound_stop(sounds, h);
+    for (const auto* all : {&engines_, &hums_, &howls_, &loads_}) for (const auto& [id, h] : *all) sound_stop(sounds, h);
     sound_stop(sounds, boost_), sound_stop(sounds, music_);
     effects_forget(stage.effects());
     const uint64_t chance = chance_;
@@ -413,6 +425,7 @@ void FightShown::happened(Stage& stage, Sounds& sounds, const std::vector<Event>
                 const Gun kind = static_cast<Gun>(static_cast<int>(e.strength));
                 const bool begins = std::ranges::none_of(last, [&](const Beam& b) { return b.ship == e.ship; }) && std::ranges::none_of(beams_, [&](const Beam& b) { return b.ship == e.ship; });
                 if (begins && kind == Gun::Pulse) sound_play(sounds, "pulse", own ? SoundPlace{.own = true} : here(whose->place), 0.42f, 0.97f + 0.06f * static_cast<float>(chance_share(chance_)));
+                if (whose->kind == ShipKind::Lancer && !std::exchange(lance_shot_, true)) log_info("a Lancer shoots its lance, for the first time in this round");
                 if (begins && kind == Gun::Lance) sound_play(sounds, "lance", own ? SoundPlace{.own = true} : here(whose->place), 0.85f);
                 std::erase_if(beams_, [&](const Beam& b) { return b.ship == e.ship && b.mount == e.mount; });         // several steps in one picture
                 beams_.push_back({e.ship, whose->side, e.at, was, e.other != 0, kind, e.mount});
@@ -880,8 +893,6 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
         const vec3 light = engine_light(s.side), back = p.facing * vec3(0, 0, 1);
         const glm::quat leans = p.facing * lean(v, s);
         const ShipParts& made_of = v.hulls.parts[static_cast<size_t>(s.kind)];
-        float each[3] = {1, 1, 1};                              // how well each engine runs: they are the first parts of its list, in the same order
-        for (size_t i = 0; i < std::min<size_t>(3, made_of.size()); ++i) if (made_of[i].kind == PartKind::Engine) each[i] = part_works(s.parts[i]);
         for (size_t i = 0; i < made_of.size(); ++i) {           // what is badly hurt smokes, what is out spits sparks as well
             if (s.parts[i] >= 0.4f || glm::distance(p.place, eye) > 3000) continue;
             float& wait = part_smoke_[{s.id, static_cast<uint32_t>(i)}];
@@ -893,7 +904,7 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
         }
         for (int i = 0; i < engines.count; ++i) {
             const vec3 at = p.place + leans * engines.at[i];
-            const float runs = each[i];
+            const float runs = nozzle_works(engines, i, made_of, s);
             if (runs <= 0 || (runs < 1 && chance_share(chance_) > 0.35 + 0.65 * static_cast<double>(runs))) continue;      // a hurt one misfires
             if (s.id == v.player && v.workshop && in_workshop(*v.workshop) && v.workshop->state != Workshop::State::Sinks) continue;           // nobody works beside an engine that runs
             for (const float side : {-1.0f, 1.0f}) if (engines.apart > 0 || side > 0) engine_burns(fx, at + leans * vec3(side * engines.apart, 0, 0), leans, engines.wide, work, light, eye, v.right, capital(s.kind), s.id == v.player ? 0.25f : 1.0f);
@@ -961,7 +972,7 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
         const Mounts mounts = mounts_of(s->kind, s->side, s->armed, aimed != mounted_.end() ? aimed->second.aim : s->aim, 0, s->arms);
         const ShipParts& has = v.hulls.parts[static_cast<size_t>(s->kind)];
         size_t which = 0;
-        for (const vec3& mouth : mounts.lasers) {
+        for (const vec3& mouth : std::span(mounts.lasers).first(static_cast<size_t>(mounts.beams))) {
             size_t i = 0, seen = 0;                             // the part that makes this beam
             for (; i < has.size(); ++i) if ((has[i].kind == PartKind::Laser || has[i].kind == PartKind::Weapon) && seen++ == which) break;
             ++which;
@@ -998,7 +1009,8 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
         if (p == poses.end()) continue;
         const float share = std::min(1.0f, ship.guns[lance].charge / std::max(v.lance_charge, 0.01f));
         const auto aimed = mounted_.find(ship.id);
-        for (const vec3& mouth : mounts_of(ship.kind, ship.side, ship.armed, aimed != mounted_.end() ? aimed->second.aim : ship.aim, 0, ship.arms).lasers) {
+        const Mounts mounts = mounts_of(ship.kind, ship.side, ship.armed, aimed != mounted_.end() ? aimed->second.aim : ship.aim, 0, ship.arms);
+        for (const vec3& mouth : std::span(mounts.lasers).first(static_cast<size_t>(mounts.beams))) {
             const vec3 at = p->second.place + p->second.facing * lean(v, ship) * mouth;
             effect_show(fx, {.look = Look::Dot, .place = at, .light = (2 + 22 * share * share) * laser_light(ship.side), .size = 0.12f + 0.22f * share});
             effect_show(fx, {.look = Look::Dot, .place = at, .light = 0.5f * share * laser_light(ship.side), .size = 0.8f + 1.1f * share});

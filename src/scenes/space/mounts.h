@@ -17,6 +17,7 @@ struct Mounts {
     glm::vec3 lasers[2] = {}, guns[2] = {};         // where light and shots come out
     glm::vec3 shoots = {0, 0, -1};      // which way the guns look
     int barrels = 0;                    // so many of the guns there are: one after the other shoots
+    int beams = 2;                      // and so many of the lasers
     glm::vec3 bays[3] = {};             // they come out of: there is a light in each
 };
 // Where the weapons of this ship point that turn, seen from the ship: the first that is not fixed says so. Which mount that is differs from ship to ship.

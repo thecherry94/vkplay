@@ -4,7 +4,7 @@ from mathutils import Matrix, Vector
 
 import bmesh
 
-from detail import Skin, clipped, plane_of, radiator, round_
+from detail import Skin, blunted, plane_of, radiator, round_
 from flowing import *
 from shapes import NUMBER, box, cut, lathe, loft, mirrored, moved, pipe
 
@@ -27,9 +27,11 @@ def noted(where, holes):
 
 
 def hidden(things):
-    """Which openings lie half below something: a hand above each rim the sky has to be free. And which are still shut: now and then a cut is not made, and the skin lies over the hole as if nothing were there."""
+    """Which openings lie half below something: a hand above each rim the sky has to be free. And which are still shut: now and then a cut is not made, and the skin lies over the hole as if nothing were there.
+    The left side is the mirror image of the right one, but for a body whose sides differ (flowing.beyond): there something else may stand over the same opening."""
     everything, owner = Skin(things), [t for t in things for _ in t.data.polygons]
-    for where, rim, out in OPENINGS:
+    unlike, left = {t.get("tag") for t in things if t.get("unlike")}, lambda p: Vector((-p.x, p.y, p.z))
+    for where, rim, out in [*OPENINGS, *((where, [left(p) for p in rim], left(out)) for where, rim, out in OPENINGS if where in unlike)]:
         middle = sum(rim, Vector()) / len(rim)
         hits = [everything.tree.ray_cast(middle + 1.06 * (p - middle) + 0.05 * out, out, 0.35)[2] for p in rim]
         down = [everything.tree.ray_cast(middle + 0.45 * (p - middle) + 0.2 * out, -out, 0.5) for p in [middle, *rim[::2]]]
@@ -70,6 +72,15 @@ def laid(skin, where, made, most=0.06):
     return made
 
 
+def fins_in(skin, where, corners, below=False, high=0.07, bars=3, **how):
+    """A radiator that ends level with the skin, over these places (x, z)."""
+    p = [(skin.up if below else skin.down)(x, z).translation.copy() for x, z in corners]
+    n = (p[1] - p[0]).cross(p[2] - p[0]).normalized()
+    n = n if (n.y > 0) != below else -n
+    m, flat = plane_of(p, n, 0.0)
+    return laid(skin, where, ([well(m, blunted(round_(flat)), high + 0.004)], radiator(p, n, margin=0.0, step=0.062, high=high, lift=-high + 0.002, bars=bars, frame=STEEL, fin=MACHINE, **how)))
+
+
 class Fitted:
     """The right side of a ship: its bodies by name, what is sunk into each, and all things that lie on them."""
 
@@ -83,16 +94,10 @@ class Fitted:
         self.holes[where] += made[0]
         self.things.extend(made[1])
 
-    def fins(self, where, corners, below=False, high=0.07, bars=3, **how):
-        """A radiator that ends level with the skin, over these places (x, z)."""
-        s = self.skin[where]
-        p = [(s.up if below else s.down)(x, z).translation.copy() for x, z in corners]
-        n = (p[1] - p[0]).cross(p[2] - p[0]).normalized()
-        n = n if (n.y > 0) != below else -n
-        m, flat = plane_of(p, n, 0.0)
-        self.holes[where].append(well(m, clipped(round_(flat), 0.10), high + 0.004))
-        noted(where, self.holes[where][-1:])
-        self.things.extend(radiator(p, n, margin=0.0, step=0.062, high=high, lift=-high + 0.002, bars=bars, frame=STEEL, fin=MACHINE, **how))
+    def fins(self, where, corners, **how):
+        made = fins_in(self.skin[where], where, corners, **how)
+        self.holes[where] += made[0]
+        self.things.extend(made[1])
 
     def lamp(self, where, x, z, below=False, strong=1.0, light=(8.0, 7.7, 7.2), cone=62):
         """One on the skin that shines back along it, and its twin on the left."""

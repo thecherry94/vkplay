@@ -156,7 +156,7 @@ Mounts holes_of(ShipKind kind, float armed, const vec3& aim, float kick, const A
         const vec3 looks = glm::normalize(glm::mix(-glm::normalize(vec3(crest[2])), level, between(0.62f, 0.90f, shine)));
         jack(add, crest, kLancerLance, {kLancerJacks, kLancerLance.wide / kLancerJacks}, hangs, &looks);
         add("lancer_lance", 3, glm::translate(glm::mat4(1), at) * in_fork(looks, vec3(crest[1])));
-        m.lasers[0] = m.lasers[1] = at + kLanceMouth * looks, m.bays[0] = m.bays[1] = vec3(crest * glm::vec4(0, 0.30f, -0.7f, 1));
+        m.beams = 1, m.lasers[0] = m.lasers[1] = at + kLanceMouth * looks, m.bays[0] = m.bays[1] = vec3(crest * glm::vec4(0, 0.30f, -0.7f, 1));
         const float out = -0.34f + 0.96f * comes(throw_), slid = kBarrelSlides * (between(0.66f, 0.95f, throw_) + 0.035f * std::sin(3.14159265f * between(0.88f, 1.0f, throw_)) - 0.13f * kick);
         const vec3 aims = way_of(has.guns[1], throw_);
         for (const int s : {0, 1}) {                        // the right one first. Across it x points down, so at the left z points ahead

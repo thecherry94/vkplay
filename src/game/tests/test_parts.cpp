@@ -123,6 +123,31 @@ void failures()
     }
 }
 
+// A Lancer has a lance on its crest and guns in its flanks, and each of them is a part of its own: the one that is out does not shoot, and the other shoots as before.
+void lance_or_guns()
+{
+    const ShipParts& parts = parts_of(ShipKind::Lancer);
+    std::vector<size_t> weapons;
+    for (size_t i = 0; i < parts.size(); ++i) if (parts[i].kind == PartKind::Weapon || parts[i].kind == PartKind::Laser || parts[i].kind == PartKind::Gun) weapons.push_back(i);
+    CHECK(weapons.size() == 2 && parts[weapons[0]].place.y > 1 && parts[weapons[1]].place.y < 0, "the lance, then the guns");
+    int whole[2] = {};
+    for (const int out : {-1, 0, 1}) {
+        World world;
+        std::vector<Event> events;
+        const uint32_t id = world_add(world, g_tuning, ShipKind::Lancer, 1, {}).id;
+        world_find(world, id)->armed = 1;
+        if (out >= 0) world_find(world, id)->parts[weapons[static_cast<size_t>(out)]] = 0;
+        for (int i = 0; i < 240; ++i) {
+            ShipInput in;
+            in.armed = in.first = in.second = true;
+            world_step(world, {}, g_tuning, std::vector<Command>{{id, in}}, events);
+        }
+        const int shines = static_cast<int>(std::ranges::count(events, Event::What::Laser, &Event::what)), shots = static_cast<int>(std::ranges::count(events, Event::What::GunShot, &Event::what));
+        if (out < 0) whole[0] = shines, whole[1] = shots;
+        CHECK(shines == (out == 0 ? 0 : whole[0]) && shots == (out == 1 ? 0 : whole[1]) && whole[0] > 0 && whole[1] > 0, "out: %d, %d steps of light and %d shots, whole %d and %d", out, shines, shots, whole[0], whole[1]);
+    }
+}
+
 void mends()
 {
     World world;
@@ -187,6 +212,6 @@ void breathes()
 int main()
 {
     if (const std::string wrong = hulls_load(VKPLAY_SOURCE_ASSETS "/game/hulls", g_tuning.hulls); !wrong.empty()) return std::printf("FAIL %s\n", wrong.c_str()), 1;
-    lists(), hits(), failures(), mends(), breathes();
+    lists(), hits(), failures(), lance_or_guns(), mends(), breathes();
     return all_checked("parts");
 }

@@ -40,6 +40,8 @@ How strong it is was measured with a pilot of our own, 150 fights each: three Sk
 
 **The quay in the hall.** The list of ships had always shown the corvette at her quay, whatever one looked at. The first picture of the Harrier's page was a beautiful picture of the Petrel.
 
+**Somebody else's pilot.** In the hall one looks through the ships, and the one on the pad becomes another each time. It keeps its number, since to everybody else it is still the player's. But what stands on the stage was remembered by that number alone: a fire, panes or a pilot that was there already was only moved. So whoever looked at the Gyrfalcon after the Harrier saw it with the Harrier's fire, panes and pilot, and a Sparrow that became a fighter kept its worn paint. Only the large hulls were right, because each kind has a list of its own. Now a thing remembers of which kind its ship was when it came (`follow` in {{file: src/scenes/space/fight_shown.cpp}}). The test {{file: src/scenes/space/test_shown.cpp}} needs no card: a stand-in for the renderer writes down what comes and goes, and after each change from one of eight ships to another the same things have to stand there as if he had come in it. 22 of 56 changes were wrong.
+
 ## Further reading
 
 - The plan and what comes next: `docs/superpowers/plans/2026-12-30-the-climb.md`.
