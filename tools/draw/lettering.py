@@ -33,11 +33,11 @@ def lettered(path):
     over = Image.new("RGBA", im.size, (0, 0, 0, 0))
     d = ImageDraw.Draw(over)
     w, h = im.size
-    d.text((58, 40), t["title"], font=font(74), fill=(244, 238, 224, 255))
-    for i, line in enumerate(wrapped(d, t["idea"], font(33, False), 860)):
-        d.text((60, 124 + 38 * i), line, font=font(33, False), fill=(214, 210, 200, 255))
-    long_ = f"{t['length']:g} m long" + (f", about {t['size_of']}" if t["size_of"] else "")
-    d.text((w - 60 - d.textlength(long_, font=font(33, False)), 56), long_, font=font(33, False), fill=(214, 210, 200, 255))
+    d.text((58, 40), t["title"], font=font(56), fill=(232, 230, 224, 255))
+    for i, line in enumerate(wrapped(d, t["idea"], font(29, False), 820)):
+        d.text((60, 104 + 34 * i), line, font=font(29, False), fill=(190, 190, 186, 255))
+    long_ = f"{t['size'][2]:g} m long, {t['size'][0]:g} m wide, {t['size'][1]:g} m high" + (f"  ({t['size_of']})" if t["size_of"] else "")
+    d.text((w - 60 - d.textlength(long_, font=font(29, False)), 52), long_, font=font(29, False), fill=(190, 190, 186, 255))
     # the small views, one beside the other at the lower edge
     x = 46
     for i in range(3):

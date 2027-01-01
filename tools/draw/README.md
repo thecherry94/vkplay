@@ -1,0 +1,35 @@
+# Drawing a ship before it is built
+
+Philipp, 2027-01-01: "In the future for any new ship and station designs: Can you create artistic illustrations of several variants for a new ship and present it to me before creating the actual in-game model. Then we can have discussions based on your
+drawings." About the first ones: "The designs are too stylized and many details are too exaggerated. What about the huge research library we can draw from?" They had ink along the edges, and each was built around one loud idea: a shield on a turntable,
+slats with cranks, a hull folded around a pin. So:
+
+**A drawing is a photograph of a ship that could fly beside ours tomorrow.** Look at the game first: `docs/book/figures/10-harrier.png`, `10-buzzard.png`, `10-shrike.png`, `10-gyrfalcon.png`, `10-lancer.png`. Then at the example.
+
+## Read before the first line
+
+In `docs/superpowers/research/ships/`: `elite_looks.md` (why Elite's ships look right, with their proportions) and `space_shapes.md` (ships that never see air) in full; of `chassis_design.md` the parts on silhouette, on where guns sit and on light, medium and
+heavy; of `second-draft.md` the tables of ships and raiders, for what the ship is there to do; for corvettes and larger `other_games_big_ships.md` and `deep_2_light_and_heavy.md` in `space-games/`. Say in the report which three findings shaped the design.
+
+## The ship
+
+1. **One hull.** From above a closed, broad shape with straight edges that fills most of its rectangle. Everything else is sunk into it or grows out of it. Write down length, width / length and height / length before the first point, and compare with the table in `elite_looks.md`.
+2. **Large flat planes that meet in two to four long creases** from the bow to the stern. In cross-section a flat lens or a flat octagon.
+3. **A shell, and what is below it**: calm painted armour above, a gap in shadow, a dark hull below.
+4. **The bow is cut**, blunt or notched. The seat lies low behind it, in flat panes in a frame.
+5. **Engines are blocks at the stern**, half under armour. Weapons are doors that lie flush, each a compartment of its own.
+6. **Calm.** Four fifths of the surface are plates and nothing else. Machinery shows in one or two places with straight borders. Two paints and one line of a third, which covers less than a twentieth.
+7. **True sizes.** A person is 1.8 m, a pane 0.5 to 1 m, a hatch 0.7 to 1.2, a lamp 0.2 to 0.3, a thruster 0.6 to 0.9, a railing 1.1, a deck 3. The barrel of a gun on a ship of 35 m is at most 0.35 thick and a seventh of the ship long. Nothing is made larger to be noticed.
+8. What one remembers is **where the mass sits**: wide or narrow, hunched or stretched, what stands apart and what is missing. That is also how variants differ. Never a mechanism on show, never an object from elsewhere, never a joke. If its idea needs a sentence to be believed, it is the wrong idea.
+9. Nobody builds a hull that splits along its middle, a wing without a reason, a part that hangs by a corner. Whatever is joined has a root, a collar or a beam. No violet. No ship of another game.
+
+**The test:** take away all details. Does the bare hull already look like a ship one would want to fly, or fear? If not, no detail helps.
+
+## The picture
+
+- `python3 tools/draw/plate_sheet.py out/draw/plates.png` once; then a script like `tools/draw/example_bulwark.py` (it shows all of it: a hull through cross-sections, a shell over it that is cut, a cabin, engines, doors, lamps).
+- Draft: `bash out/draw/draft.sh <script.py>` (half a minute, waits for its turn); from elsewhere with `VKPLAY_VIEW=-145,22` before it, which writes `<name>_-145.png`. At least from ahead, from behind and from below. Final: `bash out/draw/run.sh <script.py>`.
+- Title: its name and a letter, nothing else. `idea`: one or two plain sentences on what it is for and how it is built. At most three notes, none over the ship or another.
+- Shapes: `tools/space/shapes.py`, `facets.py` (`cage`, `chamfered`: **half** widths), `flowing.py` (`louvres`, `slots`, `jets`, `well`, `lip`, `outline`), `detail.py` (`Skin(...).hit(from, direction, along)` finds a place on a hull). What is cut into a shell: collect it, cut once.
+  A thing that does not show is usually inside another one.
+- Sheet of all: `python3 tools/draw/lettering.py sheet <out.jpg> <a.png> <b.png> ...`

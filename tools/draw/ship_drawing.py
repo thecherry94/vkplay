@@ -1,14 +1,15 @@
-"""Drawings of ships that do not exist yet, to talk about before anything is modelled. Philipp, 2027-01-01: "Can you create artistic illustrations of several variants for a new ship and present it to me before creating the actual in-game
-model. Then we can have discussions based on your drawings."
+"""Pictures of ships that do not exist yet, to talk about before anything is modelled. Philipp, 2027-01-01: "Can you create artistic illustrations of several variants for a new ship and present it to me before creating the actual in-game
+model. Then we can have discussions based on your drawings." And about the first ones, with ink along the edges and wide strokes: "The designs are too stylized and many details are too exaggerated."
 
-A drawing is a rough body out of a few dozen parts, seen by Blender on the processor (the graphics card is left alone) and painted over: wide strokes, ink along the edges, a sky, and words beside it. Nothing of it goes into the game.
+So a picture is what a photograph of the ship in the game would be: a rough body out of a few dozen parts, in the paints and with the plates of our ships (plate_sheet.py), one hard sun, a planet's faint light from the other side, lamps on the
+hull, and the game's own sky behind it. Blender draws it on the processor; the graphics card is left alone. Nothing of it goes into the game.
 
   blender --background --factory-startup --python <variant.py>        where variant.py is:
       import sys; sys.path[:0] = ["tools/draw", "tools/space"]
       from ship_drawing import *
       ship = [...]                                       # things out of shapes.py, facets.py, flowing.py; nose along -z, y up, metres
       draw("out/draw/gnat/a", ship, title="Gnat A", idea="One sentence.", length=7, size_of="a van", notes=[((x, y, z), "what that is"), ...], paints={...})
-writes a.png (1920 x 1080). At most three run at a time (out/draw/slot*), and none while out/draw/pause exists.
+writes a.png (1920 x 1080). VKPLAY_DRAFT=1: small and quick, for looking at a shape; VKPLAY_VIEW=140,20: from there instead, as <path>_140.png. At most three run at a time (out/draw/slot*), and none while out/draw/pause exists.
 """
 import fcntl
 import math
@@ -25,10 +26,11 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from shapes import SUBSTANCES, body, box, copy, cut, lathe, loft, mirrored, moved, pipe          # noqa: F401  (for the variants)
 
 W, H = 1920, 1080
-# What a part is of, by the names of shapes.py: colour and how metallic, how rough, how much it shines by itself.
-PAINTS = {"paint": ((0.42, 0.40, 0.36), 0.0, 0.45, 0), "metal": ((0.10, 0.10, 0.11), 0.2, 0.5, 0), "dark": ((0.030, 0.031, 0.034), 0.2, 0.6, 0), "orange": ((0.55, 0.10, 0.03), 0.0, 0.45, 0), "rubber": ((0.055, 0.057, 0.062), 0.0, 0.6, 0),
-          "steel": ((0.36, 0.37, 0.38), 0.9, 0.35, 0), "duct": ((0.16, 0.155, 0.15), 0.7, 0.5, 0), "copper": ((0.50, 0.22, 0.09), 0.9, 0.35, 0), "glass": ((0.03, 0.07, 0.10), 0.0, 0.05, 0), "glow": ((1.0, 0.45, 0.14), 0, 1, 14),
-          "light": ((1.0, 0.92, 0.78), 0, 1, 10), "red": ((1.0, 0.08, 0.05), 0, 1, 8), "bay": ((0.05, 0.05, 0.055), 0.3, 0.6, 0)}
+# What a part is of, by the names of shapes.py: colour, how metallic, how rough, how much it shines by itself. The colours are those of our raiders; the Watch is grey and blue, Kestrel's ships light grey.
+PAINTS = {"paint": ((0.245, 0.228, 0.195), 0.25, 0.42, 0), "metal": ((0.046, 0.046, 0.047), 0.25, 0.46, 0), "dark": ((0.022, 0.022, 0.023), 0.2, 0.50, 0), "orange": ((0.225, 0.026, 0.014), 0.2, 0.44, 0), "rubber": ((0.03, 0.03, 0.032), 0.0, 0.7, 0),
+          "steel": ((0.34, 0.34, 0.34), 0.95, 0.36, 0), "duct": ((0.16, 0.155, 0.15), 0.8, 0.45, 0), "copper": ((0.42, 0.20, 0.10), 1.0, 0.42, 0), "glass": ((0.02, 0.025, 0.03), 0.0, 0.05, 0), "glow": ((1.0, 0.40, 0.11), 0, 1, 18),
+          "light": ((1.0, 0.78, 0.52), 0, 1, 30), "red": ((1.0, 0.05, 0.03), 0, 1, 14), "bay": ((0.040, 0.040, 0.040), 0.1, 0.8, 0), "seat": ((0.03, 0.03, 0.03), 0, 0.8, 0), "helmet": ((0.5, 0.5, 0.48), 0, 0.4, 0), "visor": ((0.02, 0.02, 0.02), 0.5, 0.1, 0),
+          "heat": ((0.20, 0.12, 0.08), 0.9, 0.4, 0), "gap": ((0.006, 0.006, 0.006), 0, 0.9, 0), "blanket": ((0.45, 0.33, 0.12), 0.9, 0.4, 0), "edge": ((0.40, 0.39, 0.37), 0.9, 0.35, 0)}
 
 
 def wait_for_a_place():
@@ -45,6 +47,16 @@ def wait_for_a_place():
         time.sleep(2)
 
 
+LAMPS = []                         # (place, where to, how far it reaches): said by `lamp`
+
+
+def lamp(m, size=0.10, reach=3.0):
+    """A small lamp on the skin that shines back along it. m: where, from Skin.hit (detail.py): y out of the skin, z along it. Returns its things."""
+    from flowing import lamp_of, small_lamp
+    LAMPS.append((*lamp_of(m, size), reach))
+    return small_lamp(m, size)
+
+
 def material(name, colour, metal, rough, shines):
     m = bpy.data.materials.get(name) or bpy.data.materials.new(name)
     m.use_nodes = True
@@ -57,46 +69,56 @@ def material(name, colour, metal, rough, shines):
         l.new(e.outputs[0], out.inputs[0])
         return m
     p = n.new("ShaderNodeBsdfPrincipled")
-    p.inputs["Metallic"].default_value, p.inputs["Roughness"].default_value = metal, rough
-    at = n.new("ShaderNodeTexCoord")
-    # plates of different size, each a little lighter or darker, and wear that runs back along the ship
-    plates, wear = n.new("ShaderNodeTexBrick"), n.new("ShaderNodeTexNoise")
-    turn = n.new("ShaderNodeMapping")
-    turn.inputs["Rotation"].default_value = (0, math.radians(90), 0)
-    l.new(at.outputs["Object"], turn.inputs[0]), l.new(turn.outputs[0], plates.inputs["Vector"])
-    plates.inputs["Scale"].default_value = plate_scale
-    plates.inputs["Mortar Size"].default_value, plates.inputs["Bias"].default_value = 0.008, 0.0
-    plates.inputs["Brick Width"].default_value, plates.inputs["Row Height"].default_value = 1.15, 0.52
-    c = np.array(colour)
-    for key, k in (("Color1", 0.90), ("Color2", 1.10), ("Mortar", 0.35)):
-        plates.inputs[key].default_value = (*np.clip(c * k, 0, 1), 1)
-    wear.inputs["Scale"].default_value = 1.7 * plate_scale
-    mix, ramp = n.new("ShaderNodeMix"), n.new("ShaderNodeValToRGB")
-    ramp.color_ramp.elements[0].position, ramp.color_ramp.elements[1].position = 0.42, 0.72
-    mix.data_type, mix.blend_type = "RGBA", "MULTIPLY"
-    mix.inputs[0].default_value = 0.35
-    l.new(at.outputs["Object"], wear.inputs["Vector"]), l.new(wear.outputs[0], ramp.inputs[0]), l.new(plates.outputs[0], mix.inputs[6]), l.new(ramp.outputs[0], mix.inputs[7]), l.new(mix.outputs[2], p.inputs["Base Color"])
+    p.inputs["Metallic"].default_value, p.inputs["Roughness"].default_value, p.inputs["Base Color"].default_value = metal, rough, (*colour, 1)
+    if name == "glass":                                                          # thin, a little tinted: what lies behind it shows
+        through, either, facing = n.new("ShaderNodeBsdfTransparent"), n.new("ShaderNodeMixShader"), n.new("ShaderNodeFresnel")
+        through.inputs[0].default_value, facing.inputs["IOR"].default_value = (0.42, 0.46, 0.50, 1), 1.9
+        l.new(facing.outputs[0], either.inputs[0]), l.new(through.outputs[0], either.inputs[1]), l.new(p.outputs[0], either.inputs[2]), l.new(either.outputs[0], out.inputs[0])
+        return m
     l.new(p.outputs[0], out.inputs[0])
+    at = n.new("ShaderNodeNewGeometry").outputs["Position"]
+    edge = n.new("ShaderNodeBevel")                                              # no edge is as sharp as a knife: it catches light
+    edge.samples, edge.inputs["Radius"].default_value = 4, 0.022 * plate_scale
+    l.new(edge.outputs[0], p.inputs["Normal"])
+    if name not in ("paint", "metal", "orange", "dark"):
+        return m
+    where, sheet, parts = n.new("ShaderNodeMapping"), n.new("ShaderNodeTexImage"), n.new("ShaderNodeSeparateColor")
+    sheet.image = bpy.data.images.load(os.path.abspath("out/draw/plates.png"), check_existing=True)
+    sheet.image.colorspace_settings.name = "Non-Color"
+    sheet.projection, sheet.projection_blend = "BOX", 0.0
+    where.inputs["Scale"].default_value = (1 / (16.0 * plate_scale),) * 3
+    where.inputs["Location"].default_value = (0.5, 0.13, 0.31)
+    l.new(at, where.inputs[0]), l.new(where.outputs[0], sheet.inputs[0]), l.new(sheet.outputs[0], parts.inputs[0])
+    def sum_of(how, a, b, clamp=False):
+        q = n.new("ShaderNodeMath")
+        q.operation, q.use_clamp = how, clamp
+        for i, x in enumerate((a, b)):
+            if isinstance(x, (int, float)):
+                q.inputs[i].default_value = x
+            else:
+                l.new(x, q.inputs[i])
+        return q.outputs[0]
+    # dirt that runs back along the ship, hardly to be seen, and large soft differences
+    def spots(scale, along, detail):
+        q, t = n.new("ShaderNodeMapping"), n.new("ShaderNodeTexNoise")
+        q.inputs["Scale"].default_value = (scale, scale, scale * along)
+        t.inputs["Scale"].default_value, t.inputs["Detail"].default_value = 1.0, detail
+        l.new(at, q.inputs[0]), l.new(q.outputs[0], t.inputs["Vector"])
+        return t.outputs[0]
+    streaks, clouds = spots(2.2 / plate_scale, 0.07, 4), spots(0.5 / plate_scale, 1.0, 3)
+    tone = sum_of("MULTIPLY", sum_of("DIVIDE", parts.outputs[0], 0.8), sum_of("SUBTRACT", 1.16, sum_of("ADD", sum_of("MULTIPLY", streaks, 0.22), sum_of("MULTIPLY", clouds, 0.12))))
+    shade = n.new("ShaderNodeVectorMath")
+    shade.operation = "SCALE"
+    shade.inputs[0].default_value = colour
+    l.new(tone, shade.inputs["Scale"]), l.new(shade.outputs[0], p.inputs["Base Color"])
+    l.new(sum_of("ADD", rough - 0.5 - 0.06, sum_of("ADD", parts.outputs[2], sum_of("MULTIPLY", clouds, 0.12)), True), p.inputs["Roughness"])
+    bump = n.new("ShaderNodeBump")
+    bump.inputs["Strength"].default_value, bump.inputs["Distance"].default_value = 0.8, 0.010 * plate_scale
+    l.new(parts.outputs[1], bump.inputs["Height"]), l.new(edge.outputs[0], bump.inputs["Normal"]), l.new(bump.outputs[0], p.inputs["Normal"])
     return m
 
 
-plate_scale = 0.5
-
-
-def flat(name, node):
-    """A material that shows a number instead of light: for finding edges."""
-    m = bpy.data.materials.new(name)
-    m.use_nodes = True
-    n, l = m.node_tree.nodes, m.node_tree.links
-    n.clear()
-    out, e = n.new("ShaderNodeOutputMaterial"), n.new("ShaderNodeEmission")
-    node(n, l, e)
-    l.new(e.outputs[0], out.inputs[0])
-    return m
-
-
-def to_srgb(a):
-    return np.where(a <= 0.0031308, 12.92 * a, 1.055 * np.maximum(a, 1e-9) ** (1 / 2.4) - 0.055)
+plate_scale = 1.0
 
 
 def pixels(path):
@@ -108,6 +130,20 @@ def pixels(path):
     return a
 
 
+def shown(a):
+    """Light as a screen shows it: the curve of the game (Khronos' neutral one, tonemap.slang), then sRGB."""
+    low = a.min(axis=2, keepdims=True)
+    a = a - np.where(low < 0.08, low - 6.25 * low * low, 0.04)
+    peak = a.max(axis=2, keepdims=True)
+    start = 0.8 - 0.04
+    d = 1 - start
+    new = 1 - d * d / np.maximum(peak + d - start, 1e-6)
+    grey = 1 - 1 / (0.15 * np.maximum(peak - new, 0) + 1)
+    b = a * new / np.maximum(peak, 1e-6)
+    a = np.clip(np.where(peak < start, a, b * (1 - grey) + new * grey), 0, 1)
+    return np.where(a <= 0.0031308, 12.92 * a, 1.055 * np.maximum(a, 1e-9) ** (1 / 2.4) - 0.055)
+
+
 def box_mean(a, r):
     """The mean of the square around every pixel."""
     p = np.pad(a, ((r + 1, r), (r + 1, r)) + ((0, 0),) * (a.ndim - 2), mode="edge").cumsum(0).cumsum(1)
@@ -115,61 +151,34 @@ def box_mean(a, r):
     return (p[k:, k:] - p[:-k, k:] - p[k:, :-k] + p[:-k, :-k]) / (k * k)
 
 
-def strokes(a, r):
-    """Kuwahara's filter: each pixel takes the colour of the calmest of the four squares beside it. What is left looks laid on with a wide brush."""
-    a, q = np.pad(a, ((r, r), (r, r), (0, 0)), mode="edge"), r           # or what is at one edge comes in at the other
-    grey = a.mean(axis=2)
-    m, m1, m2 = box_mean(a.astype(np.float64), r // 2), box_mean(grey.astype(np.float64), r // 2), box_mean((grey ** 2).astype(np.float64), r // 2)
-    v = np.maximum(m2 - m1 ** 2, 0)
-    s = r // 2
-    best, out = np.full(grey.shape, 1e9), np.zeros_like(a, dtype=np.float64)
-    for dy in (-s, s):
-        for dx in (-s, s):
-            vs, ms = np.roll(v, (dy, dx), (0, 1)), np.roll(m, (dy, dx), (0, 1))
-            k = vs < best
-            best[k], out[k] = vs[k], ms[k]
-    return out[q:-q, q:-q]
-
-
-def noise(shape, step, rng):
-    """Soft clouds, from a coarse grid of chance."""
-    h, w = shape
-    g = rng.random((h // step + 3, w // step + 3))
-    y, x = np.arange(h) / step, np.arange(w) / step
-    i, j = y.astype(int), x.astype(int)
-    fy, fx = (y - i)[:, None], (x - j)[None]
-    fy, fx = fy * fy * (3 - 2 * fy), fx * fx * (3 - 2 * fx)
-    a, b, c, d = g[i][:, j], g[i][:, j + 1], g[i + 1][:, j], g[i + 1][:, j + 1]
-    return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy
-
-
-def sky(rng, tint):
-    """A painted sky: clouds of two colours, a few stars, a limb of a planet. tint: (colour of the clouds, colour beside it, colour of the planet)."""
-    y, x = np.mgrid[0:H, 0:W]
-    c = sum(noise((H, W), s, rng) / (k + 1) for k, s in enumerate((420, 190, 80, 36)))
-    c = (c - c.min()) / np.ptp(c)
-    d = noise((H, W), 300, rng)
-    base = np.array((0.018, 0.022, 0.034))
-    a = base + (np.clip(c - 0.45, 0, 1) ** 1.6)[..., None] * 0.9 * (np.array(tint[0]) * d[..., None] + np.array(tint[1]) * (1 - d[..., None]))
-    r, cx, cy = 1500, W * 1.02, H * 2.02
-    far = np.hypot(x - cx, y - cy)
-    inside, edge = np.clip((r - far) / 3, 0, 1), np.exp(-np.abs(far - r) / 26) * (far > r - 60)
-    land = np.array(tint[2]) * (0.35 + 0.9 * noise((H, W), 130, rng) * noise((H, W), 47, rng))[..., None] * np.clip((r - far) / 420, 0.10, 0.5)[..., None]
-    a = a * (1 - inside[..., None]) + land * inside[..., None] + edge[..., None] * np.array(tint[2]) * 0.55
-    a = strokes(np.clip(a, 0, 1), 15)
-    for _ in range(420):
-        i, j, s = rng.integers(2, H - 3), rng.integers(2, W - 3), rng.random() ** 6
-        if inside[i, j] < 0.1:
-            a[i:i + 1 + (s > 0.15), j:j + 1 + (s > 0.15)] += 0.10 + 0.8 * s
+def sky(seed):
+    """A picture of the game's own sky (out/draw/sky/*.png), or stars on black as long as there is none."""
+    import glob
+    found = sorted(glob.glob("out/draw/sky/*.png"))
+    if found:
+        return pixels(found[seed % len(found)])[..., :3].astype(np.float64)
+    rng = np.random.default_rng(seed)
+    a = np.full((H, W, 3), 0.012)
+    for _ in range(900):
+        i, j, s = rng.integers(2, H - 3), rng.integers(2, W - 3), rng.random() ** 8
+        a[i, j] += 0.12 + 0.85 * s
+        if s > 0.4:
+            a[i, j + 1] += 0.3 * s
+            a[i + 1, j] += 0.3 * s
     return np.clip(a, 0, 1)
 
 
-def draw(path, ship, title, idea, length, size_of="", notes=(), paints=None, view=(-52, 20), side=True, seed=1, tint=((0.10, 0.24, 0.34), (0.34, 0.10, 0.07), (0.20, 0.36, 0.52)), sun=(-38, 42), plates=None, fov=32, shift=(0.03, 0.055)):
-    """ship: all its things, both sides. view: from where, degrees around it (0 before its bow, negative at its left) and above it. notes: a place on the ship and a few words. paints: {substance: (colour, metal, rough, shines)} instead of PAINTS.
-    plates: how many to a metre, about; else by its length. side: small drawings from the side, above and ahead at the lower edge. shift: moves the ship in the picture, in shares of it."""
+def draw(path, ship, title, idea, length, size_of="", notes=(), paints=None, view=(-52, 20), side=True, seed=0, sun=(-28, 40), fill=(0.55, 0.68, 1.0), plates=None, fov=28, shift=(0.03, 0.03)):
+    """ship: all its things, both sides. view: from where, degrees around it (0 before its bow, negative at its left) and above it. sun: where the sun stands, counted from there. notes: a place on the ship and a few words.
+    paints: {substance: (colour, metal, rough, shines)} instead of PAINTS. plates: how large they are, 1 as on a fighter of 26 m; else by its length. fill: the colour of the planet's faint light from the other side.
+    side: small pictures from the side, above and ahead at the lower edge. shift: moves the ship in the picture, in shares of it. seed: which sky."""
     global plate_scale
-    place = wait_for_a_place()                                       # noqa: F841  (kept until the program ends)
-    plate_scale = plates or 5.0 / max(length, 4)
+    draft = bool(os.environ.get("VKPLAY_DRAFT"))
+    if os.environ.get("VKPLAY_VIEW"):                                # "140,20": from somewhere else, to look at the other side; written beside the picture
+        view = tuple(float(q) for q in os.environ["VKPLAY_VIEW"].split(","))
+        path, side = f"{path}_{view[0]:g}", False
+    place = None if draft else wait_for_a_place()                    # noqa: F841  (kept until the program ends)
+    plate_scale = plates or min(max((length / 26) ** 0.6, 0.55), 4)
     for name, what in {**PAINTS, **(paints or {})}.items():
         material(name, *what)
     scene = bpy.context.scene
@@ -180,32 +189,41 @@ def draw(path, ship, title, idea, length, size_of="", notes=(), paints=None, vie
     for t in ship:
         v = np.array([(t.matrix_world @ p.co)[:] for p in t.data.vertices])
         low, high = np.minimum(low, v.min(axis=0)), np.maximum(high, v.max(axis=0))
-        for p in t.data.polygons:
-            p.use_smooth = False
-        t.pass_index = random.Random(t.name).randrange(1, 250)
     middle, reach = Vector((low + high) / 2), float(np.linalg.norm(high - low)) / 2
     world = bpy.data.worlds.new("sky")
     scene.world, world.use_nodes = world, True
-    world.node_tree.nodes["Background"].inputs[0].default_value, world.node_tree.nodes["Background"].inputs[1].default_value = (0.16, 0.24, 0.36, 1), 0.55
-    def lamp(around, up, strong, colour, soft):
-        l = bpy.data.lights.new("sun", "SUN")
-        l.energy, l.color, l.angle = strong, colour, soft
-        o = bpy.data.objects.new("sun", l)
+    back = world.node_tree.nodes["Background"]
+    back.inputs[0].default_value = (0.30, 0.42, 0.62, 1)
+    lit = []
+    def shines(around, up, strong, colour, soft):
+        q = bpy.data.lights.new("sun", "SUN")
+        q.energy, q.color, q.angle = strong, colour, soft
+        o = bpy.data.objects.new("sun", q)
         a, e = math.radians(around), math.radians(up)
-        to = Vector((math.sin(a) * math.cos(e), math.sin(e), -math.cos(a) * math.cos(e)))
-        o.rotation_euler = to.to_track_quat("Z", "Y").to_euler()
+        o.rotation_euler = Vector((math.sin(a) * math.cos(e), math.sin(e), -math.cos(a) * math.cos(e))).to_track_quat("Z", "Y").to_euler()
         scene.collection.objects.link(o)
-    lamp(view[0] + sun[0], sun[1], 5.2, (1.0, 0.93, 0.82), 0.02), lamp(view[0] + 160, 18, 1.8, (0.45, 0.66, 1.0), 0.1)
+        lit.append(o)
+    def light(around, photo):
+        """photo: one hard sun and next to nothing else; if not, soft light from everywhere, in which a shape can be read."""
+        for o in lit:
+            bpy.data.objects.remove(o)
+        lit.clear()
+        back.inputs[1].default_value = 0.030 if photo else 0.55
+        shines(around + sun[0], sun[1], 7.5 if photo else 4.0, (1.0, 0.95, 0.88), 0.006), shines(around + 150, -25, 0.50 if photo else 0.8, fill, 0.9)
+    for at, way, far in LAMPS:
+        q = bpy.data.lights.new("lamp", "SPOT")
+        q.energy, q.color, q.spot_size, q.spot_blend, q.shadow_soft_size = 26 * far * far / 9, (1.0, 0.72, 0.42), math.radians(95), 0.8, 0.05
+        o = bpy.data.objects.new("lamp", q)
+        o.matrix_world = Matrix.Translation(at) @ (-Vector(way)).to_track_quat("Z", "Y").to_matrix().to_4x4()
+        scene.collection.objects.link(o)
     cam = bpy.data.objects.new("camera", bpy.data.cameras.new("camera"))
     scene.collection.objects.link(cam)
     scene.camera = cam
     r = scene.render
     r.engine, r.threads_mode, r.threads = "CYCLES", "FIXED", 3
-    scene.cycles.device, scene.cycles.use_denoising, scene.cycles.max_bounces = "CPU", True, 4
-    r.film_transparent, scene.view_settings.view_transform = True, "Standard"
-    r.image_settings.file_format, r.image_settings.color_mode, r.image_settings.color_depth = "PNG", "RGBA", "16"
-    normal = flat("normals", lambda n, l, e: (lambda g, m: (setattr(m, "operation", "MULTIPLY_ADD"), m.inputs[1].__setattr__("default_value", (0.5,) * 3), m.inputs[2].__setattr__("default_value", (0.5,) * 3), l.new(g.outputs["Normal"], m.inputs[0]), l.new(m.outputs[0], e.inputs[0])))(n.new("ShaderNodeNewGeometry"), n.new("ShaderNodeVectorMath")))
-    deep = flat("depths", lambda n, l, e: (lambda c, m: (setattr(m, "operation", "DIVIDE"), m.inputs[1].__setattr__("default_value", 8 * reach), l.new(c.outputs["View Distance"], m.inputs[0]), l.new(m.outputs[0], e.inputs[0])))(n.new("ShaderNodeCameraData"), n.new("ShaderNodeMath")))
+    scene.cycles.device, scene.cycles.use_denoising, scene.cycles.max_bounces = "CPU", True, 5
+    r.film_transparent = True
+    r.image_settings.file_format, r.image_settings.color_mode, r.image_settings.color_depth = "OPEN_EXR", "RGBA", "16"
     def look(around, up, size, samples, name, ortho=None, moved_by=(0, 0)):
         a, e = math.radians(around), math.radians(up)
         to = Vector((math.sin(a) * math.cos(e), math.sin(e), -math.cos(a) * math.cos(e)))
@@ -220,47 +238,30 @@ def draw(path, ship, title, idea, length, size_of="", notes=(), paints=None, vie
         z = to.normalized()
         x = above.cross(z).normalized()
         cam.matrix_world = Matrix.Translation(cam.location) @ Matrix((x, z.cross(x), z)).transposed().to_4x4()
-        out = []
-        for what, override, many in (("light", None, samples), ("normals", normal, 1), ("depths", deep, 1)):
-            bpy.context.view_layer.material_override = override
-            scene.cycles.samples, scene.cycles.use_denoising = many, override is None
-            r.filter_size = 1.2 if override is None else 0.01
-            r.filepath = os.path.abspath(f"{path}_{name}_{what}.png")
-            bpy.ops.render.render(write_still=True)
-            out.append(pixels(r.filepath))
-            os.remove(r.filepath)
-        return out
-    def inked(light, normals, depths, wide):
-        """Painted and inked, with how much of each pixel is ship."""
-        cover = light[..., 3:]
-        c = light[..., :3]
-        solid = np.where(cover > 0, c, 0)
-        painted = strokes(np.clip(solid, 0, 1), 9 if wide else 3)
-        painted = 0.62 * painted + 0.38 * np.clip(solid, 0, 1)
-        n, d = normals[..., :3], depths[..., 0] * normals[..., 3]
-        turn = sum(np.abs(np.roll(n, s, k) - n).sum(axis=2) for k in (0, 1) for s in (1,))
-        step = sum(np.abs(np.roll(d, s, k) - d) for k in (0, 1) for s in (1,))
-        ink = np.clip(1.3 * np.clip(turn - 0.18, 0, 1) + 90 * np.clip(step - 0.004, 0, 0.02), 0, 1)
-        hull = np.abs(np.roll(cover[..., 0], 1, 0) - cover[..., 0]) + np.abs(np.roll(cover[..., 0], 1, 1) - cover[..., 0])
-        ink = np.maximum(ink, np.clip(hull, 0, 1))
-        if wide:
-            ink = np.clip(1.5 * box_mean(ink, 1), 0, 1)
-        return painted * (1 - 0.88 * ink[..., None]), np.maximum(cover, ink[..., None] * 0.9)
-    rng = np.random.default_rng(seed)
-    a = sky(rng, tint)
-    painted, cover = inked(*look(*view, (W, H), 48, "main", moved_by=shift), True)
-    glow = np.clip(painted - 0.75, 0, 1)
-    a = a * (1 - cover) + painted * cover
-    a += 1.1 * box_mean(box_mean(glow * cover, 14), 14)
+        light(around if abs(up) < 80 else -60, ortho is None)
+        scene.cycles.samples = samples
+        r.filepath = os.path.abspath(f"{path}_{name}.exr")
+        bpy.ops.render.render(write_still=True)
+        out = pixels(r.filepath)
+        os.remove(r.filepath)
+        return np.maximum(out[..., :3], 0), np.clip(out[..., 3:], 0, 1)
+    size = (W // 2, H // 2) if draft else (W, H)
+    a, cover = look(*view, size, 24 if draft else 110, "main", moved_by=shift)
+    if draft:
+        a, cover = (np.repeat(np.repeat(q, 2, 0), 2, 1) for q in (a, cover))
+    # what is very bright spills a little, as it does in the game's lens
+    hot = np.clip(a - 1.2, 0, 12)
+    spill = sum(box_mean(box_mean(hot, k), k) * f for k, f in ((4, 0.10), (20, 0.08), (70, 0.05)))
+    a = np.clip(sky(seed) * (1 - cover) + shown(a + spill) * np.maximum(cover, np.clip(4 * spill, 0, 1)), 0, 1)
     from bpy_extras.object_utils import world_to_camera_view
     where = [(world_to_camera_view(scene, cam, Vector(p)), words) for p, words in notes]
-    a *= (0.94 + 0.12 * noise((H, W), 3, rng))[..., None]                       # the tooth of the paper
     strip = []
     if side:
         for around, up, name in ((90, 0, "side"), (0, 90, "above"), (0, 0, "ahead")):
-            strip.append(inked(*look(around, up, (520, 260), 16, name, ortho=2.75 * reach), False))
-    np.savez_compressed(path + ".npz", a=(255 * np.clip(to_srgb(np.clip(a, 0, 1)), 0, 1)).astype(np.uint8), **{f"s{i}": (255 * np.clip(to_srgb(np.clip(p, 0, 1)), 0, 1)).astype(np.uint8) for i, (p, c) in enumerate(strip)},
-                        **{f"c{i}": (255 * np.clip(c[..., 0], 0, 1)).astype(np.uint8) for i, (p, c) in enumerate(strip)}, where=np.array([(p.x * W, (1 - p.y) * H) for p, _ in where]).reshape(-1, 2))
+            p, c = look(around, up, (728, 364), 12 if draft else 32, name, ortho=2.5 * reach)
+            strip.append((shown(p), c))
+    byte = lambda q: (255 * np.clip(q, 0, 1) + 0.5).astype(np.uint8)
+    np.savez_compressed(path + ".npz", a=byte(a), **{f"s{i}": byte(p) for i, (p, c) in enumerate(strip)}, **{f"c{i}": byte(c[..., 0]) for i, (p, c) in enumerate(strip)}, where=np.array([(p.x * W, (1 - p.y) * H) for p, _ in where]).reshape(-1, 2))
     import json
     import subprocess
     with open(path + ".json", "w") as f:
