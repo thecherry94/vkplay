@@ -204,6 +204,8 @@ private:
     struct Evening { double credits, owes; std::chrono::steady_clock::time_point from; };
     std::optional<Evening> evening_;            // how it began, in a window
     bool harrier_ = false, shrike_ = false, gyrfalcon_ = false, buzzard_ = false, lancer_ = false;
+    int poses_ = -1;                    // --set poses: which kind of ship stands there alone
+    uint32_t posed_ = 0;
     int ends_ = 0;
     float apart_ = 1;
     ShipKind stood_ = ShipKind::Sparrow;        // in the hall, in the last picture
@@ -322,7 +324,13 @@ void SpaceScene::begin()
     if (visit_ == 4) {                  // two raiders without a pilot stand before the ship, to be looked at from close by
         const Ship me = *world_find(fight_.world, fight_.player);
         const auto put = [&](ShipKind kind, const dvec3& at, double turned) { world_add(fight_.world, tuning_, kind, kTheirs, me.place + me.facing * (at * static_cast<double>(apart_)), me.facing * glm::angleAxis(glm::radians(turned), dvec3(0, 1, 0))); };
-        if (raiders_ == 5) put(ShipKind::Shrike, {-17, 6, -52}, 40), put(ShipKind::Gyrfalcon, {17, 5, -50}, -35);
+        if (poses_ >= 0 && poses_ < static_cast<int>(kShipKinds)) {             // one ship of any kind, as it stands in a yard: to be looked at from all sides (photo=)
+            const auto kind = static_cast<ShipKind>(poses_);
+            const bool raider = kind == ShipKind::Light || kind == ShipKind::Heavy || kind == ShipKind::Caracara || (kind >= ShipKind::Lancer && kind <= ShipKind::Bulwark);
+            const dvec3 at = me.place + me.facing * dvec3(0, 150, capital(kind) ? -700 : -300);
+            posed_ = capital(kind) ? capital_add(fight_.world, tuning_, kind, raider ? kTheirs : kOurs, at, me.facing) : world_add(fight_.world, tuning_, kind, raider ? kTheirs : kOurs, at, me.facing).id;
+            std::erase_if(fight_.world.ships, [&](const Ship& o) { return o.id != fight_.player && o.id != posed_ && o.rides != posed_; });            // or somebody shoots at it
+        } else if (raiders_ == 5) put(ShipKind::Shrike, {-17, 6, -52}, 40), put(ShipKind::Gyrfalcon, {17, 5, -50}, -35);
         else if (raiders_ > 0) put(ShipKind::Lancer, {17, 7, -22}, -35), put(ShipKind::Gnat, {4, 8, -20}, 150), put(ShipKind::Gnat, {-3, 11, -26}, 200), put(ShipKind::Bulwark, {-32, 9, -55}, 215);
         else put(ShipKind::Light, {17, 7, -22}, -35), put(ShipKind::Light, {4, 12, -58}, 150), put(ShipKind::Heavy, {-32, 9, -55}, 215);
     } else if (capital_ > 0) {
@@ -457,6 +465,7 @@ bool SpaceScene::set(std::string_view name, float value)
     if (name == "photo_around") return photo_.around = value, true;
     if (name == "photo_up") return photo_.up = value, true;
     if (name == "photo_along") return photo_.along = value, true;
+    if (name == "poses") return poses_ = static_cast<int>(value), true;      // with visit=4: the ship of that number in ShipKind, alone
     if (name == "photo_theirs") return photo_.theirs = value > 0, true;
     if (name == "photo_fov") return photo_.fov = std::clamp(static_cast<double>(value), 5.0, 90.0), true;
     if (name == "close") return close_ = static_cast<int>(value), true;
@@ -1383,7 +1392,11 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
         const dvec3 off = photo_.far * dvec3(std::sin(a) * std::cos(e), std::sin(e), -std::cos(a) * std::cos(e));            // 0: before its bow
         dvec3 place = last_place_;
         glm::dquat facing = last_facing_;
-        if (photo_.theirs) {
+        if (Ship* posed = posed_ ? world_find(fight_.world, posed_) : nullptr) {            // it turns before the camera, which so always has the sun behind it
+            posed->facing = before_.ships.empty() ? posed->facing : me->facing * glm::angleAxis(a - glm::radians(70.0), dvec3(0, 1, 0)), posed->speed = posed->spin = {};
+            if (Ship* was = world_find(before_, posed_)) was->facing = posed->facing, was->place = posed->place;
+            place = posed->place, facing = posed->facing;
+        } else if (photo_.theirs) {
             const Ship* of = nullptr;
             for (const Ship& s : fight_.world.ships) if (s.side == kTheirs && flies(s.kind) && (!of || glm::distance(s.place, me->place) < glm::distance(of->place, me->place))) of = &s;
             if (const Ship* was = of ? world_find(before_, of->id) : nullptr) place = glm::mix(was->place, of->place, static_cast<double>(part)), facing = glm::normalize(glm::slerp(was->facing, of->facing, static_cast<double>(part)));
@@ -1669,7 +1682,7 @@ std::unique_ptr<Scene> make_space_scene() { return std::make_unique<SpaceScene>(
 
 std::string space_settings_help()
 {
-    return "  bot            0 or 1: somebody else flies the player's ship\n  photo          metres from which a camera beside his ship looks at it; photo_around and photo_up: degrees, 0 is before its bow; photo_along: metres back along it; photo_fov; photo_theirs=1: beside the raider who is closest to him\n  sharpness      0: as many lines are drawn as the card has time for, as in a window (key L); 1 all of the screen, 2 960, 3 720, 4 540\n  fuel           0 to 1: how full his tank is; said later than at the start (fuel=0.3@20)\n  power          1 to 4 press that key: more for the engines, the weapons, the shield, or evenly; 0 lets go\n  point          the weapons point that far to the right, in halves of the picture's height, without turning the ship\n  keys           0 or 1: all keys are listed, as with K\n  burst          1 presses the key for a burst ahead, 2 to the right, 3 to the left; 0 lets go (burst=1@100 burst=0@110)\n  look, look_up  degrees to the left and up that the head is turned\n  hurts          1: parts of his ship and of the target are hurt, to look at\n  close          1 to 4: his ship from close by: the belly, the belly from ahead, an engine from ahead, an engine from behind; 0: not\n  trigger        1: the laser is held, 2: the gun\n  weapons        0 or 1: they are out, or in, as with F\n  seed           which rocks and whose luck\n  first_person   0 or 1: from the nose\n  hud            0 or 1\n  again          1: another round begins, with other rocks\n  reactor, dish  0: that of the raiders' nest bursts, from then on\n  bursts         seconds from one explosion before the ship to the next; 0: none\n"
+    return "  bot            0 or 1: somebody else flies the player's ship\n  photo          metres from which a camera beside his ship looks at it; photo_around and photo_up: degrees, 0 is before its bow; photo_along: metres back along it; photo_fov; photo_theirs=1: beside the raider who is closest to him\n  poses          with visit=4: one ship of that number (ShipKind in world.h) stands there alone, and photo looks at it\n  sharpness      0: as many lines are drawn as the card has time for, as in a window (key L); 1 all of the screen, 2 960, 3 720, 4 540\n  fuel           0 to 1: how full his tank is; said later than at the start (fuel=0.3@20)\n  power          1 to 4 press that key: more for the engines, the weapons, the shield, or evenly; 0 lets go\n  point          the weapons point that far to the right, in halves of the picture's height, without turning the ship\n  keys           0 or 1: all keys are listed, as with K\n  burst          1 presses the key for a burst ahead, 2 to the right, 3 to the left; 0 lets go (burst=1@100 burst=0@110)\n  look, look_up  degrees to the left and up that the head is turned\n  hurts          1: parts of his ship and of the target are hurt, to look at\n  close          1 to 4: his ship from close by: the belly, the belly from ahead, an engine from ahead, an engine from behind; 0: not\n  trigger        1: the laser is held, 2: the gun\n  weapons        0 or 1: they are out, or in, as with F\n  seed           which rocks and whose luck\n  first_person   0 or 1: from the nose\n  hud            0 or 1\n  again          1: another round begins, with other rocks\n  reactor, dish  0: that of the raiders' nest bursts, from then on\n  bursts         seconds from one explosion before the ship to the next; 0: none\n"
            "  petrel         1: he begins in a corvette of his own\n"
            "  night          1 to 10: the first night, from that beat on\n  harrier        1: he owns one, and flies it\n  shrike, gyrfalcon, buzzard  1: likewise\n  lancer         1: a trial flight in the raiders' ship\n  apart          with visit=4: the three raiders stand so many times farther away\n  ends           all raiders end now: 1 at once, 2 dark and tumbling, 3 in two or three parts\n  credits        so many in his purse at the beginning\n  arena          1: three waves of enemies beside the station; 0: under way in the system\n  begin_at       beside which place of system.txt one begins, 0: the first\n  ambush         0 to 1: on how many trips raiders come; 1: on each, 0: never, and the nest sleeps\n  approach       1: somebody else flies to the next place, with the fast drive; 2: and does nothing when raiders pull at him; 3: to the first signal on the way; 4: through the lanes, round and round; 5, with begin_at=3: through the raiders' caves\n  signs          0: as they come; 1 only wrecks, 2 only calls for help, 3 only traps\n  visit          1 to 4: the arena, but before the bay, at the ring, in the bay, or before three raiders without pilots; 5 to 7: at the mine, before its pit, in it, at its pier; 8 to 11: at the shipyard, before its dock, in the ribs of the cruiser, behind it, over the bow; 12 to 21: at the raiders' nest, before its throat, in it, in the hall, at the shaft, before the back door; 17 at its bar, 18 before the trophies, 19 its reactor, 20 its dish, 21 a turret\n  loud           0 to 1; 0 from the start: no sound at all\n  and all of the scene 'model'\n";
 }

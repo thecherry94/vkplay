@@ -12,6 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hull_kit import *
 from detail import Skin, antenna, channel, grip, lens, ram
 from fittings import *
+from joints import collar
 from shapes import copy
 import cabin
 import plated
@@ -53,8 +54,12 @@ whole_hull = copy(hull)
 cut(whole_hull, [copy(notch), copy(back)])
 
 # ---- wings: slabs with clipped ends, bent down
-W0, W1 = (0.6, 2.4, 7.4, 9.4), (6.0, 6.8, 9.6, 10.4)
-wing_ = tagged(wing((7.2, -0.42, W0), (11.3, -1.75, W1), 0.42, 0.16, crease=0.045), "wing")
+W0, W1 = (0.6, 2.4, 7.0, 8.6), (6.0, 6.8, 9.6, 10.4)
+IN = 5.6                                          # it begins deep in the hull (joints.py)
+into = lambda a, e: a + (e - a) * (IN - 7.2) / 4.1
+wing_ = tagged(wing((IN, into(-0.42, -1.75), tuple(into(a, e) for a, e in zip(W0, W1))), (11.3, -1.75, W1), into(0.42, 0.16), 0.16, crease=0.045), "wing")
+CHINE, LEAD = (lambda z: float(np.interp(z, [r[0] for r in rows], [r[1][3][0] for r in rows]))), (lambda z: 7.2 + (z - W0[0]) * 4.1 / (W1[0] - W0[0]))
+root, straps = collar(Skin([whole_hull]), Skin([wing_]), CHINE, LEAD, (-1.6, -0.3, 1.0), (6.5, 8.3), (2.4, 4.1, 5.8), (3.0, 5.0, 7.4), reach=0.20, inside=0.34, rise=0.09)
 
 # ---- the shoulders: a hump along each prong, in which a laser lies
 A6, A2 = [(3.0, 1.42), (4.95, 0.88), (5.05, 0.30), (2.98, 0.60)], [(3.0, 2.12), (5.05, 1.552), (5.25, 0.85), (2.98, 1.2)]
@@ -118,7 +123,7 @@ f.sink("wing", jets(on["wing"].down(10.75, 8.55), 0.44))
 f.sink("cowl", louvres(on["cowl"].down(4.36, 1.22), 1.55, 1.05, 0.115, 0.22, 0.6)), f.sink("cowl", louvres(on["cowl"].down(4.32, 5.1), 1.25, 2.1, 0.105, 0.16, 0.6)), f.sink("cowl", slots(on["cowl"].down(4.30, 9.0), 4, 0.11, 1.3, 0.27, 0.10, 0.0))
 f.sink("hull", slots(on["hull"].down(6.75, 3.3), 3, 0.14, 1.9, 0.38, 0.13, -0.14)), f.sink("hull", workings(on["hull"].down(6.10, -2.6), 0.95, 1.05, 0.34, 4)), f.sink("hull", louvres(on["hull"].down(6.55, 6.0), 0.85, 1.0, 0.105, 0.16, 0.6, slant=-0.2))
 f.sink("hull", louvres(on["hull"].up(3.0, 0.8), 1.3, 1.6, 0.115, 0.17, 0.6)), f.sink("hull", workings(on["hull"].up(4.9, 2.6), 0.9, 1.3, 0.30, 6)), f.sink("hull", louvres(on["hull"].up(1.2, 5.4), 1.4, 2.0, 0.115, 0.17, 0.6))
-fore, aft = (lambda x: 2.4 + (x - 7.2) * 1.073), (lambda x: 7.4 + (x - 7.2) * 0.537)
+fore, aft = (lambda x: 2.4 + (x - 7.2) * 1.073), (lambda x: 7.0 + (x - 7.2) * 0.634)
 for x0, x1 in ((8.68, 9.42), (9.58, 10.24)):
     f.fins("wing", [(x0, fore(x0) + 0.35), (x1, fore(x1) + 0.35), (x1, aft(x1) - 0.35), (x0, aft(x0) - 0.35)], bars=4)
 for where, x, z, below, strong in (("hull", 2.35, -8.4, False, 1.0), ("hump", 3.35, -6.9, False, 0.9), ("hull", 5.35, -5.2, False, 1.1), ("hull", 6.95, -0.6, False, 1.2), ("hull", 7.35, 5.2, False, 1.1), ("cowl", 4.35, 2.75, False, 1.0), ("cowl", 4.35, 7.35, False, 1.0), ("wing", 7.75, 3.4, False, 0.0), ("wing", 10.6, 6.9, False, 1.0),
@@ -187,7 +192,7 @@ right += [pipe([(1.75, y, WALL + 0.02), (1.85, y, WALL + 0.45), (2.25, y - 0.05,
 f.cut({"hull": [notch, back, seat_hole, *two([tunnel, hole(LASERS, LW, LL, LD), hole(MISSILES, MW, ML, MD)])], "hump": [hole(LASERS, LW, LL, LD)]})
 for t in (hull, spine, pod):
     right_half(t)
-right += [hull, spine, pod, hump, cowl, wing_, *rim(LASERS, LW, LL), *rim(MISSILES, MW, ML)]
+right += [hull, spine, pod, hump, cowl, wing_, root, *straps, *rim(LASERS, LW, LL), *rim(MISSILES, MW, ML)]
 
 # ---------------------------------------------------------------- its paint
 COLOURS = {SHELL: SAND[:2], SHADE: SOOTY[:2], LINE: RUST[:2], LOWER: ((0.058, 0.055, 0.050), 0.46), SEAM: ((0.030, 0.030, 0.030), 0.62)}
@@ -217,7 +222,7 @@ def its_paint(t):
     row = LINES(knots)
     line = lambda k: (lambda q: np.interp(q, knots, row[:, k, 0]).astype(np.float32))
     c, sh, ch = line(1), line(2), line(3)
-    is_ = {k: t.tag == k for k in ("hull", "wing", "hump", "cowl", "spine", "pod")}
+    is_ = {k: t.tag == k for k in ("hull", "wing", "hump", "cowl", "spine", "pod", "root")}
     inner = t.is_stuff(SHADE)                                       # the walls of the notch and of the open back
     hull_, up, down = is_["hull"] & ~inner, n[:, 1] > 0.22, n[:, 1] < -0.22
     A, Z, F = (lambda q: np.abs(q[:, 0])), (lambda q: q[:, 2]), plated.field
@@ -233,6 +238,7 @@ def its_paint(t):
     front, rear = (lambda q: W0[1] + (A(q) - 7.2) / 4.1 * (W1[1] - W0[1])), (lambda q: W0[2] + (A(q) - 7.2) / 4.1 * (W1[2] - W0[2]))
     along = lambda q: (q[:, 2] - front(q)) / np.maximum(rear(q) - front(q), 0.1) * 5
     for side, seed in ((up, 14), (down, 24)):
+        F(look, is_["root"] & side, lambda q: A(q) - np.interp(q[:, 2], [r[0] for r in rows], [r[1][3][0] for r in rows]).astype(np.float32), lambda q: q[:, 2], (-0.6, 0.4, -0.7, 10.0), seed + 40, (0.7, 1.9), [("v", 2.2), ("v", 4.4), ("v", 6.4), ("v", 8.6)], things=0.3)
         F(look, is_["wing"] & side, along, A, (-2.2, 7.0, 7.2, 11.3), seed, (0.85, 2.4), [("u", 0.0), ("u", 5.0), ("v", 10.45)])
     F(look, is_["hump"], lambda q: A(q) + 0.8 * np.maximum(1.0 - q[:, 1], 0), Z, (2.9, 5.6, -8.6, -0.9), 17, (0.8, 2.3), [("v", -6.0), ("v", -2.6)], things=0.7)
     F(look, is_["cowl"], lambda q: A(q) + 0.8 * q[:, 1], Z, (2.4, 7.6, 0.4, 11.6), 19, (0.9, 2.5), [("v", 2.1), ("v", 6.8), ("v", 9.9)])
@@ -253,6 +259,7 @@ def its_paint(t):
     coat.put(prongs * (1 - over(q, -10.55)), SOOTY), coat.put(prongs * over(q, -10.55) * (1 - over(q, -10.42)), RUST)
     outer = prongs & ~second
     coat.put(outer * over(z - 0.3 * (x - 6), -3.75) * (1 - over(z - 0.3 * (x - 6), -1.65)), SOOTY)
+    coat.put(shell_ & is_["root"], UMBER), coat.put((shell_ & is_["root"]) * down, SOOTY)
     coat.put((shell_ & is_["wing"]) * np.maximum(np.maximum(1 - over(along(p), 0.0), over(along(p), 5.0)), np.maximum(over(x, 10.45), down)), SOOTY)
     coat.put((shell_ & is_["wing"] & up) * over(x, 10.30) * (1 - over(x, 10.42)), RUST)
     coat.put((shell_ & is_["cowl"]) * np.maximum(over(z, 9.9), over(-n[:, 2], 0.45, 0.06)), SOOTY), coat.put((shell_ & is_["cowl"]) * over(z, 9.66) * (1 - over(z, 9.78)), RUST)
@@ -284,4 +291,4 @@ for k, (s, name) in enumerate(((1, "right"), (-1, "left"))):
 size = int(os.environ.get("VKPLAY_SHEET", "4096"))
 whole = [*right, *(mirrored(t) for t in right), *middle]
 finish("shrike", WHAT, whole, parts, [(LASERS, LW, LL), (MISSILES, MW, ML)], ((SHELL, SHADE, LINE, LOWER, SEAM), COLOURS, its_paint, hangs), size, twins=(right, middle, written.alone), glass=[glass], lamps=lamps, inside=seated,
-       solid=[whole_hull, *two([wing_, cowl, hump])])
+       solid=[whole_hull, *two([wing_, root, cowl, hump])])

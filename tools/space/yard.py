@@ -28,20 +28,31 @@ CELLS = len(SUBSTANCES)
 
 
 def triangles_of(thing):
-    b = bmesh.new()
-    b.from_mesh(thing.data)
-    bmesh.ops.remove_doubles(b, verts=b.verts, dist=2e-4)
-    bmesh.ops.dissolve_degenerate(b, edges=b.edges, dist=2e-4)
-    bmesh.ops.dissolve_limit(b, angle_limit=math.radians(0.4), verts=b.verts, edges=b.edges, delimit={"MATERIAL"})
-    bmesh.ops.triangulate(b, faces=b.faces, quad_method="BEAUTY", ngon_method="BEAUTY")
-    b.verts.index_update()
-    v = np.array([p.co[:] for p in b.verts], float).reshape(-1, 3)
-    t = np.array([[c.index for c in f.verts] for f in b.faces], int).reshape(-1, 3)
-    m = np.array([f.material_index for f in b.faces], int)
-    b.free()
-    n = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]])
-    good = np.linalg.norm(n, axis=1) > 2e-8
-    return v, t[good], m[good]
+    """Its triangles. Corners that are nearly the same are joined before, and faces on one plane merged, which saves many. But a face with a hole in it, or what is left of a flat ring, is now and then filled by that across its middle.
+    That shows in the area: then less is joined."""
+    best, before = None, sum(p.area for p in thing.data.polygons)
+    for joined_, merged, way in ((True, True, "BEAUTY"), (True, True, "EAR_CLIP"), (False, True, "BEAUTY"), (False, False, "BEAUTY"), (False, False, "EAR_CLIP")):
+        b = bmesh.new()
+        b.from_mesh(thing.data)
+        if joined_:
+            bmesh.ops.remove_doubles(b, verts=b.verts, dist=2e-4)
+            bmesh.ops.dissolve_degenerate(b, edges=b.edges, dist=2e-4)
+        if merged:
+            bmesh.ops.dissolve_limit(b, angle_limit=math.radians(0.4), verts=b.verts, edges=b.edges, delimit={"MATERIAL"})
+        bmesh.ops.triangulate(b, faces=b.faces, quad_method="BEAUTY", ngon_method=way)
+        b.verts.index_update()
+        v = np.array([p.co[:] for p in b.verts], float).reshape(-1, 3)
+        t = np.array([[c.index for c in f.verts] for f in b.faces], int).reshape(-1, 3)
+        m = np.array([f.material_index for f in b.faces], int)
+        b.free()
+        area = np.linalg.norm(np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]), axis=1) / 2
+        good = area > 1e-8
+        much = abs(area.sum() - before)
+        if best is None or much < best[0] - 1e-4:
+            best = (much, v, t[good], m[good])
+        if much <= 2e-4 * before + 2e-3:
+            break
+    return best[1:]
 
 
 def corner_normals(v, t, limit=35.0):

@@ -135,10 +135,10 @@ def beside(where, rings, b_, z, s=1):
     """On its outer face, or with s = -1 on the one that looks to the hull."""
     c, u, v = middle_of(rings, z), R @ Vector((s, 0, 0)), R @ Vector((0, 1, 0))
     return on[where].hit(c + b_ * v + 6 * u, -u, (0, 0, 1))
-f.sink("hull", jets(on["hull"].down(2.16, -10.3), 0.66)), f.sink("hull", jets(on["hull"].up(1.65, -10.45), 0.66)), f.sink("hull", jets(on["hull"].hit((20, 0.5, 10.3), (-1, 0, 0), (0, 0, 1)), 0.62))
+f.sink("hull", jets(on["hull"].down(2.10, -10.85), 0.60)), f.sink("hull", jets(on["hull"].up(1.65, -10.45), 0.66)), f.sink("hull", jets(on["hull"].hit((20, 0.80, 10.3), (-1, 0, 0), (0, 0, 1)), 0.58))
 f.sink("hull", louvres(on["hull"].down(2.50, -1.55), 1.20, 1.6, 0.115, 0.17, 0.6)), f.sink("hull", slots(on["hull"].hit((20, 0.62, 0.9), (-1, 0, 0), (0, 0, 1)), 3, 0.13, 1.9, 0.34, 0.13, 0.14))
-f.sink("hull", workings(on["hull"].down(2.18, 1.7), 0.72, 1.7, 0.30, 4)), f.sink("hull", louvres(on["hull"].up(1.35, 1.4), 1.35, 2.2, 0.115, 0.18, 0.6)), f.sink("hull", workings(on["hull"].up(1.55, -1.9), 1.0, 1.2, 0.30, 15))
-f.sink("hull", louvres(on["hull"].hit((20, 0.62, 6.2), (-1, 0, 0), (0, 0, 1)), 0.85, 1.9, 0.115, 0.17, 0.6))
+f.sink("hull", workings(on["hull"].down(2.18, 1.7), 0.72, 1.7, 0.30, 4)), f.sink("hull", louvres(on["hull"].up(1.58, 1.4), 1.20, 2.2, 0.115, 0.18, 0.6)), f.sink("hull", workings(on["hull"].up(1.55, -1.9), 1.0, 1.2, 0.30, 15))
+f.sink("hull", louvres(on["hull"].hit((20, 1.10, 6.2), (-1, 0, 0), (0, 0, 1)), 0.44, 1.9, 0.115, 0.17, 0.6))
 f.sink("shoulder", jets(beside("shoulder", SHOULDER, 0.0, -5.9), 0.60)), f.sink("shoulder", slots(at_block("shoulder", SHOULDER, -0.1, -3.15), 3, 0.12, 1.1, 0.34, 0.11, 0.0)), f.sink("shoulder", louvres(at_block("shoulder", SHOULDER, -0.1, -4.9, False), 1.4, 1.3, 0.115, 0.18, 0.6))
 f.sink("haunch", louvres(at_block("haunch", HAUNCH, -0.20, 3.25), 1.7, 1.8, 0.145, 0.30, 0.5)), f.sink("haunch", louvres(at_block("haunch", HAUNCH, -0.11, 9.15), 1.5, 1.9, 0.115, 0.18, 0.6)), f.sink("haunch", jets(beside("haunch", HAUNCH, 0.0, 9.9), 0.66))
 f.sink("haunch", slots(at_block("haunch", HAUNCH, -0.11, 11.8), 4, 0.12, 1.3, 0.32, 0.12, 0.0))
@@ -372,8 +372,8 @@ right += [hull_half, collar, shoulder, haunch, neck, bridge, *rim(LASERS, LW, LL
 COLOURS = {SHELL: GREY[:2], SHADE: SOOTY[:2], LINE: CHALK[:2], LOWER: ((0.054, 0.056, 0.060), 0.46), SEAM: ((0.030, 0.030, 0.032), 0.62)}
 BURNT = [((7.5, -1.4, 13.7), 2.1, 0.9), ((0, 0.2, 12.4), 1.3, 0.6), ((2.35, 0.6, -10.3), 0.5, 0.35), ((6.3, -0.8, -5.9), 0.55, 0.4), ((9.5, -1.9, 9.9), 0.6, 0.4), ((4.3, -0.45, -9.3), 1.0, 0.75)]
 HANDS = [(tuple(LASERS.translation), 1.6), (tuple(MISSILES.translation), 1.8), ((0, -2.6, -6.5), 2.6), ((2.1, 2.5, -6.2), 0.9), ((0, 2.3, 6.4), 1.5), ((4.0, 0.3, 7.3), 1.3), ((1.7, 1.9, -8.0), 1.2)]
-written = Written([("side", -2.26, -1.50, 5.35, 9.15), ("top", 6.35, 8.15, 6.45, 7.75), ("top", 4.10, 5.45, -7.80, -7.47)])
-written.fenced(haunch), written.fenced(shoulder)
+written = Written([("side", 0.47, 0.77, 3.62, 4.46), ("side", -2.26, -1.50, 5.35, 9.15), ("top", 6.35, 8.15, 6.45, 7.75), ("top", 4.10, 5.45, -7.80, -7.47)])
+written.fenced(haunch), written.fenced(shoulder), written.fenced(hull)
 
 
 def drawn():
@@ -437,7 +437,7 @@ def its_paint(t):
     coat, over = plated.Coat(len(p)), plated.over
     for s, paint in COLOURS.items():
         coat.put(t.is_stuff(s), (*paint, 0.15))
-    shell_ = t.is_stuff(SHELL) | ((is_["haunch"] | is_["shoulder"]) & t.is_stuff(LINE))
+    shell_ = t.is_stuff(SHELL) | ((is_["haunch"] | is_["shoulder"] | is_["hull"]) & t.is_stuff(LINE))
     coat.put(shell_, GREY)
     # The hull is grey, all four blocks are blue, whatever joins them is black, and so are the bellies; before the glass black as well, or the sun would blind him. A band of chalk around each engine.
     under = 1 - plated.step(-0.10, 0.30, n[:, 1])

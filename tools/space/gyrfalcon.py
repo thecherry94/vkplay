@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hull_kit import *
 from detail import Skin, antenna, channel, grip, lens, plane_of, radiator, ram, screws, shrunk
 from fittings import *
+from joints import collar, lofted
 from shapes import copy
 import cabin
 import plated
@@ -64,7 +65,26 @@ tunnel = loft([[(2.02 + x, y, z) for x, y in chamfered(1.12, 0.72, 0.28, 0, -0.1
 
 # ---- the wings of a falcon that dives: out from the shoulder, a bend, and then far back to a point
 R0, R1, R2 = (-2.75, -1.2, 7.9, 9.9), (0.55, 1.7, 9.0, 10.6), (13.6, 13.85, 15.4, 15.9)
-inner, outer = tagged(wing((5.7, -0.08, R0), (9.9, 0.92, R1), 0.42, 0.27, crease=0.045), "wing"), tagged(wing((9.9, 0.92, R1), (13.1, -0.55, R2), 0.27, 0.05, crease=0.030), "tip")
+# It begins deep in the hull, which gets narrower to both ends: a chord that lay along its side had a corner hanging free behind it.
+IN = 3.9
+into = lambda a, e: a + (e - a) * (IN - 5.7) / 4.2
+inner, outer = tagged(wing((IN, into(-0.08, 0.92), tuple(into(a, e) for a, e in zip(R0, R1))), (9.9, 0.92, R1), into(0.42, 0.27), 0.27, crease=0.045), "wing"), tagged(wing((9.9, 0.92, R1), (13.1, -0.55, R2), 0.27, 0.05, crease=0.030), "tip")
+# ---- what holds them: a collar around each root, from the hull over the spar onto the wing, and below it back again
+CHINE = lambda z: float(np.interp(z, [r[0] for r in rows], [r[1][3][0] for r in rows]))
+LEAD = lambda z: 5.7 + (z - R0[0]) * 4.2 / (R1[0] - R0[0])               # where the front edge of the wing is there
+root, straps = collar(Skin([solid]), Skin([inner]), CHINE, LEAD, (-4.3, -3.0, -1.6), (8.8, 11.2), (0.15, 2.95, 5.75), (-3.6, -2.3, 0.2, 1.4, 3.2, 5.4, 7.4, 9.7, 10.4))
+# ---- where the wing bends: a hinge along all of it, thicker than both of them
+thick = lambda z: float(np.interp(z, R1, [0.075, 0.27, 0.27, 0.075]))
+def knuckle(z):
+    t = thick(z)
+    far = 9.9 + min(0.17, max(0.015, (z - R1[0]) * 3.2 / (R2[0] - R1[0]) - 0.015))           # ahead, the outer wing falls back: the hinge ends where that does
+    mid = 9.9 + 0.55 * (far - 9.9)
+    return [(9.72, 0.872 + t), (9.80, 0.938 + t), (mid, 0.945 + t - 0.46 * (mid - 9.9)), (far, 0.926 + t - 0.46 * (far - 9.9)), (far, 0.914 - t - 0.46 * (far - 9.9)), (mid, 0.885 - t - 0.3 * (mid - 9.9)), (9.80, 0.865 - t), (9.72, 0.872 - t)]
+bend = lofted([(z, knuckle(z)) for z in (R1[0] - 0.02, 0.85, 1.15, 1.45, R1[1], 4.0, 6.5, R1[2], R1[3] + 0.04)], "knee", 0.018, SHADE)
+for z in np.arange(1.9, 9.0, 0.88):                                     # its pins
+    for y, way in ((0.938 + thick(z), 1), (0.872 - thick(z), -1)):
+        m = Matrix.Translation((9.87, y, float(z))) @ Vector((0, way, 0)).to_track_quat("Z", "Y").to_matrix().to_4x4()
+        straps.append(moved(lathe([(0, 0.012), (0.036, 0.012), (0.046, 0.004), (0.046, -0.01), (0, -0.01)][::-1], 16, (0, 0, 0), STEEL), m))
 # ---- a tail: one flat fan between and over the engines, with a notch
 T0, T1, T2 = (9.0, 10.2, 15.6, 16.4), (9.4, 10.6, 16.6, 17.4), (12.4, 13.0, 17.1, 17.7)
 fan0, fan1 = tagged(wing((0.0, 1.16, T0), (1.35, 1.08, T1), 0.12, 0.10, crease=0.016), "tail"), tagged(wing((1.35, 1.08, T1), (3.3, 0.80, T2), 0.10, 0.045, crease=0.016), "tail")
@@ -150,6 +170,7 @@ def fins(where, corners, below=False, high=0.07, **how):
     from detail import clipped, round_
     q = clipped(round_(flat_), 0.10)
     holes[where].append(well(m, q, high + 0.004))
+    noted(where, holes[where][-1:])
     right.extend(radiator(p, n, margin=0.0, step=0.062, high=high, lift=-high + 0.002, bars=how.pop("bars", 3), frame=STEEL, fin=MACHINE, **how))
 
 
@@ -157,7 +178,7 @@ fore, aft = (lambda x: 0.2 + (x - 5.7) * 0.4286), (lambda x: 5.6 + (x - 5.7) * 0
 fins("wing", [(6.55, fore(6.55)), (7.60, fore(7.60)), (7.60, aft(7.60)), (6.55, aft(6.55))], bars=5)
 fins("wing", [(7.85, fore(7.85)), (8.90, fore(8.90)), (8.90, aft(8.90)), (7.85, aft(7.85))], bars=5)
 sink("hull", louvres(on_hull.down(4.55, -3.20), 1.35, 1.00, 0.115, 0.17, 0.6, slant=0.35))
-sink("hull", slots(on_hull.down(4.72, 4.55), 3, 0.13, 1.7, 0.36, 0.13, 0.16))
+sink("hull", slots(on_hull.down(4.28, 4.45), 3, 0.13, 1.7, 0.36, 0.13, 0.16))
 sink("hull", jets(on_hull.down(1.36, -11.35), 0.62)), sink("hull", jets(on_hull.up(1.27, -11.3), 0.62)), sink("hull", jets(on_hull.down(3.35, 11.1), 0.62)), sink("hull", jets(on_hull.up(2.7, 9.6), 0.72))
 sink("tip", jets(on_tip.down(11.75, 10.9), 0.42))
 sink("hull", louvres(on_hull.up(2.15, -5.6), 1.2, 1.5, 0.115, 0.17, 0.6)), sink("hull", louvres(on_hull.up(1.1, 6.4), 1.1, 1.8, 0.115, 0.15, 0.6))
@@ -166,7 +187,7 @@ sink("cowl", louvres(on_cowl.down(2.45, 5.9), 0.92, 1.6, 0.105, 0.14, 0.6)), sin
 
 sink("hull", workings(on_hull.down(4.95, 0.35), 0.92, 1.0, 0.34, 4)), sink("hull", workings(on_hull.up(4.6, 3.6), 0.8, 1.2, 0.30, 6))
 # lamps that lie on the skin and light it
-for s, x, z, below, strong in ((on_hull, 1.26, -10.55, False, 0.9), (on_hull, 1.95, -6.9, False, 1.0), (on_hull, 5.55, -2.15, False, 1.2), (on_hull, 2.15, -3.6, False, 1.0), (on_hull, 5.15, 2.55, False, 1.0), (on_hull, 3.75, 7.3, False, 1.0), (on_wing_, 9.15, 2.0, False, 1.2), (on_tip, 11.0, 7.0, False, 0.8), (on_cowl, 2.45, 4.45, False, 0.9),
+for s, x, z, below, strong in ((on_hull, 1.26, -10.55, False, 0.9), (on_hull, 1.95, -6.9, False, 1.0), (on_hull, 5.15, -2.35, False, 1.2), (on_hull, 2.15, -3.6, False, 1.0), (on_hull, 5.15, 2.55, False, 1.0), (on_hull, 3.75, 7.3, False, 1.0), (on_wing_, 9.15, 2.0, False, 1.2), (on_tip, 11.0, 7.0, False, 0.8), (on_cowl, 2.45, 4.45, False, 0.9),
                                (on_fan, 0.75, 11.4, False, 0.9), (on_fan, 2.3, 13.1, False, 0.9), (on_hull, 2.0, -9.0, True, 1.0), (on_hull, 1.6, -2.0, True, 1.2), (on_hull, 3.2, 5.6, True, 1.2), (on_wing_, 7.4, 1.4, True, 1.0)):
     m = s.up(x, z) if below else s.down(x, z)
     right += small_lamp(m)
@@ -205,7 +226,7 @@ for t, k in ((inner, "wing"), (outer, "tip"), (cowl, "cowl")):
         cut(t, holes[k])
 for t in (hull, spine):
     right_half(t)
-right += [hull, spine, inner, outer, fan0, fan1, cowl, *rim(LASERS, LW, LL), *rim(GUNS, GW, GL)]
+right += [hull, spine, inner, root, bend, *straps, outer, fan0, fan1, cowl, *rim(LASERS, LW, LL), *rim(GUNS, GW, GL)]
 middle += rim(MISSILES, MW, ML)
 # ---- in the bays: rams of the doors, a loom, a rail
 for q, w, l, d in ((LASERS, LW, LL, LD), (GUNS, GW, GL, GD)):
@@ -220,7 +241,7 @@ PALE, GREY, COAL, OCHRE = ((0.330, 0.338, 0.345), 0.33, 0.45), ((0.150, 0.156, 0
 COLOURS = {SHELL: PALE[:2], SHADE: COAL[:2], LINE: OCHRE[:2], LOWER: ((0.060, 0.063, 0.068), 0.44), SEAM: ((0.030, 0.031, 0.033), 0.62)}
 BURNT = [((2.02, -0.1, 16.2), 2.0, 0.9), ((2.6, 0.9, 14.2), 1.3, 0.45), ((1.52, 0.3, -11.2), 0.45, 0.35), ((1.4, -1.2, -11.1), 0.45, 0.3), ((3.35, 0.4, 11.3), 0.5, 0.35), ((3.05, -2.0, -4.4), 0.7, 0.5), ((11.75, 0, 11.0), 0.35, 0.3)]
 HANDS = [((2.75, 1.7, 0.55), 1.6), ((3.05, -1.9, -1.6), 1.7), ((2.45, 1.0, -6.9), 0.7), ((2.45, 2.2, 5.9), 1.0), ((0, -1.8, 2.4), 1.4), ((4.95, 0.7, 0.35), 0.9)]
-written = Written([("top", 1.40, 3.35, -10.75, -8.85), ("top", 3.20, 4.50, 7.85, 9.05), ("top", 2.2, 3.3, -1.32, -0.95), ("top", 4.55, 5.35, -0.55, -0.28), ("bottom", 2.45, 3.65, 0.55, 1.1), ("bottom", 2.45, 3.65, -4.4, -3.75)])
+written = Written([("top", 1.40, 3.35, -10.75, -8.85), ("top", 3.20, 4.15, 7.95, 8.95), ("top", 2.2, 3.3, -1.32, -0.95), ("top", 4.55, 5.35, -0.55, -0.28), ("bottom", 2.45, 3.65, 0.55, 1.1), ("bottom", 2.45, 3.65, -4.4, -3.75)])
 written.fenced(hull)
 
 
@@ -230,7 +251,7 @@ def drawn():
     w = lambda *a, **k: plated.lettered(d, *a, **k)
     for s_ in (1, -1):
         w("top", "words", "GYRFALCON", (s_ * 2.36, -9.66), 0.24, s_ * 113)
-        w("top", "words", "07", (s_ * 3.85, 8.45), 0.95, 0)
+        w("top", "words", "07", (s_ * 3.68, 8.45), 0.74, 0)
         w("top", "warn", "DANGER", (s_ * 2.75, -1.12), 0.15, 180)
         w("top", "words", "SERVICE 4", (s_ * 4.95, -0.42), 0.085, 0)
         w("bottom", "words", "GUN BAY", (s_ * 3.05, 0.83), 0.15, 0), w("bottom", "warn", "DANGER", (s_ * 3.05, -4.05), 0.16, 0)
@@ -269,6 +290,12 @@ def pilots_paint(t):
     F(look, t.tag == "tail", A, lambda q: q[:, 2] - 0.55 * np.maximum(A(q) - 0.4, 0), (0, 3.3, 9, 17.7), 17, (0.7, 1.9), [("u", 1.35), ("v", 12.4), ("v", 14.9)], calm=0.25)
     F(look, t.tag == "spine", lambda q: A(q) + 0.9 * np.maximum(2.6 - q[:, 1], 0), Z, (0, 2.4, -6.95, 9.6), 18, (0.8, 2.4), [("v", -4.6), ("v", -0.6), ("v", 3.4)])
     F(look, t.tag == "cowl", lambda q: A(q) + q[:, 1] * 0.8, Z, (0.5, 5.6, 2.9, 13.6), 19, (0.8, 2.2), [("v", 4.6), ("v", 7.3), ("v", 11.6)])
+    along = np.array([r[0] for r in rows]), np.array([r[1][3][0] for r in rows])
+    beside = lambda q: A(q) - np.interp(q[:, 2], *along).astype(np.float32)            # how far from the edge of the hull
+    for w, seed in ((up, 31), (down, 32)):
+        F(look, (t.tag == "root") & w, beside, Z, (-0.7, 0.5, -4.4, 11.3), seed, (0.7, 1.9), [("v", -1.5), ("v", 1.9), ("v", 4.5), ("v", 7.4), ("v", 9.7)], things=0.3)
+    for w, seed in ((up, 33), (down, 34)):
+        F(look, (t.tag == "knee") & w, A, Z, (9.5, 10.3, 0.4, 10.8), seed, (2, 9), [("v", float(z)) for z in np.arange(1.46, 9.6, 0.88)], things=0.0)
     F(look, t.tag == "brow", lambda q: A(q), Z, (0.9, 1.7, -9.9, -5.0), 20, (0.7, 1.6), things=0.2)
     coat = plated.Coat(len(p))
     for s, paint in COLOURS.items():
@@ -287,6 +314,7 @@ def pilots_paint(t):
         u = (z - g(p, 1)) / np.maximum(g(p, 2) - g(p, 1), 0.1) * 5
         w = shell_ & (t.tag == tag)
         coat.put(w * np.maximum(np.maximum(over(u, 4.0), 1 - over(u, 0.0)), down), COAL)
+    coat.put(shell_ & (t.tag == "root"), GREY), coat.put((shell_ & (t.tag == "root")) * (1 - plated.step(0.10, 0.40, n[:, 1])), COAL)
     coat.put((shell_ & tail_) * np.maximum(over(z - 0.55 * np.maximum(x - 0.4, 0), 14.9), down), COAL)
     coat.put(shell_ & brow_, COAL), coat.put((shell_ & cowl_) * np.maximum(over(z, 11.6), over(-n[:, 2], 0.45, 0.05)), COAL), coat.put((shell_ & spine_) * over(z, 7.0), COAL)
     colour, rough, metal = coat.colour, coat.rough, coat.metal
@@ -310,4 +338,4 @@ hangs["arm_beam"] = Matrix.Translation((0, 40, 0))             # it only shares 
 size = int(os.environ.get("VKPLAY_SHEET", "4096"))
 whole = [*right, *(mirrored(t) for t in right), *middle]
 finish("gyrfalcon", WHAT, whole, parts, [(LASERS, LW, LL), (GUNS, GW, GL), (MISSILES, MW, ML)], ((SHELL, SHADE, LINE, LOWER, SEAM), COLOURS, pilots_paint, hangs), size, twins=(right, middle, written.alone), glass=[glass], lamps=lamps, inside=seated,
-       solid=[solid, inner, mirrored(inner), outer, mirrored(outer), cowl, mirrored(cowl)])
+       solid=[solid, inner, mirrored(inner), root, mirrored(root), bend, mirrored(bend), outer, mirrored(outer), cowl, mirrored(cowl)])

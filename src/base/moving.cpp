@@ -283,6 +283,7 @@ void moving_destroy(Gpu& gpu, MovingBuffers& buffers)
 {
     for (GpuBuffer& buffer : buffers.upload) buffer_destroy(gpu, buffer);
     for (GpuBuffer& buffer : buffers.lamps) buffer_destroy(gpu, buffer);
+    buffers.instances.clear(), buffers.movement.clear();
 }
 
 // book-begin: moving-upload
@@ -292,8 +293,22 @@ bool moving_upload(Gpu& gpu, MovingBuffers& buffers, VkCommandBuffer cmd, uint32
     if (scene.instances.empty()) return true;
     GpuBuffer &upload = buffers.upload[slot], &lamps = buffers.lamps[slot];
     const bool with_lamps = lamps.buffer != VK_NULL_HANDLE;
-    if (!buffer_write(gpu, upload, scene.instances.data(), instance_bytes(scene)) ||
-        !buffer_write(gpu, upload, scene.movement.data(), movement_bytes(scene), instance_bytes(scene)) ||
+    // Most places are empty most of the time, and what stands in them does not change: in a game in space 14,000 of them took 0.2 ms in every frame.
+    const VkDeviceSize all = scene.first_instance + scene.instances.size();
+    constexpr uint32_t kAllAgain = 256;
+    if (++buffers.since_all >= kAllAgain) buffers.since_all = 0, buffers.instances.clear(), buffers.movement.clear();
+    std::vector<VkBufferCopy> regions;
+    const auto send = [&](const auto& now, auto& has, VkDeviceSize from, VkDeviceSize to) {
+        using Entry = typename std::remove_cvref_t<decltype(now)>::value_type;
+        for (const Run& run : changed_runs(std::span<const Entry>(now), has)) {
+            const VkDeviceSize at = run.first * sizeof(Entry), bytes = run.count * sizeof(Entry);
+            if (!buffer_write(gpu, upload, now.data() + run.first, bytes, from + at)) return has.clear(), false;
+            regions.push_back({.srcOffset = from + at, .dstOffset = to + at, .size = bytes});
+        }
+        return true;
+    };
+    if (!send(scene.instances, buffers.instances, 0, scene.first_instance * sizeof(GpuInstance)) ||
+        !send(scene.movement, buffers.movement, instance_bytes(scene), movement_offset(all) + scene.swaying * sizeof(GpuMovement)) ||
         (with_lamps && !buffer_write(gpu, lamps, scene.lamps.data(), lamp_bytes(scene)))) {
         return false;
     }
@@ -301,10 +316,7 @@ bool moving_upload(Gpu& gpu, MovingBuffers& buffers, VkCommandBuffer cmd, uint32
     // numbers: only when its last ray is done are they overwritten.
     const VkPipelineStageFlags2 readers = VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
     memory_barrier(cmd, readers, 0, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
-    const VkDeviceSize all = scene.first_instance + scene.instances.size();
-    const VkBufferCopy regions[] = {{.dstOffset = scene.first_instance * sizeof(GpuInstance), .size = instance_bytes(scene)},
-                                    {.srcOffset = instance_bytes(scene), .dstOffset = movement_offset(all) + scene.swaying * sizeof(GpuMovement), .size = movement_bytes(scene)}};
-    vkCmdCopyBuffer(cmd, upload.buffer, model.instances.buffer, 2, regions);
+    if (!regions.empty()) vkCmdCopyBuffer(cmd, upload.buffer, model.instances.buffer, static_cast<uint32_t>(regions.size()), regions.data());
     if (with_lamps) {
         const VkBufferCopy last_part = {.dstOffset = scene.first_lamp * sizeof(LightTriangle), .size = lamps.size};
         vkCmdCopyBuffer(cmd, lamps.buffer, lights.lights.buffer, 1, &last_part);

@@ -145,6 +145,8 @@ def finish(name, what, hull, parts, bays, skin=None, size=4096, twins=None, glas
         out.stuff(k, (f"{name} {w[0]}", *w[1:]), "hull", "hull")
     for t in [*hull, *(o for p in parts.values() for o in p)]:
         t.data.validate()
+    import fittings
+    fittings.hidden(hull)
     sheet = None
     if skin:                                             # a picture of its own instead of a tile: (what is painted, colours, who paints, where parts hang)
         from skin import Sheet

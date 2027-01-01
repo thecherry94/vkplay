@@ -68,6 +68,12 @@ On an RTX 3080 at 2560x1440 from 540 lines, a Gyrfalcon beside three raiders cos
 
 **A hull over the seat.** The Shrike's cabin was finished, and through its glass one saw plates: the hull ran on below it. That is why the test looks for a helmet, and not only for glass.
 
+**Wings that were only stuck in.** "The wings on the Gyrfalcon don't look like they are properly attached to the rest of the chassis. Can you see it?" They were slabs that ended in its side. The hull gets narrower to both ends, and a straight root does not, so the corner at the rear hung beside it, more than a metre from anything. A wing begins deep in the hull now, and a collar lies over the crease all around it, with straps where the spars run through ({{file: tools/space/joints.py}}). The Shrike and the Buzzard had the same fault.
+
+**Openings below something else.** After that a camera went around all thirteen ships, eight views of each (`--set visit=4 --set poses=<kind>` with `photo=`). It found a launcher half below an arm, a grille half below a bridge, and words that ran on under a fin. So each opening is asked two things when a ship is finished: is the sky above its rim free, and is it open at all? For now and then a cut is not made, and the skin lies over the hole as if nothing were there.
+
+**A triangle across a ring.** In one radiator of the Shrike, and only on its left side, lay a grey triangle. When its wing had got a new root, the whole radiator was covered, as if nobody had cut a hole. Both came from the same step. Before a mesh is written, corners that are nearly the same are joined and faces in one plane are merged, which saves many triangles. A face with a hole in it does not always survive that: a seam leads from its edge to the hole, and when two corners of the seam become one, the face turns over and lies across the opening. The area tells. If it is not what it was before, less is joined (`triangles_of` in `yard.py`). The first repair measured the area after the corners had been joined, and so compared the mistake with itself.
+
 **Machinery that was not there.** One stuff was missing in the list of the kit, and whatever was made of it was left out without a word, on both ships, until a new weapon had one material less than it should.
 
 ## Further reading

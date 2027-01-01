@@ -32,6 +32,10 @@ And an empty place is **parked**. In the [top level](../03-first-rays/01-acceler
 
 A parked place is not quite free, since a refit visits it: 10,000 of them cost about 0.05 ms in every frame.
 
+**Only what has changed.** The rows of everything that can move were sent to the card in every frame, 128 bytes for each place. That is nothing in a street. The game in space reserves about 14,000 such places, for ships, shots, freighters and wreckage, and most of them are empty most of the time. The copy alone took longer than all the light. Now the program remembers what the card has, compares in blocks of 64 rows, and sends the blocks that differ (`changed_runs`). On an RTX 3080 at 2560x1440 the pass went from 0.58 to 0.13 ms, and the frame from 4.89 to 4.46. Once in 256 frames all of it is sent, should a frame have been lost on the way.
+
+{{code: src/base/moving.cpp#moving-upload}}
+
 **Strangers.** A top level is a tree of boxes. When it is built, things that stand close to each other become neighbours in it. A refit only moves the boxes: neighbours stay neighbours, wherever they go. If eight places in a row are given to things at eight far corners, one box has to span all of them, and every ray that passes through it has to look inside.
 
 A few such strangers do no harm. Many do. 14,000 plants stand within 40 m around somebody who walks; in front new ones come, behind him old ones go. Same scene and card, 2560x1440, median of the frame:

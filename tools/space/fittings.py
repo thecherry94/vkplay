@@ -16,6 +16,30 @@ def tagged(t, tag):
     return t
 
 
+OPENINGS = []                                                     # what has been sunk into the ship that is being built
+
+
+def noted(where, holes):
+    for hole in holes:
+        v = [q.co.copy() for q in hole.data.vertices]
+        n = len(v) // 3
+        OPENINGS.append((where, v[n:2 * n], (v[2 * n] - v[n]).normalized()))
+
+
+def hidden(things):
+    """Which openings lie half below something: a hand above each rim the sky has to be free. And which are still shut: now and then a cut is not made, and the skin lies over the hole as if nothing were there."""
+    everything, owner = Skin(things), [t for t in things for _ in t.data.polygons]
+    for where, rim, out in OPENINGS:
+        middle = sum(rim, Vector()) / len(rim)
+        hits = [everything.tree.ray_cast(middle + 1.06 * (p - middle) + 0.05 * out, out, 0.35)[2] for p in rim]
+        down = [everything.tree.ray_cast(middle + 0.45 * (p - middle) + 0.2 * out, -out, 0.5) for p in [middle, *rim[::2]]]
+        if sum(h[2] is not None and owner[h[2]].get("tag") == where and h[3] < 0.215 for h in down) > 1:
+            raise RuntimeError(f"the opening in {where} at " + " ".join(f"{x:.2f}" for x in middle) + " is still shut")
+        by = sorted({owner[h].get("tag") or "something small" for h in hits if h is not None})
+        if by:
+            print("HIDDEN", where, " ".join(f"{x:.2f}" for x in middle), f"{sum(h is not None for h in hits)} of {len(rim)} corners, by", ", ".join(by))
+
+
 def laid(skin, where, made, most=0.06):
     """Lets what is sunk into a skin lie on it all around. A grille wider than its plane hangs over a crease, and one on a curved back stands off at its corners. Up to `most` metres its frame and all that is in it bend with the
     hull, as sheet metal does; more than that is the wrong place. Philipp saw one 32 cm beside the Lancer on 2027-01-01: "The gills of the vent or whatever that is is not positioned correctly. See it?" """
@@ -42,6 +66,7 @@ def laid(skin, where, made, most=0.06):
                 h = high(q.co - (q.co - at).dot(out) * out, out)
                 if h is not None and abs(h) <= most + 0.03:
                     q.co += h * out
+    noted(where, made[0])
     return made
 
 
@@ -66,6 +91,7 @@ class Fitted:
         n = n if (n.y > 0) != below else -n
         m, flat = plane_of(p, n, 0.0)
         self.holes[where].append(well(m, clipped(round_(flat), 0.10), high + 0.004))
+        noted(where, self.holes[where][-1:])
         self.things.extend(radiator(p, n, margin=0.0, step=0.062, high=high, lift=-high + 0.002, bars=bars, frame=STEEL, fin=MACHINE, **how))
 
     def lamp(self, where, x, z, below=False, strong=1.0, light=(8.0, 7.7, 7.2), cone=62):

@@ -12,6 +12,8 @@
 #include "base/light_list.h"
 #include "base/model.h"
 
+#include <algorithm>
+#include <cstring>
 #include <span>
 #include <string>
 #include <vector>
@@ -146,7 +148,29 @@ void moving_draws(const MovingScene& scene, std::vector<ModelDraw>& draws, int m
 struct MovingBuffers {
     GpuBuffer upload[kFramesInFlight];
     GpuBuffer lamps[kFramesInFlight];      // empty if nothing that moves glows
+    std::vector<GpuInstance> instances;    // what the tables on the card hold now: only what has changed since is sent
+    std::vector<GpuMovement> movement;
+    uint32_t since_all = 0;                // frames since all of it was sent: now and then that is done, should a frame have been lost
 };
+// Which entries differ from what the card has, as runs of whole blocks (first, how many); `has` holds the new ones afterwards. All of them if the sizes differ.
+struct Run { size_t first = 0, count = 0; };
+template <class T> std::vector<Run> changed_runs(std::span<const T> now, std::vector<T>& has, size_t block = 64)
+{
+    std::vector<Run> out;
+    if (has.size() != now.size()) {
+        has.assign(now.begin(), now.end());
+        if (!now.empty()) out.push_back({0, now.size()});
+        return out;
+    }
+    for (size_t first = 0; first < now.size(); first += block) {
+        const size_t count = std::min(block, now.size() - first);
+        if (std::memcmp(now.data() + first, has.data() + first, count * sizeof(T)) == 0) continue;
+        std::memcpy(has.data() + first, now.data() + first, count * sizeof(T));
+        if (!out.empty() && out.back().first + out.back().count == first) out.back().count += count;
+        else out.push_back({first, count});
+    }
+    return out;
+}
 // For rays: where to find how far the point they hit has come. All 0 where
 // nothing can move. Must match WaysRef in shaders/ways.slang.
 struct WaysRef {

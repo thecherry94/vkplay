@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hull_kit import *
 from detail import Skin, antenna, channel, clipped, grip, lens, ram, round_, slab_on
 from fittings import *
+from joints import collar
 from shapes import copy
 import cabin
 import plated
@@ -52,6 +53,8 @@ whole_hull = copy(hull)
 # far enough ahead, and high enough, that he sees them when he looks over his shoulder
 PX, PY, PZ = 9.96, 0.45, -1.6
 arm = tagged(wing((5.6, 0.16, (-1.1, 0.8, 6.8, 9.0)), (8.75, PY + 0.02, (1.3, 2.5, 7.3, 8.5)), 0.66, 0.50, crease=0.06), "arm")
+CHINE, LEAD = (lambda z: float(np.interp(z, [r[0] for r in rows], [r[1][3][0] for r in rows]))), (lambda z: 5.6 + (z + 1.1) * 3.15 / 2.4)
+root, straps = collar(Skin([whole_hull]), Skin([arm]), CHINE, LEAD, (-3.2, -1.9, -0.9), (8.2, 9.7), (1.2, 3.8, 6.6), (2.4, 5.2, 7.4, 9.0), reach=0.12, inside=0.46, rise=0.11)
 pod = tagged(shell(bent([(PZ + 0.7, chamfered(1.14, 0.92, 0.42, PX, PY - 0.18)), (PZ + 3.1, chamfered(1.62, 1.50, 0.54, PX, PY)), (PZ + 11.5, chamfered(1.62, 1.50, 0.54, PX, PY)), (PZ + 13.7, chamfered(1.42, 1.22, 0.48, PX, PY))], 0.35), SHELL, 0.5, 0.070), "pod")
 F0, F1 = tuple(PZ + q for q in (7.4, 8.5, 11.2, 12.2)), tuple(PZ + q for q in (10.3, 10.9, 12.4, 13.0))
 fin = tagged(wing((11.10, PY + 1.32, F0), (12.95, PY + 3.70, F1), 0.20, 0.10, crease=0.030), "fin")
@@ -119,14 +122,14 @@ f.sink("hull", jets(on["hull"].down(3.45, -10.7), 0.70)), f.sink("hull", jets(on
 f.sink("pod", louvres(on["pod"].hit((PX, PY - 0.16, -6), (0, 0, 1), (0, -1, 0)), 1.55, 1.20, 0.13, 0.24, 0.55))
 f.sink("pod", louvres(on["pod"].down(PX, PZ + 9.35), 1.25, 2.3, 0.115, 0.18, 0.6)), f.sink("pod", jets(on["pod"].hit((20, PY, PZ + 2.55), (-1, 0, 0), (0, 0, 1)), 0.74)), f.sink("pod", jets(on["pod"].up(PX, PZ + 11.0), 0.62))
 f.sink("pod", slots(on["pod"].hit((20, PY - 0.35, PZ + 10.6), (-1, 0, 0), (0, 0, 1)), 3, 0.13, 1.5, 0.33, 0.12, 0.0))
-f.sink("arm", louvres(on["arm"].down(7.75, PZ + 5.9), 0.95, 2.2, 0.115, 0.17, 0.6)), f.sink("arm", workings(on["arm"].up(7.75, PZ + 6.1), 0.95, 1.6, 0.30, 9))
-f.sink("hull", louvres(on["hull"].down(4.96, 6.6), 0.0 + 1.0, 1.5, 0.115, 0.17, 0.6)), f.sink("hull", slots(on["hull"].hit((20, 0.75, -1.9), (-1, 0, 0), (0, 0, 1)), 3, 0.14, 1.9, 0.38, 0.13, 0.14))
+f.sink("arm", louvres(on["arm"].down(7.75, PZ + 5.9), 0.95, 2.2, 0.115, 0.17, 0.6)), f.sink("arm", workings(on["arm"].up(7.86, PZ + 6.1), 0.90, 1.6, 0.30, 9))
+f.sink("hull", louvres(on["hull"].down(4.96, 6.6), 0.0 + 1.0, 1.5, 0.115, 0.17, 0.6)), f.sink("hull", slots(on["hull"].hit((20, 0.78, -3.25), (-1, 0, 0), (0, 0, 1)), 3, 0.14, 1.9, 0.38, 0.13, 0.14))
 f.sink("hull", louvres(on["hull"].up(2.4, -6.4), 1.4, 1.6, 0.115, 0.17, 0.6)), f.sink("hull", workings(on["hull"].up(4.2, -1.2), 1.0, 1.4, 0.32, 6)), f.sink("hull", louvres(on["hull"].up(1.8, 5.6), 1.7, 2.4, 0.115, 0.18, 0.6)), f.sink("hull", workings(on["hull"].up(4.6, 4.6), 0.9, 1.2, 0.30, 12))
 f.sink("tail", louvres(on["tail"].down(0.86, 8.6), 1.1, 2.6, 0.115, 0.18, 0.6)), f.sink("tail", slots(on["tail"].down(0.80, 12.4), 3, 0.12, 1.4, 0.32, 0.11, 0.0))
 fore, aft = (lambda x: F0[1] + (x - 11.1) / 1.85 * (F1[1] - F0[1])), (lambda x: F0[2] + (x - 11.1) / 1.85 * (F1[2] - F0[2]))
 f.fins("fin", [(11.42, fore(11.42) + 0.15), (12.55, fore(12.55) + 0.15), (12.55, aft(12.55) - 0.15), (11.42, aft(11.42) - 0.15)], high=0.05, bars=4)
 # what throws splinters: two blocks beside its face, one on each pod, one at the stern
-f.sink("hull", launchers(on["hull"].hit((5.35, 6, -5.9), (-0.35, -1, 0.0), (0, 0, 1)), 2, 3)), f.sink("hull", launchers(on["hull"].hit((20, 0.72, 2.4), (-1, 0, 0), (0, 0, 1)), 2, 4)), f.sink("pod", launchers(on["pod"].hit((20, PY + 0.02, PZ + 5.2), (-1, 0, 0), (0, 0, 1)), 2, 4)), f.sink("hull", launchers(on["hull"].down(4.55, 9.5), 2, 3, lean=0.35))
+f.sink("hull", launchers(on["hull"].hit((6.05, 6, -5.9), (-0.35, -1, 0.0), (0, 0, 1)), 2, 3)), f.sink("hull", launchers(on["hull"].hit((20, 1.34, 2.4), (-1, 0, 0), (0, 0, 1)), 2, 4)), f.sink("pod", launchers(on["pod"].hit((20, PY + 0.02, PZ + 5.2), (-1, 0, 0), (0, 0, 1)), 2, 4)), f.sink("hull", launchers(on["hull"].down(4.55, 9.5), 2, 3, lean=0.35))
 WARM = (8.0, 7.4, 6.3)
 for where, x, z, below, strong in (("hull", 4.30, -8.6, False, 1.0), ("hull", 5.05, -3.6, False, 1.1), ("hull", 5.35, 1.4, False, 1.1), ("hull", 5.0, 4.9, False, 1.0), ("pod", 9.35, PZ + 3.5, False, 1.0), ("pod", 10.55, PZ + 7.4, False, 1.0), ("arm", 7.3, PZ + 3.5, False, 1.0), ("tail", 0.95, 6.6, False, 0.9), ("tail", 0.95, 10.9, False, 0.9),
                                    ("hull", 2.4, -8.6, True, 1.0), ("hull", 2.6, 1.6, True, 1.2), ("pod", 9.96, PZ + 5.4, True, 1.0), ("hull", 3.6, 8.2, True, 1.1)):
@@ -232,7 +235,7 @@ one.cut({"hump": [hole(GUN, GW, GL, GD)]})
 right_half(tail)
 hull_middle, hull_side = beyond(hull, SAME)
 middle += [hull_middle, hump, spine, coaming, *rim(GUN, GW, GL)]
-right += [hull_side, pod, arm, fin, tail, *rim(LASERS, LW, LL), *rim(MISSILES, MW, ML)]
+right += [hull_side, pod, arm, root, *straps, fin, tail, *rim(LASERS, LW, LL), *rim(MISSILES, MW, ML)]
 
 # ---------------------------------------------------------------- its paint
 COLOURS = {SHELL: GREEN[:2], SHADE: SOOTY[:2], LINE: BONE[:2], LOWER: ((0.054, 0.056, 0.051), 0.46), SEAM: ((0.030, 0.030, 0.030), 0.62)}
@@ -261,7 +264,7 @@ def its_paint(t):
     row = LINES(knots)
     line = lambda k: (lambda q: np.interp(q, knots, row[:, k, 0]).astype(np.float32))
     c, sh, ch = line(1), line(2), line(3)
-    is_ = {k: t.tag == k for k in ("hull", "pod", "arm", "fin", "hump", "spine", "tail", "coaming", "armour", "sight")}
+    is_ = {k: t.tag == k for k in ("hull", "pod", "arm", "fin", "hump", "spine", "tail", "coaming", "armour", "sight", "root")}
     hull_, up, down = is_["hull"], n[:, 1] > 0.22, n[:, 1] < -0.22
     A, X, Y, Z, F = (lambda q: np.abs(q[:, 0])), (lambda q: q[:, 0]), (lambda q: q[:, 1]), (lambda q: q[:, 2]), plated.field
     first, second = x < c(z), x < sh(z)
@@ -273,6 +276,8 @@ def its_paint(t):
     turn = lambda q: np.where(np.abs(q[:, 1] - PY) > 1.0, A(q) - PX, np.sign(A(q) - PX) * (1.62 + 1.0 - (q[:, 1] - PY) * np.sign(q[:, 1] - PY + 1e-6)))
     for w, u, box_, seed in ((up, lambda q: A(q) - PX, (-1.7, 1.7), 14), (down, lambda q: A(q) - PX, (-1.7, 1.7), 15), (~up & ~down, Y, (PY - 1.5, PY + 1.5), 16)):
         F(look, is_["pod"] & w, u, Z, (*box_, PZ + 0.7, PZ + 13.7), seed, (0.95, 2.7), [("v", PZ + 3.1), ("v", PZ + 7.1), ("v", PZ + 11.4)])
+    for w, seed in ((up, 41), (~up, 42)):
+        F(look, is_["root"] & w, lambda q: A(q) - np.interp(q[:, 2], [r[0] for r in rows], [r[1][3][0] for r in rows]).astype(np.float32), Z, (-0.7, 0.5, -2.0, 9.8), seed, (0.7, 1.9), [("v", -0.4), ("v", 2.8), ("v", 5.2), ("v", 8.0)], things=0.3)
     F(look, is_["arm"] & up, A, Z, (5.6, 8.75, -1.1, 9.0), 17, (0.9, 2.4), [("v", 2.0), ("v", 6.9)]), F(look, is_["arm"] & ~up, A, Z, (5.6, 8.75, -1.1, 9.0), 18, (0.9, 2.4), [("v", 2.0), ("v", 6.9)])
     F(look, is_["fin"], lambda q: q[:, 1], lambda q: q[:, 2] - PZ - 1.35 * (q[:, 1] - PY - 1.3), (PY + 1.2, PY + 3.9, 6.5, 12.5), 19, (0.6, 1.6), things=0.3)
     F(look, is_["hump"], lambda q: X(q) + 0.9 * np.maximum(TOP - 0.2 - q[:, 1], 0) * np.sign(X(q) - GUN_X), Z, (0.4, 5.6, -7.7, 4.9), 20, (0.9, 2.6), [("v", -5.0), ("v", 1.6)])
@@ -288,9 +293,9 @@ def its_paint(t):
     coat.put(shell_, GREEN)
     # Two greens, one of them for what carries and covers; its belly is nearly black. A band the colour of bone around each pod and across the cover of the gun.
     under = 1 - plated.step(-0.10, 0.30, n[:, 1])
-    coat.put(shell_ & (is_["arm"] | is_["spine"] | is_["tail"] | is_["coaming"]), MOSS), coat.put(shell_ & hull_ & up & first, MOSS)
+    coat.put(shell_ & (is_["arm"] | is_["root"] | is_["spine"] | is_["tail"] | is_["coaming"]), MOSS), coat.put(shell_ & hull_ & up & first, MOSS)
     coat.put((shell_ & hull_) * np.where(z > 11.6, 1.0, 1 - plated.step(-0.95, -0.55, y + 0.0 * z) * (n[:, 1] > -0.3)), SOOTY)
-    coat.put((shell_ & (is_["arm"] | is_["fin"])) * under, SOOTY)
+    coat.put((shell_ & (is_["arm"] | is_["root"] | is_["fin"])) * under, SOOTY)
     pod_ = shell_ & is_["pod"]
     coat.put(pod_ * (1 - over(y, PY - 0.98)), SOOTY), coat.put(pod_ * over(z, PZ + 11.45), MOSS), coat.put(pod_ * (1 - over(z, PZ + 1.55)), SOOTY)
     coat.put(pod_ * over(z, PZ + 11.18) * (1 - over(z, PZ + 11.32)) * over(y, PY - 0.98), BONE)
@@ -311,4 +316,4 @@ for s, name in ((1, "right"), (-1, "left")):
 size = int(os.environ.get("VKPLAY_SHEET", "4096"))
 whole = [*right, *(mirrored(t) for t in right), *middle]
 finish("buzzard", WHAT, whole, parts, [(LASERS, LW, LL), (MISSILES, MW, ML)], ((SHELL, SHADE, LINE, LOWER, SEAM), COLOURS, its_paint, hangs), size, twins=(right, middle, written.alone), glass=[glass], lamps=lamps, inside=seated,
-       solid=[whole_hull, *two([pod, arm, fin]), hump, spine], single=[(GUN, GW, GL)])
+       solid=[whole_hull, *two([pod, arm, root, fin]), hump, spine], single=[(GUN, GW, GL)])

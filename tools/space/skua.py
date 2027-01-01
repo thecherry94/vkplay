@@ -233,7 +233,6 @@ def look():
             z = -8.0 + 0.32 * k
             y = -0.50 + 0.075 * k
             body.area(view, "bone", [(z, y), (z + 0.26, y + 0.06), (z + 0.15, y - 0.19)])
-        body.text(view, "bone", "SKUA", (-3.6, -0.14), 0.15)
         body.text(view, "bone", "07", (-1.0, 0.10), 0.34)
         body.text(view, "ink", "NO MERCY NO REFUNDS", (-5.1, 0.74), 0.045)
         for k, corners in enumerate(((-6.4, -0.6, -4.4, 0.3), (-4.4, -0.75, -0.4, 0.5), (-0.4, -0.75, 3.9, 0.55), (3.9, -0.6, 6.2, 0.5))):

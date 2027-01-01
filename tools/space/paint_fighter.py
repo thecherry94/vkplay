@@ -50,13 +50,12 @@ def drawings():
         for k in range(5):                                              # small marks below the canopy
             body.spot(view, "light", (-4.1 + 0.11 * k, 0.12), 0.032)
             body.spot(view, "blue", (-4.1 + 0.11 * k, 0.12), 0.016)
-        body.text(view, "ink", "K 4117 - 09", (4.75, 0.02), 0.075)
+        body.text(view, "ink", "K 4117 - 09", (4.52, 0.25), 0.075)
         body.text(view, "red", "HOT", (5.33, 0.35), 0.09)
     body.text("top", "light", "TERN", (0.0, -1.62), 0.085)
     body.text("top", "ink", "HOIST", (0.0, 1.85), 0.045)
     body.text("top", "ink", "AIR LOCK OFF", (0.0, 2.42), 0.030)
     for s in (1, -1):
-        body.text("top", "light", "K-31", (s * 2.3, 4.64), 0.30, 0, 0.18)
         body.text("top", "ink", "NO STEP", (s * 2.30, 3.05), 0.075)
         body.text("top", "ink", "PURGE", (s * 2.30, 2.05), 0.055)
         body.text("top", "light", "KEEP CLEAR", (s * 2.07, 0.42), 0.075, 90)
@@ -75,17 +74,14 @@ def drawings():
         wing.area("bottom", "blue", [(s * 5.62, 0.8), (s * 7.3, 3.0), (s * 7.3, 7.0), (s * 5.62, 7.0)])
         wing.area("top", "bare", [(s * 3.0, -1.6), (s * 3.0, -0.80), (s * 4.55, 1.40), (s * 6.92, 3.66), (s * 7.1, 3.0), (s * 4.55, 0.7)])
         wing.area("bottom", "bare", [(s * 3.0, -1.6), (s * 3.0, -0.80), (s * 4.55, 1.40), (s * 6.92, 3.66), (s * 7.1, 3.0), (s * 4.55, 0.7)])
-        wing.text("top", "ink", "NO STEP", (s * 5.03, 5.28), 0.085, -8 * s)
-        wing.text("top", "ink", "NO STEP", (s * 3.9, 5.2), 0.085, -5 * s)
-        wing.text("top", "light", "NO STEP", (s * 6.2, 5.88), 0.075, -12 * s)
         wing.text("top", "ink", "RADIATOR - DO NOT COVER", (s * 3.93, 3.52), 0.040)
         wing.text("top", "ink", "FUEL CELL 2", (s * 5.05, 3.44), 0.040)
         wing.line("top", "ink", [(s * 3.46, 1.95), (s * 3.46, 3.45), (s * 4.36, 3.45)], 0.018)
         for k in range(9):                                              # hatching where nobody may stand
             b = 4.80 + 0.10 * k
             wing.line("top", "orange", [(s * 3.12, b), (s * 3.30, b + 0.10)], 0.035)
-    wing.text("top", "ink", "31", (5.03, 4.42), 0.52, 0, 0.17)
-    wing.text("top", "ink", "K", (-5.03, 4.42), 0.52, 0, 0.17)
+    wing.text("top", "light", "31", (6.30, 3.88), 0.34, 0, 0.17)
+    wing.text("top", "light", "K", (-6.30, 3.88), 0.34, 0, 0.17)
     # --- fins: the side one looks at is drawn once for each side, so both have it
     for view in ("right", "left"):
         fin.area(view, "blue", [(2.0, 0.0), (9.0, 0.0), (9.0, 3.4), (2.0, 3.4)])

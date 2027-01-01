@@ -16,7 +16,7 @@ void FightShown::splinters_go(Stage& stage, const Ship& ship, const FightView& v
     const glm::mat3 stands = glm::mat3_cast(glm::quat(ship.facing));
     const vec3 middle = vec3(ship.place - v.origin), speed = vec3(ship.speed), nose = stands * vec3(0, 0, -1);
     // The launchers: on both shoulders, below the edge, and on the pods (buzzard.py).
-    for (const vec3& at : {vec3(5.35f, 1.6f, -5.9f), vec3(7.2f, 0.72f, 2.4f), vec3(11.7f, 0.47f, 3.6f), vec3(3.0f, 2.9f, 6.0f), vec3(5.0f, -2.4f, 0.0f)}) for (const float s : {-1.0f, 1.0f}) {
+    for (const vec3& at : {vec3(5.35f, 1.6f, -5.9f), vec3(6.1f, 1.34f, 2.4f), vec3(11.7f, 0.47f, 3.6f), vec3(3.0f, 2.9f, 6.0f), vec3(5.0f, -2.4f, 0.0f)}) for (const float s : {-1.0f, 1.0f}) {
         const vec3 own = at * vec3(s, 1, 1), out = stands * glm::normalize(own * vec3(1, 1.4f, 0.4f)), from = middle + stands * own;
         effect_add(fx, {.look = Look::Flash, .place = from, .speed = speed, .light = {48, 33, 18}, .size = 1.0f, .grows = 11, .life = 0.10f});
         effect_add(fx, {.look = Look::Fire, .place = from + 0.8f * out, .speed = speed + 26.0f * out, .light = vec3(7.0f, 6.0f, 4.8f), .size = 0.8f, .grows = 4.5f, .life = 0.45f});

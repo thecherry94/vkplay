@@ -256,13 +256,33 @@ bool places_keep_frames_apart(Gpu& gpu)
     for (uint32_t frame = 0; frame < 4; ++frame) {
         const uint32_t slot = frame % kFramesInFlight;
         g_events.clear();
+        scene.movement[1].rows[0].x = static_cast<float>(frame + 1);
         CHECK(moving_upload(gpu, buffers, VK_NULL_HANDLE, slot, scene, model, lights));
         CHECK(g_events.size() == 3 && waits(0, kCompute | kVertex, kCopy, 0, VK_ACCESS_2_TRANSFER_WRITE_BIT) &&
               waits(2, kCopy, kCompute | kVertex, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_ACCESS_2_SHADER_STORAGE_READ_BIT));
         apart = apart && g_events.size() == 3 && g_events[1].kind == Event::Copy && g_events[1].from == buffers.upload[slot].buffer;
     }
+    // What has not changed is not sent again.
+    g_events.clear();
+    CHECK(moving_upload(gpu, buffers, VK_NULL_HANDLE, 0, scene, model, lights) && std::ranges::none_of(g_events, [](const Event& e) { return e.kind == Event::Copy; }));
     moving_destroy(gpu, buffers);
     return apart;
+}
+
+// Which entries have to be sent: whole blocks, neighbours together, and everything once.
+void only_what_changed()
+{
+    std::vector<int> now(300), has;
+    for (size_t i = 0; i < now.size(); ++i) now[i] = static_cast<int>(i);
+    const auto runs = [&] { return changed_runs(std::span<const int>(now), has); };
+    auto first = runs();
+    CHECK(first.size() == 1 && first[0].first == 0 && first[0].count == 300 && has == now);
+    CHECK(runs().empty());
+    now[70] = now[130] = now[299] = -1;
+    const auto some = runs();
+    CHECK(some.size() == 2 && some[0].first == 64 && some[0].count == 128 && some[1].first == 256 && some[1].count == 44 && has == now);
+    now.push_back(7);
+    CHECK(runs().size() == 1 && has == now);
 }
 
 // The sky of the day is made in up to six passes, each of which reads what the one before has
@@ -310,6 +330,7 @@ bool sky_waits(Gpu& gpu, uint32_t mistake)
 
 int main()
 {
+    only_what_changed();
     late_frames_wait_for_the_next();
 
     Gpu gpu;
