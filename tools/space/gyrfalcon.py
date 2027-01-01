@@ -9,7 +9,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hull_kit import *
-from detail import Skin, antenna, channel, grip, lens, plane_of, radiator, ram, screws, shrunk
+from detail import Skin, antenna, channel, grip, lens, ram, screws, shrunk
 from fittings import *
 from joints import collar, lofted
 from shapes import copy
@@ -160,18 +160,10 @@ def sink(where, made):
     right.extend(made[1])
 
 
-def fins(where, corners, below=False, high=0.07, **how):
-    """A radiator that ends level with the skin, over these places (x, z)."""
-    s = {"wing": on_wing_, "tip": on_tip, "hull": on_hull, "cowl": on_cowl}[where]
-    p = [(s.up if below else s.down)(x, z).translation.copy() for x, z in corners]
-    n = (p[1] - p[0]).cross(p[2] - p[0]).normalized()
-    n = n if (n.y > 0) != below else -n
-    m, flat_ = plane_of(p, n, 0.0)
-    from detail import clipped, round_
-    q = clipped(round_(flat_), 0.10)
-    holes[where].append(well(m, q, high + 0.004))
-    noted(where, holes[where][-1:])
-    right.extend(radiator(p, n, margin=0.0, step=0.062, high=high, lift=-high + 0.002, bars=how.pop("bars", 3), frame=STEEL, fin=MACHINE, **how))
+def fins(where, corners, **how):
+    made = fins_in({"wing": on_wing_, "tip": on_tip, "hull": on_hull, "cowl": on_cowl}[where], where, corners, **how)
+    holes[where] += made[0]
+    right.extend(made[1])
 
 
 fore, aft = (lambda x: 0.2 + (x - 5.7) * 0.4286), (lambda x: 5.6 + (x - 5.7) * 0.3333)

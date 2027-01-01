@@ -27,32 +27,65 @@ STRIP = 88 / 2048            # height of the strip of plain stuffs at the bottom
 CELLS = len(SUBSTANCES)
 
 
+MOST_WRONG = 0.005           # square metres, on a ship of any size: a false face of 10 x 10 cm is twice that
+
+
+def laid_flat(n, looks):
+    """The areas of triangles (n: half their cross product) as seen along the normals of the faces they were cut out of. One that crosses itself in its middle has no normal: then as they are."""
+    return np.where(np.linalg.norm(looks, axis=1) > 0.5, np.abs((n * looks).sum(axis=1)), np.linalg.norm(n, axis=1))
+
+
+def folded(thing):
+    """How much its faces of four corners lie over themselves, whichever way one cuts them in two: where a sleeve bends they do, and may. One with a dent in it has a way that fits."""
+    c = [thing.data.vertices[i].co[:] for p in thing.data.polygons if len(p.vertices) == 4 for i in p.vertices]
+    c = np.array(c, float).reshape(-1, 4, 3)
+    half = lambda i, j, k: np.cross(c[:, j] - c[:, i], c[:, k] - c[:, i]) / 2
+    own = half(0, 1, 2) + half(0, 2, 3)
+    flat = np.linalg.norm(own, axis=1)
+    looks = np.where(flat > 1e-12, 1, 0)[:, None] * own / np.maximum(flat, 1e-20)[:, None]
+    both = [sum(laid_flat(half(*q), looks) for q in way) - flat for way in (((0, 1, 2), (0, 2, 3)), ((1, 2, 3), (1, 3, 0)))]
+    return np.where(np.minimum(*both) > 1e-7, np.maximum(*both), 0).sum()
+
+
 def triangles_of(thing):
     """Its triangles. Corners that are nearly the same are joined before, and faces on one plane merged, which saves many. But a face with a hole in it, or what is left of a flat ring, is now and then filled by that across its middle.
-    That shows in the area: then less is joined."""
-    best, before = None, sum(p.area for p in thing.data.polygons)
-    for joined_, merged, way in ((True, True, "BEAUTY"), (True, True, "EAR_CLIP"), (False, True, "BEAUTY"), (False, False, "BEAUTY"), (False, False, "EAR_CLIP")):
+    That shows in the area: then less is joined. If nothing helps, a face crosses itself, and whoever made it has to know. VKPLAY_FALSE_FACES=tell goes on all the same and names every one of them."""
+    before, may, least = sum(p.area for p in thing.data.polygons), folded(thing), None
+    for joined_, merged, way in ((True, 0.4, "BEAUTY"), (True, 0.4, "EAR_CLIP"), (False, 0.4, "BEAUTY"), (True, 0.05, "BEAUTY"), (False, 0.05, "BEAUTY"), (False, 0, "BEAUTY"), (False, 0, "EAR_CLIP")):
         b = bmesh.new()
         b.from_mesh(thing.data)
         if joined_:
             bmesh.ops.remove_doubles(b, verts=b.verts, dist=2e-4)
             bmesh.ops.dissolve_degenerate(b, edges=b.edges, dist=2e-4)
         if merged:
-            bmesh.ops.dissolve_limit(b, angle_limit=math.radians(0.4), verts=b.verts, edges=b.edges, delimit={"MATERIAL"})
+            bmesh.ops.dissolve_limit(b, angle_limit=math.radians(merged), verts=b.verts, edges=b.edges, delimit={"MATERIAL"})
+        b.normal_update()
+        whose = b.faces.layers.int.new("whose")
+        for i, f in enumerate(b.faces):
+            f[whose] = i
+        own, looks = np.array([f.calc_area() for f in b.faces]), np.array([f.normal[:] for f in b.faces], float).reshape(-1, 3)
+        many, middles = np.array([len(f.verts) for f in b.faces], int), [f.calc_center_median() for f in b.faces]
         bmesh.ops.triangulate(b, faces=b.faces, quad_method="BEAUTY", ngon_method=way)
         b.verts.index_update()
         v = np.array([p.co[:] for p in b.verts], float).reshape(-1, 3)
         t = np.array([[c.index for c in f.verts] for f in b.faces], int).reshape(-1, 3)
-        m = np.array([f.material_index for f in b.faces], int)
+        m, of = np.array([f.material_index for f in b.faces], int), np.array([f[whose] for f in b.faces], int)
         b.free()
-        area = np.linalg.norm(np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]), axis=1) / 2
-        good = area > 1e-8
-        much = abs(area.sum() - before)
-        if best is None or much < best[0] - 1e-4:
-            best = (much, v, t[good], m[good])
-        if much <= 2e-4 * before + 2e-3:
-            break
-    return best[1:]
+        n = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]) / 2
+        # Each triangle laid flat along its face: together they cover it once, also where it is bent.
+        over = np.abs(np.bincount(of, laid_flat(n, looks[of]), len(own)) - own)
+        much = abs(own.sum() - before) + max(0.0, over.sum() - may)
+        good = np.linalg.norm(n, axis=1) > 1e-8
+        if much <= MOST_WRONG:
+            return v, t[good], m[good]
+        if least is None or much < least[0]:
+            k = int(over.argmax())
+            least = (much, many[k], middles[k], (v, t[good], m[good]))
+    says = f"no triangles for a part of {thing.get('tag') or 'no name'}: {1e4 * least[0]:.0f} cm2 are wrong, most of it in a face of {least[1]} corners at " + " ".join(f"{x:.2f}" for x in least[2])
+    if os.environ.get("VKPLAY_FALSE_FACES") != "tell":
+        raise RuntimeError(says + " (VKPLAY_FALSE_FACES=tell goes on, and names all others as well)")
+    print("FALSE FACE:", says)
+    return least[3]
 
 
 def corner_normals(v, t, limit=35.0):

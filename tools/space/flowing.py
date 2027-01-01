@@ -149,6 +149,7 @@ def beyond(t, x):
         for at, keeps in planes:
             bmesh.ops.bisect_plane(b, geom=[*b.verts, *b.edges, *b.faces], dist=1e-5, plane_co=(at, 0, 0), plane_no=(keeps, 0, 0), clear_outer=True)
         out.append(thing(b))
+        out[-1]["unlike"] = True                                  # fittings.hidden looks at both sides of it
         if "tag" in t:
             out[-1]["tag"] = t["tag"]
     return out

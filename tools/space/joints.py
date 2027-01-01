@@ -63,7 +63,7 @@ def collar(hull, slab, edge, lead, begins, ends, spars, more=(), reach=0.42, ins
         x1, x2, up = x - 0.05 - 0.10 * full, x + 0.01 + 0.45 * (x3 - x - 0.01), 0.03 + rise * full
         line = lambda q: max(t0 + (t3 - t0) * (q - x0) / (x3 - x0) + up, max(level(q, True) or [-9]) + 0.045)            # straight from the hull to the wing, and above whatever lies there: the crease, or the front edge of the wing
         under = min(t3 - 0.20 - low * full, b3 - 0.06 - 0.22 * full)
-        return [(x0, t0 + 0.022), (x1, line(x1)), (x2, line(x2)), (x3, t3 + 0.024)], [(x3, b3 - 0.024), (x2, under), (x0 + 0.06, under - 0.22 * full), (x0 - 0.06, max(b0 + 0.25, under - 0.3)), (x0 - 0.06, t0 - 0.12)]
+        return [(x0, t0 + 0.022), (x1, line(x1)), (x2, line(x2)), (x3, t3 + 0.024)], [(x3, b3 - 0.024), (x2, under), (x0 + 0.06, under - 0.22 * full), (x0 - 0.06, min(t0 - 0.16, max(b0 + 0.25, under - 0.3))), (x0 - 0.06, t0 - 0.12)]
     body = lofted([(z, sum(around(z), [])) for z in sorted({*begins, *ends, *more, *(round(float(q), 2) for q in np.arange(begins[0] + 0.4, begins[2] + 1.0, 0.4))})], tag)
     straps = []
     for z in spars:

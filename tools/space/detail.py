@@ -137,6 +137,19 @@ def clipped(p, c):
     return out
 
 
+def blunted(p, c=0.10, frame=0.075):
+    """The same for what gets a frame inside: sharp corners lose as much more as that needs, or its inner edge would cross itself there, and a floor in it lies beside it."""
+    n, out = len(p), []
+    for i in range(n):
+        b = p[i]
+        ways = [(q[0] - b[0], q[1] - b[1]) for q in (p[i - 1], p[(i + 1) % n])]
+        l = [math.hypot(*w) for w in ways]
+        angle = math.acos(max(-1.0, min(1.0, (ways[0][0] * ways[1][0] + ways[0][1] * ways[1][1]) / (l[0] * l[1]))))
+        cut = max(c, (frame * math.tan((math.pi - angle) / 4) + 0.005) / math.sin(angle / 2))
+        out += [(b[0] + min(cut / k, 0.33) * w[0], b[1] + min(cut / k, 0.33) * w[1]) for w, k in zip(ways, l)]
+    return out
+
+
 def slab_on(m, p, high, stuff=SHELL, edge=None, low=-0.012):
     """A plate with this outline (x, z) and a rounded edge, as high as this above the frame."""
     p = round_(p)
@@ -210,7 +223,7 @@ def radiator(corners, normal, margin=0.18, step=0.085, high=0.05, lift=0.028, al
     if part:
         lo, hi = min(z for _, z in q), max(z for _, z in q)
         q = clip(clip(q, (0, 1), lo + part[0] * (hi - lo)), (0, -1), -(lo + part[1] * (hi - lo)))
-    q = clipped(round_(q), 0.10)
+    q = blunted(round_(q))
     inner = shrunk(q, 0.075)
     n = len(q)
     v = [(a, y, b) for ring, y in ((q, -0.01), (q, high - 0.012), (shrunk(q, 0.012), high), (shrunk(q, 0.063), high), (inner, high - 0.012), (inner, 0.004)) for a, b in ring]
