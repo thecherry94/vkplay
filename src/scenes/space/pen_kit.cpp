@@ -76,6 +76,14 @@ void arc_to(ImDrawList& list, vec2 a, vec2 b, float r, bool large, bool sweep, c
     for (int i = 1; i <= steps; ++i) { const float t = from + over * static_cast<float>(i) / static_cast<float>(steps); list.PathLineTo(place(m + r * vec2(std::cos(t), std::sin(t)))); }
 }
 
+// The next letter of these words, from `at` on: a degree sign is two bytes.
+std::string_view letter_at(std::string_view words, size_t at)
+{
+    size_t end = at + 1;
+    while (end < words.size() && (static_cast<unsigned char>(words[end]) & 0xC0) == 0x80) ++end;
+    return words.substr(at, end - at);
+}
+
 // For tests (PenWords). m: as for Pen::write, but x is where they begin.
 void kept(vec2 m, float wide, float em, float capital, const std::string& words)
 {
@@ -113,10 +121,11 @@ void Pen::write(vec2 m, const Letters& t, ImU32 c, const std::string& words, flo
     vec2 at = {m.x - (align == 0 ? 0 : wide(words, t) * align), std::round(m.y + em * (is.capital * 0.5f - is.line))};
     kept({at.x, m.y}, pen_words ? wide(words, t) : 0, em, is.capital, shown);
     if (t.gap == 0) { list.AddText(font, size, {std::round(at.x), at.y}, c, shown.c_str()); return; }
-    for (const char letter : shown) {
-        const char one[] = {letter, 0};
-        list.AddText(font, size, {at.x, at.y}, c, one);
-        at.x += font->CalcTextSizeA(size, 1e9f, 0, one).x + em * t.gap;
+    for (size_t i = 0; i < shown.size();) {
+        const std::string_view one = letter_at(shown, i);
+        const char *from = one.data(), *to = from + one.size();
+        list.AddText(font, size, {at.x, at.y}, c, from, to);
+        at.x += font->CalcTextSizeA(size, 1e9f, 0, from, to).x + em * t.gap, i += one.size();
     }
 }
 void Pen::figures(vec2 m, const Letters& t, ImU32 c, const std::string& number, float align)
@@ -124,18 +133,18 @@ void Pen::figures(vec2 m, const Letters& t, ImU32 c, const std::string& number, 
     const UiFaceMeasures is = ui_face_measures(t.face);
     const float em = unit(t.high), size = em * is.size;
     ImFont* font = ui_face(t.face);
-    const auto one_wide = [&](char letter) { const char one[] = {letter, 0}; return font->CalcTextSizeA(size, 1e9f, 0, one).x; };
-    const float zero = one_wide('0');
-    const auto room = [&](char letter) { return (letter >= '0' && letter <= '9' ? zero : one_wide(letter)) + em * t.gap; };
+    const auto one_wide = [&](std::string_view one) { return font->CalcTextSizeA(size, 1e9f, 0, one.data(), one.data() + one.size()).x; };
+    const float zero = one_wide("0");
+    const auto figure = [](std::string_view one) { return one[0] >= '0' && one[0] <= '9'; };
+    const auto room = [&](std::string_view one) { return (figure(one) ? zero : one_wide(one)) + em * t.gap; };
     float all = 0;
-    for (const char letter : number) all += room(letter);
+    for (size_t i = 0; i < number.size(); i += letter_at(number, i).size()) all += room(letter_at(number, i));
     vec2 at = {m.x - all * align, std::round(m.y + em * (is.capital * 0.5f - is.line))};
     kept({at.x, m.y}, all, em, is.capital, number);
-    for (const char letter : number) {
-        const char one[] = {letter, 0};
-        const float has = room(letter);
-        list.AddText(font, size, {at.x + (letter >= '0' && letter <= '9' ? (zero - one_wide(letter)) * 0.5f : 0), at.y}, c, one);
-        at.x += has;
+    for (size_t i = 0; i < number.size();) {
+        const std::string_view one = letter_at(number, i);
+        list.AddText(font, size, {at.x + (figure(one) ? (zero - one_wide(one)) * 0.5f : 0), at.y}, c, one.data(), one.data() + one.size());
+        at.x += room(one), i += one.size();
     }
 }
 // book-end: write
