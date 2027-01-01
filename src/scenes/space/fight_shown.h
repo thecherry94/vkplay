@@ -30,8 +30,12 @@ struct Engines {
     int count;
     float wide;
     float apart = 0;            // not 0: each of them is two, so far to both sides of that place
+    int engine[3] = {0, 1, 2};  // which of the engines among its parts makes it burn, counted as in parts.txt; kAllEngines: it hangs on all of them
 };
+constexpr int kAllEngines = -1;
 Engines engines_of(ShipKind kind);
+// How well that nozzle burns, 0 to 1: as well as its engine works. One that hangs on all of them goes out with the last.
+float nozzle_works(const Engines& engines, int nozzle, const ShipParts& parts, const Ship& ship);
 struct FightView;
 glm::mat4 wreck_matrix(const FightView& view, const Wreck& wreck);       // where it is in this picture; wrecks_shown.cpp
 void engine_burns(Effects& effects, const glm::vec3& at, const glm::quat& stands, float wide, float work, const glm::vec3& light, const glm::vec3& eye, const glm::vec3& right, bool points = true, float streak = 1);
@@ -86,6 +90,13 @@ struct FightView {
 // The light of an explosion at its brightest. size: Event::strength, twice the length of the ship that is gone.
 FreeLamp explosion_lamp(const glm::vec3& at, float size);
 
+// A thing that goes where somebody goes, and what he was when it came: a ship may become another one and keep its number.
+struct Follower {
+    Handle is;
+    uint8_t kind = 0;
+};
+using Followers = std::map<uint32_t, Follower>;
+
 class FightShown {
 public:
     std::function<Handle(std::string_view object)> body;        // of the place that stands there: its meshes, which have arrived (place_loader.h)
@@ -114,6 +125,7 @@ private:
     struct RailTrail { glm::dvec3 from, to; float left; };
     std::vector<RailTrail> rails_;                  // where bolts of a rail gun have been, for a third of a second
     std::map<uint32_t, Handle> howls_;          // Lancers who are about to shoot
+    bool lance_shot_ = false;                   // one has, in this round: the log says so once
     std::map<uint32_t, Handle> loads_;          // lances that take their power, and their sound
     struct Struck {                 // a shield that glows where it was hit
         uint32_t ship;
@@ -170,14 +182,14 @@ private:
     float great_runs_ = 0;                      // 0 to 1, round and round: how far its power has come
     GreatBeam::State great_was_ = GreatBeam::State::Rests;
     void night_show(Stage& stage, Sounds& sounds, const FightView& v, std::vector<FreeLamp>& wanted);        // night_shown.cpp
-    std::map<uint32_t, Handle> glass_, cabins_;             // the panes of those that one can look into, and who sits behind them
-    std::map<uint32_t, Handle> large_ones_[5], fires_;           // Harriers, Shrikes, Gyrfalcons, Buzzards and Lancers, and what burns in their engines until both have gone out
+    Followers glass_, cabins_;             // the panes of those that one can look into, and who sits behind them
+    Followers large_ones_[5], fires_;           // Harriers, Shrikes, Gyrfalcons, Buzzards and Lancers, and what burns in their engines until both have gone out
     void bow_shows(Stage& stage, Sounds& sounds, const FightView& v, uint32_t id, const glm::mat4& at, const glm::vec3& mouth, std::vector<FreeLamp>& wanted);
     void bow_shell_shows(Stage& stage, const FightView& v, const Shot& s, const glm::vec3& at, float age, std::vector<FreeLamp>& wanted);
     std::map<uint32_t, float> bow_loads_;                   // by ship: how far its gun had loaded in the last picture
     float bow_smoke_ = 0;
-    std::map<uint32_t, Handle> watch_;          // ships of the Watch that hunt the player
-    std::map<uint32_t, Handle> ships_, turrets_, reactors_, dishes_, pieces_, missiles_, capitals_, on_capitals_, big_pieces_;
+    Followers watch_;          // ships of the Watch that hunt the player
+    Followers ships_, turrets_, reactors_, dishes_, pieces_, missiles_, capitals_, on_capitals_, big_pieces_;
     struct Mounted {                // the weapons of a ship that is close enough
         std::vector<std::pair<uint32_t, Handle>> parts;         // the run, and which
         std::vector<const char*> meshes;        // what each of them is: another weapon has others
