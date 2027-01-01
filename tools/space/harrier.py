@@ -135,12 +135,12 @@ def beside(where, rings, b_, z, s=1):
     """On its outer face, or with s = -1 on the one that looks to the hull."""
     c, u, v = middle_of(rings, z), R @ Vector((s, 0, 0)), R @ Vector((0, 1, 0))
     return on[where].hit(c + b_ * v + 6 * u, -u, (0, 0, 1))
-f.sink("hull", jets(on["hull"].down(2.35, -10.3), 0.66)), f.sink("hull", jets(on["hull"].up(1.9, -10.6), 0.66)), f.sink("hull", jets(on["hull"].hit((20, 0.5, 10.3), (-1, 0, 0), (0, 0, 1)), 0.62))
+f.sink("hull", jets(on["hull"].down(2.16, -10.3), 0.66)), f.sink("hull", jets(on["hull"].up(1.65, -10.45), 0.66)), f.sink("hull", jets(on["hull"].hit((20, 0.5, 10.3), (-1, 0, 0), (0, 0, 1)), 0.62))
 f.sink("hull", louvres(on["hull"].down(2.50, -1.55), 1.20, 1.6, 0.115, 0.17, 0.6)), f.sink("hull", slots(on["hull"].hit((20, 0.62, 0.9), (-1, 0, 0), (0, 0, 1)), 3, 0.13, 1.9, 0.34, 0.13, 0.14))
 f.sink("hull", workings(on["hull"].down(2.18, 1.7), 0.72, 1.7, 0.30, 4)), f.sink("hull", louvres(on["hull"].up(1.35, 1.4), 1.35, 2.2, 0.115, 0.18, 0.6)), f.sink("hull", workings(on["hull"].up(1.55, -1.9), 1.0, 1.2, 0.30, 15))
 f.sink("hull", louvres(on["hull"].hit((20, 0.62, 6.2), (-1, 0, 0), (0, 0, 1)), 0.85, 1.9, 0.115, 0.17, 0.6))
 f.sink("shoulder", jets(beside("shoulder", SHOULDER, 0.0, -5.9), 0.60)), f.sink("shoulder", slots(at_block("shoulder", SHOULDER, -0.1, -3.15), 3, 0.12, 1.1, 0.34, 0.11, 0.0)), f.sink("shoulder", louvres(at_block("shoulder", SHOULDER, -0.1, -4.9, False), 1.4, 1.3, 0.115, 0.18, 0.6))
-f.sink("haunch", louvres(at_block("haunch", HAUNCH, -0.11, 3.25), 1.9, 2.0, 0.145, 0.30, 0.5)), f.sink("haunch", louvres(at_block("haunch", HAUNCH, -0.11, 9.15), 1.5, 1.9, 0.115, 0.18, 0.6)), f.sink("haunch", jets(beside("haunch", HAUNCH, 0.0, 9.9), 0.66))
+f.sink("haunch", louvres(at_block("haunch", HAUNCH, -0.20, 3.25), 1.7, 1.8, 0.145, 0.30, 0.5)), f.sink("haunch", louvres(at_block("haunch", HAUNCH, -0.11, 9.15), 1.5, 1.9, 0.115, 0.18, 0.6)), f.sink("haunch", jets(beside("haunch", HAUNCH, 0.0, 9.9), 0.66))
 f.sink("haunch", slots(at_block("haunch", HAUNCH, -0.11, 11.8), 4, 0.12, 1.3, 0.32, 0.12, 0.0))
 f.sink("bridge", louvres(on["bridge"].down(4.0, 7.3), 1.9, 2.5, 0.115, 0.18, 0.6)), f.sink("bridge", workings(on["bridge"].up(4.0, 7.3), 1.5, 2.0, 0.30, 9))
 inside = lambda y, z: on["collar"].hit((0.3, y, z), (1, 0, 0), (0, 0, 1))                       # its face to him
@@ -158,7 +158,7 @@ def foot(m, r=0.50):
         q = m @ Matrix.Rotation(2 * math.pi / 3 * k + 0.5, 4, "Y")
         out += ram(tuple(q @ Vector((0, -0.16, 1.16 * r))), tuple(q @ Vector((0, -0.13, 0.66 * r))), 0.030)
     return [well(m, p, 0.34)], out
-f.sink("shoulder", foot(at_block("shoulder", SHOULDER, -0.15, -6.85, False))), f.sink("haunch", foot(at_block("haunch", HAUNCH, -0.15, 10.75, False), 0.56))
+f.sink("shoulder", foot(at_block("shoulder", SHOULDER, -0.15, -6.85, False))), f.sink("haunch", foot(at_block("haunch", HAUNCH, -0.13, 11.24, False), 0.56))
 
 # ---- armour bolted onto the slopes of the blocks that look up and out
 def on_slope(where, rings, z):

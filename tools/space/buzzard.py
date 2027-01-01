@@ -120,7 +120,7 @@ f.sink("pod", louvres(on["pod"].hit((PX, PY - 0.16, -6), (0, 0, 1), (0, -1, 0)),
 f.sink("pod", louvres(on["pod"].down(PX, PZ + 9.35), 1.25, 2.3, 0.115, 0.18, 0.6)), f.sink("pod", jets(on["pod"].hit((20, PY, PZ + 2.55), (-1, 0, 0), (0, 0, 1)), 0.74)), f.sink("pod", jets(on["pod"].up(PX, PZ + 11.0), 0.62))
 f.sink("pod", slots(on["pod"].hit((20, PY - 0.35, PZ + 10.6), (-1, 0, 0), (0, 0, 1)), 3, 0.13, 1.5, 0.33, 0.12, 0.0))
 f.sink("arm", louvres(on["arm"].down(7.75, PZ + 5.9), 0.95, 2.2, 0.115, 0.17, 0.6)), f.sink("arm", workings(on["arm"].up(7.75, PZ + 6.1), 0.95, 1.6, 0.30, 9))
-f.sink("hull", louvres(on["hull"].down(5.10, 6.6), 0.0 + 1.0, 1.5, 0.115, 0.17, 0.6)), f.sink("hull", slots(on["hull"].hit((20, 0.75, -1.9), (-1, 0, 0), (0, 0, 1)), 3, 0.14, 1.9, 0.38, 0.13, 0.14))
+f.sink("hull", louvres(on["hull"].down(4.96, 6.6), 0.0 + 1.0, 1.5, 0.115, 0.17, 0.6)), f.sink("hull", slots(on["hull"].hit((20, 0.75, -1.9), (-1, 0, 0), (0, 0, 1)), 3, 0.14, 1.9, 0.38, 0.13, 0.14))
 f.sink("hull", louvres(on["hull"].up(2.4, -6.4), 1.4, 1.6, 0.115, 0.17, 0.6)), f.sink("hull", workings(on["hull"].up(4.2, -1.2), 1.0, 1.4, 0.32, 6)), f.sink("hull", louvres(on["hull"].up(1.8, 5.6), 1.7, 2.4, 0.115, 0.18, 0.6)), f.sink("hull", workings(on["hull"].up(4.6, 4.6), 0.9, 1.2, 0.30, 12))
 f.sink("tail", louvres(on["tail"].down(0.86, 8.6), 1.1, 2.6, 0.115, 0.18, 0.6)), f.sink("tail", slots(on["tail"].down(0.80, 12.4), 3, 0.12, 1.4, 0.32, 0.11, 0.0))
 fore, aft = (lambda x: F0[1] + (x - 11.1) / 1.85 * (F1[1] - F0[1])), (lambda x: F0[2] + (x - 11.1) / 1.85 * (F1[2] - F0[2]))

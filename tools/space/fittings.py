@@ -16,6 +16,35 @@ def tagged(t, tag):
     return t
 
 
+def laid(skin, where, made, most=0.06):
+    """Lets what is sunk into a skin lie on it all around. A grille wider than its plane hangs over a crease, and one on a curved back stands off at its corners. Up to `most` metres its frame and all that is in it bend with the
+    hull, as sheet metal does; more than that is the wrong place. Philipp saw one 32 cm beside the Lancer on 2027-01-01: "The gills of the vent or whatever that is is not positioned correctly. See it?" """
+    def high(p, out):                                    # how far the skin is above the plane there
+        hit = skin.tree.ray_cast(p + 0.6 * out, -out, 1.6)
+        return 0.6 - hit[3] if hit[0] is not None else None
+    worst, frame = 0.0, None
+    for hole in made[0]:                                 # flowing.well: three rings, the second one on the plane
+        v = [q.co.copy() for q in hole.data.vertices]
+        n = len(v) // 3
+        rim, out = v[n:2 * n], (v[2 * n] - v[n]).normalized()
+        frame = frame or (rim[0], out)
+        for i, p in enumerate(rim):
+            for q in (p, (p + rim[(i + 1) % n]) / 2):
+                h = high(q, out)
+                worst = max(worst, 9.0 if h is None else abs(h))
+        if worst > most:
+            middle = sum(rim, Vector()) / n
+            raise RuntimeError(f"what is sunk into {where} at " + " ".join(f"{x:.2f}" for x in middle) + (" lies beside it" if worst > 1 else f" hangs {100 * worst:.0f} cm over an edge"))
+    if worst > 0.006:
+        at, out = frame
+        for t in [*made[0], *made[1]]:
+            for q in t.data.vertices:
+                h = high(q.co - (q.co - at).dot(out) * out, out)
+                if h is not None and abs(h) <= most + 0.03:
+                    q.co += h * out
+    return made
+
+
 class Fitted:
     """The right side of a ship: its bodies by name, what is sunk into each, and all things that lie on them."""
 
@@ -25,6 +54,7 @@ class Fitted:
         self.holes, self.things, self.lamps = {k: [] for k in bodies}, [], []
 
     def sink(self, where, made):
+        laid(self.skin[where], where, made)
         self.holes[where] += made[0]
         self.things.extend(made[1])
 

@@ -135,6 +135,7 @@ cowl = tagged(shell([(2.9, [(3.10, 1.68), (3.22, 1.58), (3.28, 1.2), (3.2, 1.0),
 on_hull, on_wing_, on_tip, on_fan, on_cowl, on_spine = Skin([hull]), Skin([inner]), Skin([outer]), Skin([fan0, fan1]), Skin([cowl]), Skin([spine])
 holes = {"hull": bays, "wing": [], "tip": [], "cowl": [], "spine": []}
 def sink(where, made):
+    laid({"hull": on_hull, "wing": on_wing_, "tip": on_tip, "cowl": on_cowl, "spine": on_spine}[where], where, made)
     holes[where] += made[0]
     right.extend(made[1])
 
@@ -155,9 +156,9 @@ def fins(where, corners, below=False, high=0.07, **how):
 fore, aft = (lambda x: 0.2 + (x - 5.7) * 0.4286), (lambda x: 5.6 + (x - 5.7) * 0.3333)
 fins("wing", [(6.55, fore(6.55)), (7.60, fore(7.60)), (7.60, aft(7.60)), (6.55, aft(6.55))], bars=5)
 fins("wing", [(7.85, fore(7.85)), (8.90, fore(8.90)), (8.90, aft(8.90)), (7.85, aft(7.85))], bars=5)
-sink("hull", louvres(on_hull.down(4.55, -3.55), 1.35, 1.15, 0.115, 0.17, 0.6, slant=0.35))
+sink("hull", louvres(on_hull.down(4.55, -3.20), 1.35, 1.00, 0.115, 0.17, 0.6, slant=0.35))
 sink("hull", slots(on_hull.down(4.72, 4.55), 3, 0.13, 1.7, 0.36, 0.13, 0.16))
-sink("hull", jets(on_hull.down(1.52, -11.35), 0.62)), sink("hull", jets(on_hull.up(1.40, -11.3), 0.62)), sink("hull", jets(on_hull.down(3.35, 11.1), 0.62)), sink("hull", jets(on_hull.up(2.7, 9.6), 0.72))
+sink("hull", jets(on_hull.down(1.36, -11.35), 0.62)), sink("hull", jets(on_hull.up(1.27, -11.3), 0.62)), sink("hull", jets(on_hull.down(3.35, 11.1), 0.62)), sink("hull", jets(on_hull.up(2.7, 9.6), 0.72))
 sink("tip", jets(on_tip.down(11.75, 10.9), 0.42))
 sink("hull", louvres(on_hull.up(2.15, -5.6), 1.2, 1.5, 0.115, 0.17, 0.6)), sink("hull", louvres(on_hull.up(1.1, 6.4), 1.1, 1.8, 0.115, 0.15, 0.6))
 sink("cowl", louvres(on_cowl.down(2.45, 5.9), 0.92, 1.6, 0.105, 0.14, 0.6)), sink("cowl", slots(on_cowl.down(2.28, 10.3), 3, 0.10, 1.1, 0.24, 0.10, 0.0))

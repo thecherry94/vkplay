@@ -114,7 +114,7 @@ middle += [bar([Vector((s * SKY(z)[k][0], SKY(z)[k][1], z)) for z in np.linspace
 EYES = Vector((0, 3.47, 1.25))
 seated = cabin.cabin(EYES - Vector((0, 0.735, -0.115)), 0.60, 0.74, 0.60) + bulkhead([(x * 0.96, y - 0.03) for x, y, _ in SKY(2.3)], 2.17, 2.22, 0.9)
 lamps = [((0, 3.76, 1.85), (0, 0, 0), 0, (1.3, 0.9, 0.55)), ((0, 3.22, 0.50), (0, -0.88, 0.47), 78, (0.34, 0.16, 0.06))]
-c = cage(rows_through(bent([(2.35, [(0, 4.15), (0.56, 4.11), (1.06, 3.22), (1.14, 2.4), (0, 2.4)]), (4.3, [(0, 3.98), (0.54, 3.94), (1.00, 3.08), (1.08, 2.4), (0, 2.4)]), (6.2, [(0, 3.20), (0.40, 3.17), (0.66, 2.84), (0.74, 2.5), (0, 2.5)])], 0.14), 0.5)[0])
+c = cage(rows_through(bent([(2.35, [(0, 4.15), (0.56, 4.11), (1.13, 3.20), (1.23, 2.4), (0, 2.4)]), (4.3, [(0, 3.98), (0.54, 3.94), (1.05, 3.08), (1.14, 2.4), (0, 2.4)]), (6.2, [(0, 3.20), (0.40, 3.17), (0.66, 2.84), (0.74, 2.5), (0, 2.5)])], 0.14), 0.5)[0])
 painted_faces(c, lambda k, m, n: SHADE if k == -1 else SHELL)
 rounded_creases(c, 0.055, 8, 3)
 hood = tagged(thing(c), "hood")
@@ -123,10 +123,10 @@ hood = tagged(thing(c), "hood")
 f = Fitted(hull=hull, hip=hip)
 on = f.skin
 low_side = lambda z: on["hull"].hit((1.17 + 6 * 0.853, -2.08 - 6 * 0.522, z - 0.7), (-0.853, 0.522, 0), (0, 0, 1))         # the slopes of the body, below and above
-high_side = lambda z: on["hull"].hit((1.31 + 6 * 0.912, 2.34 + 6 * 0.41, z + 0.8), (-0.912, -0.41, 0), (0, 0, 1))
-f.sink("hip", louvres(on["hip"].down(2.62, 0.05), 0.72, 1.1, 0.110, 0.20, 0.5)), f.sink("hip", jets(on["hip"].hit((20, 0.0, 1.30), (-1, 0, 0), (0, 0, 1)), 0.62)), f.sink("hip", jets(on["hip"].down(2.45, 4.55), 0.52)), f.sink("hip", jets(on["hip"].up(2.45, 1.0), 0.56))
-f.sink("hip", louvres(on["hip"].hit((20, -0.05, 2.95), (-1, 0, 0), (0, 0, 1)), 0.78, 1.7, 0.110, 0.17, 0.6)), f.sink("hip", slots(on["hip"].down(2.5, 2.7), 2, 0.11, 1.3, 0.28, 0.11, 0.0)), f.sink("hip", workings(on["hip"].up(2.45, 2.9), 0.75, 1.5, 0.28, 5))
-f.sink("hull", louvres(low_side(1.2), 0.95, 2.0, 0.110, 0.17, 0.6)), f.sink("hull", workings(low_side(3.3), 0.8, 1.0, 0.28, 8))
+high_side = lambda z: on["hull"].hit((1.46 + 6 * 0.912, 2.00 + 6 * 0.41, z + 0.7), (-0.912, -0.41, 0), (0, 0, 1))
+f.sink("hip", louvres(on["hip"].down(3.06, 2.05), 0.66, 1.5, 0.110, 0.20, 0.5)), f.sink("hip", jets(on["hip"].hit((20, 0.0, 1.30), (-1, 0, 0), (0, 0, 1)), 0.62)), f.sink("hip", jets(on["hip"].down(2.45, 4.55), 0.52)), f.sink("hip", jets(on["hip"].up(2.45, 1.0), 0.56))
+f.sink("hip", louvres(on["hip"].hit((20, -0.05, 2.95), (-1, 0, 0), (0, 0, 1)), 0.78, 1.7, 0.110, 0.17, 0.6)), f.sink("hip", slots(on["hip"].down(2.5, 2.7), 2, 0.11, 1.3, 0.28, 0.11, 0.0)), f.sink("hip", workings(on["hip"].up(2.30, 2.9), 0.75, 1.5, 0.28, 5))
+f.sink("hull", louvres(low_side(0.35), 0.90, 1.7, 0.110, 0.17, 0.6)), f.sink("hull", workings(low_side(3.3), 0.8, 1.0, 0.28, 8))
 f.sink("hull", slots(high_side(2.6), 2, 0.12, 1.5, 0.30, 0.11, 0.1))
 EMBER = (7.6, 5.2, 3.0)
 for where, x, z, below, strong in (("hip", 2.35, -0.55, False, 0.9), ("hip", 2.45, 1.75, False, 1.0), ("hip", 2.4, 0.1, True, 1.0), ("hull", 0.35, -0.2, True, 1.0), ("hull", 0.35, 2.4, True, 1.0)):
