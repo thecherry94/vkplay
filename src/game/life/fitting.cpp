@@ -12,6 +12,7 @@
 namespace {
 
 constexpr int Purse::* kHas[kParts] = {&Purse::holds, &Purse::racks, &Purse::coils, &Purse::tanks, &Purse::jets};         // as kFittings
+constexpr const char* kPlaces[kParts] = {"hold", "missile racks", "shield generator", "fuel tank", "engines"};       // as the list of the workshop calls them: whoever is told something has to find it there
 enum Part : size_t { kHold, kRacks, kCoilsPart, kTank, kNozzles };
 
 int whole(double x) { return static_cast<int>(std::lround(x)); }
@@ -180,16 +181,15 @@ std::vector<FitHelp> fit_helps(const Tuning& t, ShipKind kind, const Outfit& now
     std::vector<FitHelp> out;
     const auto fits = [&](const Outfit& o) { return load_fits(t, kind, o); };
     const auto shorter = [&](size_t part, const Outfit& o) { Outfit x = o; return --x.steps[part], x; };
-    const auto take_out = [&](size_t part, const Outfit& o) { return std::format("{}the {}", o.steps[part] > 1 ? "a step of " : "", lower(kFittings[part].name)); };
     // A step of something else. What gives the least back is missed the least.
     std::vector<size_t> parts;
     for (size_t i = 0; i < kParts; ++i) if (then.steps[i] > 0 && then.steps[i] <= now.steps[i]) parts.push_back(i);
     std::ranges::sort(parts, {}, [&](size_t i) { return kFittings[i].price[then.steps[i] - 1]; });
-    for (const size_t i : parts) if (const Outfit x = shorter(i, then); out.empty() && fits(x)) out.push_back({std::format("take out {}", take_out(i, then)), x});
+    for (const size_t i : parts) if (const Outfit x = shorter(i, then); out.empty() && fits(x)) out.push_back({std::format("one step less for the {}", kPlaces[i]), x});
     // Two of them, if one is not enough.
     for (size_t a = 0; a < parts.size() && out.empty(); ++a)
         for (size_t b = a + 1; b < parts.size() && out.empty(); ++b)
-            if (const Outfit x = shorter(parts[b], shorter(parts[a], then)); fits(x)) out.push_back({std::format("take out {} and {}", take_out(parts[a], then), take_out(parts[b], then)), x});
+            if (const Outfit x = shorter(parts[b], shorter(parts[a], then)); fits(x)) out.push_back({std::format("one step less for the {} and the {}", kPlaces[parts[a]], kPlaces[parts[b]]), x});
     // Another weapon in this place, the dearest one that fits; or the same one in a mount that he aims himself.
     for (size_t slot = 0; slot < 3; ++slot) {
         if (arm_in(now.arms, slot) == arm_in(then.arms, slot)) continue;
@@ -221,22 +221,22 @@ std::vector<FitHelp> fit_helps(const Tuning& t, ShipKind kind, const Outfit& now
 const ReadyMade& ready_made(Ready which)
 {
     static const ReadyMade kAll[kReady] = {
-        {"For a fight", "hits hard, recovers fast", "For whoever looks for trouble, and for bounties."},
-        {"For trade", "room, and a shield that lasts", "For whoever carries goods and wants to arrive with them."},
-        {"For long trips", "fuel, and a way out", "For whoever flies far out and wants to come back."},
+        {"For a fight", "hits hard, recovers fast", "Weak only against Gnats, which are quicker than a lance."},
+        {"For trade", "room, and a shield that lasts", "Not for hunting."},
+        {"For long trips", "fuel, and a way out", "Not for hunting: burst away when somebody comes."},
     };
     return kAll[static_cast<size_t>(which)];
 }
 
 // book-begin: ready-made
-// Wishes, the most important first. Each is fulfilled as far as there is still room for it: so it fits into any ship, also one that nobody has thought of here.
+// Wishes, the most important first. Each is fulfilled as far as there is still room for it: so it fits into any ship, also one that nobody has thought of here. They are few, and room may be left: whatever is not needed only makes it slower.
 struct Wish { int slot, which; size_t part = 0; };          // slot below 0: one step of that part
 static const std::vector<Wish>& wishes_for(Ready purpose)
 {
     static const std::vector<Wish> kAll[kReady] = {
-        {{0, 2}, {-1, 0, kCoilsPart}, {-1, 0, kCoilsPart}, {2, Arms::Swarm}, {-1, 0, kRacks}, {-1, 0, kNozzles}, {-1, 0, kRacks}},
-        {{-1, 0, kHold}, {-1, 0, kHold}, {-1, 0, kCoilsPart}, {-1, 0, kCoilsPart}, {-1, 0, kTank}, {-1, 0, kNozzles}},
-        {{0, 1}, {-1, 0, kTank}, {-1, 0, kTank}, {-1, 0, kNozzles}, {-1, 0, kNozzles}, {-1, 0, kCoilsPart}, {-1, 0, kRacks}},
+        {{0, 2}, {-1, 0, kCoilsPart}, {-1, 0, kCoilsPart}, {2, Arms::Swarm}},
+        {{-1, 0, kHold}, {-1, 0, kHold}, {0, 1}, {-1, 0, kCoilsPart}, {-1, 0, kCoilsPart}},
+        {{-1, 0, kTank}, {-1, 0, kTank}, {0, 1}, {-1, 0, kCoilsPart}, {-1, 0, kNozzles}, {-1, 0, kCoilsPart}},
     };
     return kAll[static_cast<size_t>(purpose)];
 }
@@ -261,7 +261,7 @@ std::string ready_begins(const Tuning& t, ShipKind kind, const Outfit& now, Read
         const Outfit x = with_wish(now, w);
         const double costs = outfit_costs(now, x);
         if (x == now || costs > credits || !outfit_allowed(t, kind, now, x) || (w.slot < 0 ? x.steps[w.part] > whole.steps[w.part] : arm_in(whole.arms, static_cast<size_t>(w.slot)) != w.which)) continue;
-        return std::format("the {} for {}", lower(w.slot < 0 ? kFittings[w.part].name : arm_sold(x.arms, static_cast<size_t>(w.slot), static_cast<uint8_t>(w.which)).name), thousands(costs));
+        return w.slot < 0 ? std::format("one step for the {}: {}", kPlaces[w.part], thousands(costs)) : std::format("the {}: {}", lower(arm_sold(x.arms, static_cast<size_t>(w.slot), static_cast<uint8_t>(w.which)).name), thousands(costs));
     }
     return {};
 }

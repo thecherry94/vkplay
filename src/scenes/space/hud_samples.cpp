@@ -39,7 +39,7 @@ void kit(Pen& pen, HoloSource* holo)
     pen.limit(at(120, 860), at(550, 1040), {"Energy", 31, 34, 40, "34", "31", "of 40", "6 left"}), pen.limit(at(620, 860), at(1050, 1040), {"Weight", 46, 41, 60, "41", "46", "of 60 t", "19 t left"}), pen.limit(at(1120, 860), at(1550, 1040), {"Heat", 0.7f, 1.2f, 1, "1.5 s", "2.6 s", "until hot", "that is very soon"});
     const float right = at(1640, 0).x, wide = at(800, 0).x;
     pen.group(at(1640, 280), right + wide, "Against your beam laser");
-    const Pen::Against kLines[] = {{"Damage a second", "58", "3.5 times", 1}, {"On shields", "80 %", "47 % less", -0.5f}, {"On hulls", "90 %", "50 % more", 0.5f}, {"Range", "2,000 m", "33 % more", 0.33f}, {"Energy a second", "17", "19 % more", -0.19f}};
+    const Pen::Against kLines[] = {{"Damage a second", "58", "3.5 times", 1}, {"On shields", "80 %", "47 % less", -0.5f}, {"On hulls", "90 %", "50 % more", 0.5f}, {"Range", "2,000 m", "33 % more", 0.33f}, {"Drain a second", "17", "19 % more", -0.19f}};
     for (int i = 0; i < 5; ++i) pen.against(at(1640, 350 + 54 * static_cast<float>(i)), wide, kLines[i]);
     pen.write(at(1640, 760), l.type.huge, l.title, "636"), pen.write(at(2060, 720), l.type.figure, l.value, "12,480"), pen.write(at(2060, 790), l.type.label, l.label, "credits more at Wren");
     pen.press(at(1900, 880), at(2440, 972), "Buy and fit 6,960", "Enter"), pen.press(at(1640, 880), at(1870, 972), "Sell", nullptr, false, false);

@@ -244,10 +244,10 @@ void limits()
     CHECK(v.j.purse.coils == 2 && has() == (FitLoad{25, 30}), "%d energy, %d t", has().energy, has().tonnes);
     seen = looks(Bay::Engines, 2);
     CHECK(seen.button.empty() && seen.needs == "Needs 2 more energy" && seen.offers[2].value == "no room" && seen.offers[2].dear && seen.limits[0].with > seen.limits[0].most && seen.limits[0].note == "2 too much", "'%s', '%s'", seen.needs.c_str(), seen.limits[0].note.c_str());
-    CHECK(seen.advice.find("Take out a step of the shield coils") == 0, "'%s'", seen.advice.c_str());
+    CHECK(seen.advice.starts_with("To make room: one step less for the shield generator"), "'%s'", seen.advice.c_str());
     const double credits = v.j.purse.credits;
     v.hand({.takes = true});
-    CHECK(v.j.purse.jets == 0 && v.j.purse.credits == credits && !v.j.workshop.good && v.j.workshop.says.starts_with("Needs 2 more energy. Take out"), "and nobody gets it: '%s'", v.j.workshop.says.c_str());
+    CHECK(v.j.purse.jets == 0 && v.j.purse.credits == credits && !v.j.workshop.good && v.j.workshop.says.starts_with("Needs 2 more energy. To make room: "), "and nobody gets it: '%s'", v.j.workshop.says.c_str());
     looks(Bay::Shields, 1), v.hand({.takes = true});
     CHECK(looks(Bay::Engines, 2).button == "Buy for 12,300", "he does what it says: '%s'", workshop_seen(v.j).button.c_str());
     v.hand({.takes = true});
@@ -269,7 +269,7 @@ void limits()
     }
     outfit_put(v.j.purse, outfit_built(ShipKind::Sparrow)), v.j.purse.credits = 3300;
     seen = looks(Bay::Ready, 0);
-    CHECK(seen.button.empty() && seen.needs.starts_with("You need ") && seen.advice == "Begin with one part of it: the shield coils for 3,200.", "'%s', '%s'", seen.needs.c_str(), seen.advice.c_str());
+    CHECK(seen.button.empty() && seen.needs.starts_with("You need ") && seen.advice == "Begin with one step for the shield generator: 3,200.", "'%s', '%s'", seen.needs.c_str(), seen.advice.c_str());
     // What is in the hold stays there, and so does the hold.
     Outfit trade = ready_outfit(g_tuning, ShipKind::Sparrow, Ready::Trade);
     outfit_put(v.j.purse, trade), v.j.purse.hold[0] = 18.5, v.j.purse.credits = 100000, v.run(0.1);

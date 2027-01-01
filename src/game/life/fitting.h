@@ -56,9 +56,9 @@ std::vector<FitHelp> fit_helps(const Tuning& tuning, ShipKind kind, const Outfit
 // ---- Ready-made
 enum class Ready : uint8_t { Fight, Trade, Trips, kCount };
 constexpr int kReady = static_cast<int>(Ready::kCount);
-struct ReadyMade { const char *name, *what, *text; };
+struct ReadyMade { const char *name, *what, *weak; };         // weak: what it is not good at
 const ReadyMade& ready_made(Ready which);
 Outfit ready_outfit(const Tuning& tuning, ShipKind kind, Ready which);      // computed from what there is: it always fits
-// For whoever cannot pay for all of it: the most important piece of it that he can have now, "the shield coils for 3,200". Empty: none.
+// For whoever cannot pay for all of it: the most important piece of it that he can have now, "one step for the shield generator: 3,200". Empty: none.
 std::string ready_begins(const Tuning& tuning, ShipKind kind, const Outfit& now, Ready which, double credits);
 std::string outfit_words(const Outfit& outfit);             // "Lance, autocannon, seekers, shield coils II"

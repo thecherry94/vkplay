@@ -1048,8 +1048,8 @@ void shop_pointer()
         expect(cards == Ints{-1, 0, 1, 2} && bays == Ints{-1} && offers == Ints{-1} && back > 0, "three rooms and the way back");
         d.seen.cards.clear(), d.seen.places.resize(std::size(kFitted)), d.seen.offers.resize(3), d.seen.aims = true, d.seen.button = "Buy", d.bay = 0;
         for (size_t i = 0; i < std::size(kFitted); ++i) d.seen.places[i].bay = static_cast<int>(kFitted[i]);
-        d.seen.places[0].group = d.seen.places[3].group = d.seen.places[8].group = "A", looks();
-        expect(bays == Ints{-1, 0, 1, 2, 3, 4, 5, 6, 7, static_cast<int>(Bay::Triggers)} && offers == Ints{-1, 0, 1, 2} && turns > 0 && takes > 0 && back > 0, "all parts, all offers, the other way to aim, the button");
+        d.seen.places[0].group = d.seen.places[1].group = d.seen.places[4].group = d.seen.places[9].group = "A", d.seen.limits.resize(3), looks();
+        expect(bays == Ints{-1, 0, 1, 2, 3, 4, 5, 6, 7, static_cast<int>(Bay::Triggers), static_cast<int>(Bay::Ready)} && offers == Ints{-1, 0, 1, 2} && turns > 0 && takes > 0 && back > 0, "all parts, all offers, the other way to aim, the button");
         d.seen.places.clear(), d.seen.offers.resize(9), d.seen.aims = false, d.seen.button.clear(), looks();
         expect(bays == Ints{-1} && offers.size() == 10 && turns == 0 && takes == 0, "nine fights, and no button");
     }

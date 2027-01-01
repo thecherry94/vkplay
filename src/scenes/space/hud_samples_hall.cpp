@@ -91,7 +91,7 @@ HudFacts rooms(HudSample how) { return hall(how, {.bay = Bay::kCount}); }
 HudFacts weapons(HudSample how)
 {
     HudFacts f = hall(how, {.offer = 2});
-    if (how == HudSample::Long) f.shop.seen.button = "Swap, get 1,312,480", f.shop.says = "Needs 12 more energy, 14 t too heavy. Take out a step of the shield coils, or aim the rail gun yourself.", f.shop.good = false;
+    if (how == HudSample::Long) f.shop.seen.button = "Swap, get 1,312,480", f.shop.says = "Needs 12 more energy, 14 t too heavy. To make room: one step less for the shield generator and the engines, or swap the beam laser for the pulse laser.", f.shop.good = false;
     return f;
 }
 HudFacts place(HudSample how) { return hall(how, {.bay = Bay::Gun}); }                                                     // before he goes into one: all of the ship
@@ -99,7 +99,7 @@ HudFacts own_part(HudSample how) { return hall(how, {.offer = 0}); }            
 HudFacts by_hand(HudSample how) { return hall(how, {.credits = 900, .bay = Bay::Gun, .offer = 2, .by_hand = true}); }       // and cannot be paid
 HudFacts missiles(HudSample how) { return hall(how, {.bay = Bay::Missiles, .offer = 1, .takes = true}); }                   // he has just bought them
 HudFacts built_in_gun(HudSample how) { return hall(how, {.ship = 3, .bay = Bay::Gun, .offer = 0}); }
-HudFacts upgrade(HudSample how) { return hall(how, {.bay = Bay::Engines, .offer = 1}); }
+HudFacts upgrade(HudSample how) { return hall(how, {.bay = Bay::Engines, .offer = 2}); }
 HudFacts step_two(HudSample how) { return hall(how, {.bay = Bay::Tank, .offer = 1, .takes = true}); }                        // both steps at once
 HudFacts triggers(HudSample how) { return hall(how, {.bay = Bay::Triggers, .offer = 3}); }
 // What does not fit, for want of energy, of weight, and of both; what is taken out again; all at once; and a ship from before there were limits.

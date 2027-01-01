@@ -62,8 +62,8 @@ std::vector<Measure> measures(const Tuning& t, int slot, Choice choice, const Pu
         const double each = static_cast<double>(ship.laser * n.strength) * lit * strong, second = each / whole;
         out = {{"Damage a second", std::format("{:.0f}", second), second}, {"In one hit", n.lasts > 0 ? std::format("{:.0f}", rarer * each / (paired(s.arms) ? 2 : 1)) : "steady", n.lasts > 0 ? rarer * each : 0},
                {"On shields", std::format("{:.0f} %", 100 * static_cast<double>(n.on_shield)), static_cast<double>(n.on_shield)}, {"On hulls", std::format("{:.0f} %", 100 * static_cast<double>(n.on_hull)), static_cast<double>(n.on_hull)},
-               {"Range", thousands(n.range) + " m", static_cast<double>(n.range)}, {"Until it is hot", std::format("{:.0f} s", static_cast<double>(n.hot_after) / draws), static_cast<double>(n.hot_after) / draws},
-               {"Energy a second", std::format("{:.0f}", static_cast<double>(n.energy) * draws / whole), static_cast<double>(n.energy) * draws / whole, -1}};
+               {"Range", thousands(n.range) + " m", static_cast<double>(n.range)},
+               {"Drain a second", std::format("{:.0f}", static_cast<double>(n.energy) * draws / whole), static_cast<double>(n.energy) * draws / whole, -1}};
     } else if (slot == 1) {
         const GunNumbers& n = shells_of(t, s);
         const double each = static_cast<double>(ship.gun * n.strength * n.pieces) * strong, second = each / static_cast<double>(n.every);
@@ -103,8 +103,7 @@ No refused(const Journey& j, const Outfit& then)
     if (const std::string no = fit_refused(j.fight.tuning, kind, now, then); !no.empty()) {
         std::string ways;
         for (const FitHelp& h : fit_helps(j.fight.tuning, kind, now, then)) ways += (ways.empty() ? "" : ", or ") + h.words;
-        if (!ways.empty()) ways[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(ways[0])));
-        return {no, ways.empty() ? "Take something out first." : ways + "."};
+        return {no, ways.empty() ? "Take something out first." : "To make room: " + ways + "."};
     }
     if (const double over = hold_used(p) - hold_of(purse_with(p, then), p.fighter); over > 1e-9) return {std::format("Sell {:.0f} t first", std::ceil(over)), "Your hold would be too small for what is in it."};
     if (const double lacks = outfit_costs(now, then) - p.credits; lacks > 0) return {std::format("You need {} more", thousands(std::ceil(lacks))), ""};
@@ -116,9 +115,9 @@ std::string effect_of(const Purse& p, int bay, int level)
     Purse q = p;
     q.*(fitting_of(bay).has) = level;
     switch (static_cast<Bay>(bay)) {
-    case Bay::Engines: return level == 0 ? std::string("bursts as built") : std::format("bursts {:.1f} times as fast", burst_more(q));
-    case Bay::Shields: return std::string(level == 0 ? "recovers as built" : level == 1 ? "recovers half as fast again" : "recovers twice as fast");
-    case Bay::Racks: return level == 0 ? std::string("racks as built") : std::format("{} seekers or {} salvo{} more", 2 * level, level, level > 1 ? "s" : "");
+    case Bay::Engines: return level == 0 ? std::string("no wider nozzles") : std::format("bursts {:.1f} times as fast", burst_more(q));
+    case Bay::Shields: return std::string(level == 0 ? "no extra coils" : level == 1 ? "recovers half as fast again" : "recovers twice as fast");
+    case Bay::Racks: return level == 0 ? std::string("no extra racks") : std::format("{} seekers or {} salvo{} more", 2 * level, level, level > 1 ? "s" : "");
     case Bay::Tank: return std::format("{:.0f} t of fuel", tank_room(q));
     case Bay::Hold: return std::format("{:.0f} t of goods", hold_room(q));
     default: return {};
@@ -519,11 +518,11 @@ WorkshopSeen workshop_seen(const Journey& j)
         }
         const ReadyMade& looks = ready_made(static_cast<Ready>(w.inside ? w.offer : 0));
         seen.kind = "Ready-made", seen.title = w.inside ? looks.name : kBayNames[kReadyMade];
-        seen.text = w.inside ? outfit_words(then) + "." : "Weapons and parts that go well together and always fit. One button exchanges all of it, and you are paid for what comes out.", seen.how = looks.text;
+        seen.text = w.inside ? outfit_words(then) + ". " + looks.weak : "Weapons and parts that go well together and always fit. One button exchanges all of it, and you are paid for what comes out.";
         if (!w.inside) return seen;
         decides("Fit all of it", "Fit all", "Fit all");
         if (seen.button.empty() && !(then == now) && seen.advice.empty())
-            if (const std::string first = ready_begins(j.fight.tuning, kind, now, static_cast<Ready>(w.offer), p.credits); !first.empty()) seen.advice = std::format("Begin with one part of it: {}.", first);
+            if (const std::string first = ready_begins(j.fight.tuning, kind, now, static_cast<Ready>(w.offer), p.credits); !first.empty()) seen.advice = std::format("Begin with {}.", first);
         const auto strikes = [&](const Purse& q) { double all = 0; for (const int slot : {0, 1}) all += measures(j.fight.tuning, slot, own_of(q.arms, slot), q)[0].much; return all; };
         compares("Damage a second", strikes(p), strikes(would), ""), compares("Shield recovers at", shield(p), shield(would), " %"), compares("Missiles on board", missiles(p), missiles(would), "");
         compares("Speed of a burst", burst(p), burst(would), " m/s"), compares("Room for goods", hold_of(p, p.fighter), hold_of(would, p.fighter), " t"), compares("Fuel", tank_of(p, p.fighter), tank_of(would, p.fighter), " t");

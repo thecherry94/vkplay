@@ -319,6 +319,7 @@ int practice(int which, int fights, uint64_t seed, float skill, int threads, con
 }
 
 // book-begin: fittings
+constexpr int kSixGnats = 3;            // too quick for a lance, and the screen says so
 // What fitting is worth, for each ship: is a choice felt, and does none of them decide everything?
 int outfits(int fights, uint64_t seed, float skill, int threads, const Tuning& tuning, int only)
 {
@@ -335,7 +336,7 @@ int outfits(int fights, uint64_t seed, float skill, int threads, const Tuning& t
         const FitLoad most = load_most(tuning, kind);
         std::printf("%s: %d energy, %d t\n", kOwn[ship].name, most.energy, most.tonnes);
         std::vector<std::array<Practised, kTheNight>> all(many);
-        std::vector<double> won(many), took(many);           // over all six; over the five that anybody wins
+        std::vector<double> won(many), took(many), large(many);      // over all six; over the five that anybody wins; over all but the Gnats
         for (size_t o = 0; o < many; ++o) {
             g_outfit = wanted ? *wanted : outfit_named(tuning, kind, o);
             const FitLoad is = load_of(tuning, *g_outfit);
@@ -343,7 +344,7 @@ int outfits(int fights, uint64_t seed, float skill, int threads, const Tuning& t
             std::printf("  %-6s %2d energy %2d t, turns %.2f, fills %.2f ", wanted ? "" : kOutfits[o], is.energy, is.tonnes, static_cast<double>(does.agile), static_cast<double>(does.fills));
             for (int which = 0; which < kTheNight; ++which) {
                 const Practised& p = all[o][static_cast<size_t>(which)] = practise(which, fights, seed, skill, threads, tuning, {}, false);
-                std::printf(" %3.0f %% %3.0f s ", p.share, p.share > 0 ? p.took : p.lasted), won[o] += p.share / kTheNight, took[o] += which < kTheNight - 1 ? p.took / (kTheNight - 1) : 0;
+                std::printf(" %3.0f %% %3.0f s ", p.share, p.share > 0 ? p.took : p.lasted), won[o] += p.share / kTheNight, large[o] += which == kSixGnats ? 0 : p.share / (kTheNight - 1), took[o] += which < kTheNight - 1 ? p.took / (kTheNight - 1) : 0;
             }
             std::printf(" all %.0f %% %.0f s, hot %.1f s: %s\n", won[o], took[o], hot_after(tuning, kind, g_outfit->arms), outfit_words(*g_outfit).c_str());
         }
@@ -351,7 +352,7 @@ int outfits(int fights, uint64_t seed, float skill, int threads, const Tuning& t
         if (wanted || fights < 20) continue;
         const auto demand = [&](bool holds, const std::string& what) { if (!holds) ++failed, std::printf("FAIL %s: %s\n", kOwn[ship].name, what.c_str()); };
         // So few fights stray by chance: a share of six times as many by 2 of 100, one of a single fight by 5.
-        demand(won[1] >= won[0] - 2, "what is ready-made for a fight wins less than the ship as built");
+        demand(large[1] >= large[0] - 2, "what is ready-made for a fight wins less than the ship as built, Gnats aside");
         for (const size_t o : {2, 3}) demand(all[o][1].share >= all[0][1].share - 5, std::string("what comes on the way is won less often with the one for ") + kOutfits[o]);
         std::set<size_t> best;
         for (size_t which = 0; which < kTheNight; ++which) {

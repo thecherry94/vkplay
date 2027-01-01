@@ -198,3 +198,4 @@
 40. [Every weapon its own door](10-a-game/40-every-weapon-its-own-door.md)
 41. [Ships made of light](10-a-game/41-ships-made-of-light.md)
 42. [Three looks](10-a-game/42-three-looks.md)
+43. [Room for two wishes](10-a-game/43-room-for-two-wishes.md)
