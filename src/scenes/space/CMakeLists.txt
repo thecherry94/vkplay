@@ -129,6 +129,8 @@ vkplay_run_test(space_gpu_again CODE 0 WITHOUT "is refused|could not come|no mes
 # A trial flight in the raiders' ship: its lance loads while the trigger is held, and then it shoots.
 vkplay_run_test(space_gpu_lancer_flown CODE 0 REGEX "a Lancer shoots its lance" WITHOUT "is refused|could not come|no mesh|no room" ARGS --scene space --validate --set save=0 --set ambush=0 --set seed=2 --set visit=4 --set lancer=1 --set weapons=1 --set trigger=1 --size 640x360 --set upscaler=1 --frames 260 --screenshot ${TEST_OUT}/space_lancer_flown.png)
 vkplay_run_test(space_gpu_ends_of_planes CODE 0 WITHOUT "is refused|could not come|does not arrive|no mesh" ARGS --scene space --validate --set ambush=0 --set save=0 --set seed=2 --set visit=4 --set raiders=5 --set ends=3@60 --size 640x360 --set upscaler=1 --frames 300 --screenshot ${TEST_OUT}/space_ends_of_planes.png)
+# A Bulwark with two Skuas, seen from beside the raider who is closest: weapons out, shots, and all of them end in parts.
+vkplay_run_test(space_gpu_bulwark CODE 0 WITHOUT "is refused|could not come|does not arrive|no mesh|no room" ARGS --scene space --validate --set save=0 --set seed=3 --set arena=1 --set raiders=3 --set bot=1 --set photo=34 --set photo_around=35 --set photo_up=16 --set photo_theirs=1 --size 640x360 --set upscaler=1 --set ends=3@460 --frames 530 --screenshot ${TEST_OUT}/space_bulwark.png)
 # Behind the glass of both sits somebody: seen from close by.
 find_package(Python3 3.9 COMPONENTS Interpreter REQUIRED)
 foreach(ship gyrfalcon shrike buzzard harrier)
@@ -149,6 +151,11 @@ foreach(ship gyrfalcon shrike buzzard harrier)
     set_tests_properties(space_gpu_cabin_${ship} PROPERTIES FIXTURES_SETUP space_cabin_${ship} TIMEOUT 240)
     set_tests_properties(space_gpu_cabin_${ship}_seen PROPERTIES FIXTURES_REQUIRED space_cabin_${ship})
 endforeach()
+# And two in a Bulwark, which nobody of ours flies: it stands there (24 in ShipKind).
+vkplay_run_test(space_gpu_cabin_bulwark CODE 0 WITHOUT "is refused|could not come|no mesh" ARGS --scene space --validate --set ambush=0 --set save=0 --set seed=2 --set visit=4 --set poses=24 --set hud=0 --set photo=17 --set photo_around=20 --set photo_up=40 --set photo_along=-3.1 --set photo_fov=34 --size 640x360 --set upscaler=1 --set scale=1 --frames 90 --screenshot ${TEST_OUT}/space_cabin_bulwark.png)
+add_test(NAME space_gpu_cabin_bulwark_seen COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/looks_in.py ${TEST_OUT}/space_cabin_bulwark.png 0.655 0.42 0.71 0.62 0.002)
+set_tests_properties(space_gpu_cabin_bulwark PROPERTIES FIXTURES_SETUP space_cabin_bulwark TIMEOUT 240)
+set_tests_properties(space_gpu_cabin_bulwark_seen PROPERTIES FIXTURES_REQUIRED space_cabin_bulwark)
 # The first night: the black ship tears its way in and turns; then its beam burns through a corvette. Every lamp of it has to be one: on 2026-12-30 the largest was refused, and only the log said so.
 vkplay_run_test(space_gpu_night_tear CODE 0 WITHOUT "is refused|could not come|does not arrive" ARGS --scene space --validate --set seed=2 --set save=0 --set night=3 --size 640x360 --set upscaler=1 --frames 700 --screenshot ${TEST_OUT}/space_night_tear.png)
 vkplay_run_test(space_gpu_night_beam CODE 0 WITHOUT "is refused|could not come|does not arrive" ARGS --scene space --validate --set seed=2 --set save=0 --set night=4 --size 640x360 --set upscaler=1 --frames 860 --screenshot ${TEST_OUT}/space_night_beam.png)
@@ -167,4 +174,4 @@ endforeach()
 add_test(NAME space_gpu_same COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/space_one.png ${TEST_OUT}/space_two.png)
 set_tests_properties(space_gpu_one space_gpu_two PROPERTIES FIXTURES_SETUP space_twice)
 set_tests_properties(space_gpu_same PROPERTIES FIXTURES_REQUIRED space_twice)
-set_tests_properties(space_gpu_seat_shrike space_gpu_seat_gyrfalcon space_gpu_seat_buzzard space_gpu_seat_harrier space_gpu_buzzard space_gpu_harrier space_gpu_lancer space_gpu_again space_gpu_lancer_flown space_gpu_shrike space_gpu_gyrfalcon space_gpu_ends_of_planes space_gpu_rounds space_gpu_mine space_gpu_yard space_gpu_nest space_gpu_nest_dark space_gpu_caves space_gpu_ambush space_gpu_signal space_gpu_lane space_gpu_traffic space_gpu_highway space_gpu_raid space_gpu_contact space_gpu_weapons space_gpu_parts space_gpu_dock space_gpu_desk space_gpu_workshop space_gpu_petrel space_gpu_quay space_gpu_ships space_gpu_night_tear space_gpu_night_beam space_gpu_ends space_gpu_ends_in_parts space_gpu_one space_gpu_two PROPERTIES TIMEOUT 300)
+set_tests_properties(space_gpu_seat_shrike space_gpu_seat_gyrfalcon space_gpu_seat_buzzard space_gpu_seat_harrier space_gpu_buzzard space_gpu_harrier space_gpu_lancer space_gpu_bulwark space_gpu_again space_gpu_lancer_flown space_gpu_shrike space_gpu_gyrfalcon space_gpu_ends_of_planes space_gpu_rounds space_gpu_mine space_gpu_yard space_gpu_nest space_gpu_nest_dark space_gpu_caves space_gpu_ambush space_gpu_signal space_gpu_lane space_gpu_traffic space_gpu_highway space_gpu_raid space_gpu_contact space_gpu_weapons space_gpu_parts space_gpu_dock space_gpu_desk space_gpu_workshop space_gpu_petrel space_gpu_quay space_gpu_ships space_gpu_night_tear space_gpu_night_beam space_gpu_ends space_gpu_ends_in_parts space_gpu_one space_gpu_two PROPERTIES TIMEOUT 300)

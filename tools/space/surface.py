@@ -292,10 +292,12 @@ class Texels:
         c = np.clip((ry * e1[tri, 0] - rx * e1[tri, 1]) / det[tri], -4, 4)
         w = np.stack((1 - b - c, b, c), 1)
         t = self.triangle = which[tri]
-        self.at = np.einsum("ij,ijk->ik", w, a["at"][t]).astype(np.float32)
-        w = np.clip(w, 0, 1)
-        normal = np.einsum("ij,ijk->ik", w, a["normal"][t])
-        self.normal = (normal / np.linalg.norm(normal, axis=1)[:, None]).astype(np.float32)
+        self.at, self.normal = np.zeros((len(t), 3), np.float32), np.zeros((len(t), 3), np.float32)
+        for i in range(0, len(t), 250_000):                             # in pieces: the three corners of every pixel's triangle take a lot of room
+            k = slice(i, i + 250_000)
+            self.at[k] = np.einsum("ij,ijk->ik", w[k], a["at"][t[k]])
+            normal = np.einsum("ij,ijk->ik", np.clip(w[k], 0, 1), a["normal"][t[k]])
+            self.normal[k] = normal / np.linalg.norm(normal, axis=1)[:, None]
         self.stuff, self.part, self.plate, self.island = a["stuff"][t], a["part"][t], a["plate"][t], a["island"][t]
         self.dense = a["dense"][t].astype(np.float32)
         self.edge = away.reshape(-1)[self.index] / self.dense           # metres
