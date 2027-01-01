@@ -2,6 +2,7 @@
 
 #include "scenes/space/cockpit.h"
 
+#include "game/pilots/pilot.h"
 #include "game/sim/weapons.h"
 
 #include <algorithm>
@@ -86,11 +87,18 @@ Aimed aim_from_pointer(const World& world, const Ship& me, const ChaseCamera& ca
 }
 // book-end: help
 
+void opens_first(const Ship& me, ShipInput& input)
+{
+    if (me.kind != ShipKind::Lancer) return;
+    input.glows = me.armed >= 1 && (input.first || input.second);
+    if (me.glow < static_cast<float>(kLancerShows)) input.first = input.second = false;
+}
+
 void camera_for(ChaseCamera& c, ShipKind kind)
 {
     const bool large = capital(kind);
     const bool broad = kind == ShipKind::Harrier || kind == ShipKind::Shrike || kind == ShipKind::Gyrfalcon || kind == ShipKind::Buzzard;
-    c.behind = large ? 158 : kind == ShipKind::Shrike ? 52 : kind == ShipKind::Gyrfalcon || kind == ShipKind::Buzzard ? 56 : broad ? 50 : 34, c.above = large ? 37 : broad ? 13 : 8.5, c.eyes = large ? glm::dvec3(0, 20.5, -11) : seat_of(kind).eyes;       // over the roof of the bridge, or in the seat
+    c.behind = large ? 158 : kind == ShipKind::Shrike ? 52 : kind == ShipKind::Gyrfalcon || kind == ShipKind::Buzzard ? 56 : broad ? 50 : kind == ShipKind::Lancer ? 42 : 34, c.above = large ? 37 : broad ? 13 : kind == ShipKind::Lancer ? 12 : 8.5, c.eyes = large ? glm::dvec3(0, 20.5, -11) : seat_of(kind).eyes;       // over the roof of the bridge, or in the seat
 }
 
 void chase_begin(ChaseCamera& c, const glm::dvec3& ship, const glm::dquat& facing, bool first_person)

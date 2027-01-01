@@ -8,6 +8,7 @@
 #include "scenes/space/fight_shown.h"
 #include "scenes/space/hud.h"
 #include "game/nest.h"
+#include "game/pilots/pilot.h"
 #include "scenes/space/mine_shown.h"
 #include "scenes/space/mounts.h"
 #include "scenes/space/nest_shown.h"
@@ -165,6 +166,22 @@ void lasers_of_a_harrier()
     ship = {};
     ship.arms.guns[0].fixed = true, ship.guns[0].aim = fixed, ship.guns[1].aim = glm::normalize(glm::vec3(0.2f, 0, -1));
     expect(mounts_aim(ship) == ship.guns[1].aim, "the gun turns although the laser does not");
+}
+
+// Whoever flies a Lancer himself opens its bow with the trigger, and shoots when it is open; any other ship shoots at once.
+void a_trigger_opens_first()
+{
+    Ship me;
+    me.kind = ShipKind::Lancer, me.armed = 1;
+    const auto asks = [&](bool first) { ShipInput in; in.first = first, opens_first(me, in); return in; };
+    expect(asks(true).glows && !asks(true).first, "the bow of a Lancer opens first");
+    me.glow = static_cast<float>(kLancerShows) + 0.01f;
+    expect(asks(true).glows && asks(true).first, "then it shoots");
+    expect(!asks(false).glows && !asks(false).first, "let go, it falls shut");
+    me.armed = 0;
+    expect(!asks(true).glows, "nothing opens while its weapons are in");
+    me = {}, me.kind = ShipKind::Harrier, me.armed = 1;
+    expect(asks(true).first && !asks(true).glows, "a Harrier shoots at once");
 }
 
 // The bow of a Lancer: shut, a finger wide, open; both rams hold on to both of their ends, nothing jumps, and what it shoots comes out between the blades and never through them.
@@ -1115,6 +1132,7 @@ int main(int argc, char** argv)
     arrivals();
     lasers_of_a_harrier();
     bow_of_a_lancer();
+    a_trigger_opens_first();
     holes_clear(ShipKind::Shrike), holes_clear(ShipKind::Gyrfalcon), holes_clear(ShipKind::Buzzard), holes_clear(ShipKind::Harrier);
     nothing_clips(VKPLAY_SOURCE_ASSETS "/models/space/fighter/fighter.gltf");
     helping();
