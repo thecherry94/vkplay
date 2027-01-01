@@ -195,3 +195,4 @@
 38. [The flying tank](10-a-game/38-the-flying-tank.md)
 39. [A ship that turns](10-a-game/39-a-ship-that-turns.md)
 40. [Every weapon its own door](10-a-game/40-every-weapon-its-own-door.md)
+41. [Armour that ends](10-a-game/41-armour-that-ends.md)
