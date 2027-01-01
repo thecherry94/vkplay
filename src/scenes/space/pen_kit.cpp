@@ -255,8 +255,15 @@ float Pen::head(const Head& is)
     for (const auto& [label, value] : is.has) {
         const bool under = l.kind == LookKind::Signal;
         write({x, title.y + unit(px(under ? 50 : -44))}, l.type.group, l.label, label, 1);
-        figures({x, title.y + unit(px(under ? -6 : 6))}, l.type.figure, l.value, value);
-        x -= std::max(wide(label, l.type.group), wide(value, l.type.figure)) + unit(px(86));
+        // "4 of 16 t": only what he has is large.
+        const size_t of = std::min(value.find(" of "), value.size());
+        const std::string has = value.substr(0, of), rest = of < value.size() ? value.substr(of + 1) : "";
+        Letters small = l.type.sentence;
+        small.high = px(34);
+        const float y = title.y + unit(px(under ? -6 : 6)), beside = rest.empty() ? 0 : wide(rest, small) + unit(px(14));
+        figures({x - beside, y}, l.type.figure, l.value, has);
+        write({x, y + unit(0.35f * (l.type.figure.high - small.high))}, small, l.label, rest, 1);
+        x -= std::max(wide(label, l.type.group), wide(has, l.type.figure) + beside) + unit(px(86));
     }
     const float line_ = head_line(size, is.back), left = p(side, 0).x;
     if (l.kind == LookKind::Signal) {                                       // the crosses of its grid instead of a line
