@@ -14,6 +14,7 @@ from ship_drawing import *                                                    # 
 V = Vector
 BARE = bool(os.environ.get("BARE"))
 PLATES = 5.0                                                                   # plates of 6 to 17 m
+SHEET = ("out/draw/kestrel/plates_calm.png", 16.0)                              # the picture of the plates, and how many metres it covers at plates = 1
 
 # name: (kind, colour, metallic, rough, shines)
 STUFF = {
@@ -75,7 +76,10 @@ def paint_all(plates=PLATES, more=None):
         if kind == "glass":
             t, s, f, g = new("BsdfTransparent"), new("MixShader"), new("LayerWeight"), new("BsdfGlossy")
             t.inputs[0].default_value, g.inputs["Roughness"].default_value, f.inputs[0].default_value = (*colour, 1), 0.06, 0.25
-            l.new(sums("MULTIPLY", f.outputs[0], 0.55), s.inputs[0]), l.new(t.outputs[0], s.inputs[1]), l.new(g.outputs[0], s.inputs[2]), l.new(s.outputs[0], out.inputs[0])
+            l.new(sums("MULTIPLY", f.outputs[0], 0.55), s.inputs[0]), l.new(t.outputs[0], s.inputs[1]), l.new(g.outputs[0], s.inputs[2])
+            film, sheen, turned_ = new("BsdfDiffuse"), new("MixShader"), new("LayerWeight")      # a faint sheen where one looks along it, or nobody sees that there is glass
+            film.inputs[0].default_value, turned_.inputs[0].default_value = (0.42, 0.48, 0.52, 1), 0.5
+            l.new(sums("ADD", 0.010, sums("MULTIPLY", sums("POWER", turned_.outputs["Facing"], 4), 0.34)), sheen.inputs[0]), l.new(s.outputs[0], sheen.inputs[1]), l.new(film.outputs[0], sheen.inputs[2]), l.new(sheen.outputs[0], out.inputs[0])
             continue
         l.new(two.outputs[0], out.inputs[0])
         if kind != "plates":
@@ -85,9 +89,9 @@ def paint_all(plates=PLATES, more=None):
         apart.inputs[0].default_value = (173.0, 91.0, 311.0)
         l.new(which, apart.inputs["Scale"]), l.new(at, here.inputs[0]), l.new(apart.outputs[0], here.inputs[1])
         where, sheet, parts = new("Mapping"), new("TexImage"), new("SeparateColor")
-        sheet.image = bpy.data.images.load(os.path.abspath("out/draw/kestrel/plates_calm.png"), check_existing=True)
+        sheet.image = bpy.data.images.load(os.path.abspath(SHEET[0]), check_existing=True)
         sheet.image.colorspace_settings.name = "Non-Color"
-        where.inputs["Scale"].default_value = (1 / (16.0 * plates),) * 3
+        where.inputs["Scale"].default_value = (1 / (SHEET[1] * plates),) * 3
         l.new(here.outputs[0], where.inputs[0]), l.new(where.outputs[0], sheet.inputs[0]), l.new(sheet.outputs[0], parts.inputs[0])
         def spots(scale, detail):
             q = new("TexNoise")
@@ -626,8 +630,8 @@ def drum(z0, parts_, pattern, frames=True, thick=6.0):
     return out
 
 
-def mouth(z0, rng=None):
-    """The wall before the hall, with the opening in it, its curtain and its lamps; what is behind it. z0: the plane of the wall."""
+def mouth(z0, rng=None, calm=False):
+    """The wall before the hall, with the opening in it, its curtain and its lamps; what is behind it. z0: the plane of the wall. calm: no lamps in two colours around it."""
     rng = rng or random.Random(5)
     w, h = SLOT
     c = 24
@@ -640,7 +644,7 @@ def mouth(z0, rng=None):
         o = V((math.cos(a), math.sin(a), 0))
         b.beam(o * 124 + V((0, 0, z0 + 2)), o * 145 + V((0, 0, z0 + 2)), 3, 8, "frame", (0, 0, 1))
         if not BARE:
-            b.box(o * 139 + V((0, 0, z0 + 3)), (1.5, 5, 1.5), "lamp" if k % 2 else "lamp amber", axes=(o, V((0, 0, 1)).cross(o), V((0, 0, 1))))
+            b.box(o * 139 + V((0, 0, z0 + 3)), (1.5, 5, 1.5), "line" if calm else "lamp" if k % 2 else "lamp amber", axes=(o, V((0, 0, 1)).cross(o), V((0, 0, 1))))
     tunnel(b, w + 16, h + 16, c + 7, z0 - 1, z0 + 4, "dark"), plate_with_hole(b, lambda a: slot(a, w + 16, h + 16, c + 7), w + 4, h + 4, c + 2, z0 + 4, "dark")
     tunnel(b, w + 4, h + 4, c + 2, z0 - 7, z0 + 4, "frame"), tunnel(b, w, h, c, z0 - 7, z0 + 34, "frame"), plate_with_hole(b, lambda a: slot(a, w + 4, h + 4, c + 2), w, h, c, z0 - 7, "frame")
     b.turned([(WALL - 4, z0 - 4), (WALL + 8, z0 + 5), (WALL + 14, z0 + 18), (WALL + 14, z0 + 34), (WALL + 2, z0 + 40)], 48, ("blue", "blue", "blue", "frame"))
