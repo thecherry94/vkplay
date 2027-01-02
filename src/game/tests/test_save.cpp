@@ -1,11 +1,15 @@
 // What is written of a pilot comes back as it was; what is damaged is noticed, kept, and never taken for true.
+//
+//   test_save <file>     reads a pilot as the game would, says what is his now, and changes nothing: for a copy of a real one, before a version is installed that knows more than he does
 #include "check.h"
 #include "game/journey.h"
 
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <format>
 #include <fstream>
+#include <iterator>
 
 namespace {
 
@@ -202,11 +206,36 @@ void files()
 
 }   // namespace
 
-int main()
+// What somebody has, before and after an evening that he has not flown.
+int whose(const char* file)
+{
+    std::ifstream in(file, std::ios::binary);
+    const std::string text((std::istreambuf_iterator<char>(in)), {});
+    Saved s;
+    if (const std::string wrong = save_read(text, s); !wrong.empty()) return std::printf("%s: %s\n", file, wrong.c_str()), 1;
+    std::string first;
+    for (const int evening : {1, 2}) {
+        Journey j = somebody(5);
+        save_continues(s, j);
+        const Purse& p = j.purse;
+        std::string has = std::format("{:.2f} credits, owes {:.2f}, {} jobs, sits in {}; his:", p.credits, p.owes, p.jobs.size(), p.flies ? "the Petrel" : kOwn[p.fighter].name);
+        for (size_t i = 0; i < kOwnShips; ++i) if (owns(p, i)) has += std::format(" {} ({})", kOwn[i].name, load_fits(g_tuning, kOwn[i].kind, [&] { Purse q = p; fighter_takes(q, i); return outfit_of(q); }()) ? "within its limits" : "above a limit");
+        if (p.corvette) has += " Petrel";
+        std::printf("%s\n", has.c_str());
+        CHECK(first.empty() || has == first, "the next evening it is something else");
+        first = has;
+        const std::string wrong = save_read(save_text(save_of(j)), s);
+        CHECK(evening > 0 && wrong.empty(), "%s", wrong.c_str());
+    }
+    return all_checked("his");
+}
+
+int main(int many, char** args)
 {
     if (const std::string problem = tuning_load(VKPLAY_SOURCE_ASSETS "/game/tuning.txt", g_tuning); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
     if (const std::string problem = hulls_load(VKPLAY_SOURCE_ASSETS "/game/hulls", g_tuning.hulls); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
     if (const std::string problem = system_load(VKPLAY_SOURCE_ASSETS "/game/system.txt", g_system); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
+    if (many > 1) return whose(args[1]);
     comes_back(), older(), whose_sparrow(), before_limits(), damaged(), files();
     return all_checked("save");
 }
