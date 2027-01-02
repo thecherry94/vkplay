@@ -26,6 +26,9 @@ The Stranger was drawn anew, in the same colours ("It's just a block in space"),
 
 **New pilots begin in the Gnat** (Philipp, 2027-01-01, asked whether: "Yes, the Gnat"): after the first night, at Tarn, in debt. The Sparrow becomes the first ship one saves for, 6,000 credits, about one evening. Whoever has a pilot keeps all.
 
+Built on 2027-01-02 (book, "A seat beside the engine"). To know about it: `gnat.py` and `cockpit_gnat.py` make it, `kin.py` only writes the Sparrow now; afterwards `wrecks.py`, `hulls.py assets only=gnat`, `holo_pictures.py`, `test_space`. His is `ShipKind::GnatOwn` (`--set gnat=1`, `practice=12`), the raiders' is `Gnat`; a career begins in it (`kFirstShip`, `career_begins`), and it has no racks (`has_racks`).
+A save says `without Sparrow` only of who has none. Small work for it: `is_small` in `purse.h`; after a change to pay or jobs `test_career 4` (about an hour until 6,000 credits) and `test_career fights`; `test_save <copy of a pilot>` says what is his. Measured with a pilot of ours: 67 minutes to the Sparrow, 87 to 98 % come home from the first ambushes.
+
 **Meridian B** (Philipp, 2027-01-01: "Yes B it is. Keep A as a later design for another faction or something."): three hulls, a corvette in the dock behind the middle one. Built with the other giants for the large battle; her end in the first night then follows her shape: the beams tear, the side hulls drift off. Her own weak places, said by who drew her: from the side the superstructure recalls a liner, the side hulls have long plain roofs, the underside is the least worked out, turrets want sliding lids. **Meridian A** waits for another faction: another paint, another name.
 
 **Kestrel, the star; harbour B; stranger A** (Philipp, 2027-01-02, asked for "the entire list of choices": "1. The star 2. B 3. A"). Drawings: `research/stations/drawn/kestrel-star*.jpg` and `harbour-b*.jpg`, `research/ships/drawn/stranger-a*.jpg`.
