@@ -34,13 +34,23 @@ Both paints share shape, relief and roughness. Only the picture of the colours i
 
 The raider keeps his numbers. For somebody who owns one there is a kind of its own, `GnatOwn`, as the Sparrow is one beside the fighter: the same shape, other numbers, and nothing of what raiders do.
 
+**A career begins in it.** After [the first night](33-the-first-night.md) a pilot wakes up at Tarn with 140 credits, a debt of 1,500 and a Gnat, and the Sparrow for 6,000 is the first thing he saves for. So the small ship needs small work. It carries two tonnes and has one folding seat, whoever takes that pays a third of what others pay, a small lot brings what a small lot is worth, and at each station there are two parcels that fit behind any seat. Everybody else finds the same offers as before.
+
+{{code: src/game/life/purse.h#small-work}}
+
+**What its key does.** Every ship can do one thing that no other can ([the next ship](34-the-next-ship.md)). The Gnat's old engine gives all it has for a second and a half, twice its boost and straight ahead. Then it coughs for six seconds: no boost, no burst.
+
+{{code: src/game/sim/ability.cpp#kick}}
+
+Worked out on paper that was all, and it was of no use: after seven seconds he would have been as far away as if he had simply kept the boost on. But an engine that coughs cannot brake either. So the ship slides on, and now it is 24 percent farther away, on a course that its pilot can hardly change any more. Flame, light, trail and hum of an engine all follow one number, and when that one stutters, one sees and hears it at once.
+
 ## In our code
 
-{{file: tools/space/gnat.py}} builds the ship with both paints, {{file: tools/space/cockpit_gnat.py}} the room. `--set gnat=1` flies it, `practice=12` tries it against a Skua and two of its own kind. Nobody sells it: it is a row in `kOwn` without a price, which the workshop shows only to those who have one.
+{{file: tools/space/gnat.py}} builds the ship with both paints, {{file: tools/space/cockpit_gnat.py}} the room. `--set gnat=1` flies it, `practice=12` tries it against a Skua and two of its own kind. Nobody sells it: it is a row in `kOwn` without a price, which the workshop shows only to those who have one, and `career_begins` gives it to every new pilot. Who has flown before keeps his Sparrow: until then no saved pilot said that he had one, since everybody had, so the file now says it only of those who have none.
 
 ## Checking it
 
-`test_space` follows both weapons through every position, and from the seat it asks for five screens, a free view ahead and the ship itself at both sides. `game_climb` takes one through the workshop and into the harbours of all ten stations. `game_raiders` and `check_fight practice=3` say that the swarm is no more dangerous than before: a pilot who flies well beats six of them always. He needs 83 seconds for that and needed 66, since the new body is compact where the old one stretched its jets to all sides, and that is harder to hit.
+`test_space` follows both weapons through every position, and from the seat it asks for five screens, a free view ahead and the ship itself at both sides. `game_climb` takes one through the workshop and into the harbours of all ten stations, and buys the first Sparrow. `game_career` flies a whole first evening, each way of it, with a minute for reading at each station: 54 to 75 minutes until the 6,000 are there, 67 on average over four of them. `game_career_fights` lets raiders tear him out of his first trips: a middling pilot of ours comes home 87 times of 100, a good one 98 times, and in a Sparrow 98 and 99. `game_raiders` and `check_fight practice=3` say that the swarm is no more dangerous than before: a pilot who flies well beats six of them always. He needs 83 seconds for that and needed 66, since the new body is compact where the old one stretched its jets to all sides, and that is harder to hit.
 
 ## What went wrong
 
@@ -59,6 +69,12 @@ The raider keeps his numbers. For somebody who owns one there is a kind of its o
 **Shots that began behind the ship.** A shot is drawn from the barrel and slides within a third of a second to where the rules have it. For that the picture has to know where the rules let it begin: half a ship ahead of its middle. It took 18 metres for the length of every light ship, and a Gnat has six. So its shots seemed to begin six metres behind its barrels.
 
 **Figures behind the dials.** The displays came from another branch and met this seat for the first time when both were joined. In the look called Ember two round instruments stand between the screens. Here the screens are so close together that the hull's "100" and half of the enemy's name lay behind them. The test that looks for words over words said nothing, because a dial is no word. Now it knows dials as well, and it found a second place at once: while docking, on a picture of 1920 by 1200, an answer ran under the speed. In a tub as narrow as this one the words now move outwards, as far as the dials need; on no other ship does anything change, not by a pixel.
+
+**6,000 credits in twelve minutes.** The jobs had been made for ships that carry twelve tonnes and more, and nobody had asked how long the first ship takes to earn. Somebody who chose well took four passengers at a time through a cockpit in which there is hardly room for one. That is why there is one seat now, and why it is cheap.
+
+**A fight without a pilot.** The first numbers about his first raiders were terrible: 13 of 100 came home. They were also the same for a good pilot and a bad one, to the digit. Whoever changes into another ship leaves the pilot behind who flies it in a test, so nobody had been at the stick. Two numbers that should differ and do not are worth more than one that looks right.
+
+**A number that did nothing.** The same showed a mistake in the kick. How well the ship brakes while the engine coughs was a number in `tuning.txt`, and with 0.35 and with 0.25 it came to rest at the same metre. Flight brakes with the stronger of two things, the grip of its jets and the push of its engine, and only the first had been made weaker.
 
 ## Further reading
 

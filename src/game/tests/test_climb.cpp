@@ -156,7 +156,7 @@ void shrike()
     CHECK(b.me()->arms.guns[1].gun == Gun::Rail && b.me()->arms.guns[1].size == 2, "another gun on its roof");
 }
 
-// The smallest one. Nobody sells it, so only who has it finds it in the list; and as it has no hatch for missiles, the workshop never comes to one.
+// The smallest one. Nobody sells it, so only who has it finds it in the list, on top; and as it has no hatch for missiles, the workshop never comes to one.
 void gnat()
 {
     const auto row = [](const WorkshopSeen& seen, const char* name) { return static_cast<int>(std::ranges::find(seen.offers, name, &WorkshopRow::title) - seen.offers.begin()); };
@@ -168,7 +168,7 @@ void gnat()
     w.j.purse.parked[kGnat] = {.his = true, .arms = arms_built(ShipKind::GnatOwn)}, fighter_takes(w.j.purse, kGnat), fight_boards(w.j.fight, ShipKind::GnatOwn);
     w.hall(Bay::Ships);
     const WorkshopSeen seen = workshop_seen(w.j);
-    CHECK(seen.title == "Gnat" && row(seen, "Gnat") == kGnat && row(seen, "Petrel") == kGnat + 1 && seen.offers[kGnat].his && w.j.workshop.offer == kGnat && w.j.workshop.ship == ShipKind::GnatOwn, "his own: %s", seen.title.c_str());
+    CHECK(seen.title == "Gnat" && row(seen, "Gnat") == 0 && row(seen, "Sparrow") == 1 && row(seen, "Petrel") == kGnat + 1 && seen.offers[0].his && seen.ability == "Kick" && w.j.workshop.offer == 0 && w.j.workshop.ship == ShipKind::GnatOwn, "his own: %s", seen.title.c_str());
     w.hand({.bay = static_cast<int>(Bay::Laser)});
     CHECK(workshop_seen(w.j).places.size() == std::size(kFitted) - 2, "%zu places", workshop_seen(w.j).places.size());
     for (const int way : {1, -1})
@@ -184,10 +184,35 @@ void gnat()
     w.hand({.bay = static_cast<int>(Bay::Hold)}), w.hand({.enters = true}), w.hand({.takes = true});
     CHECK(hold_room(w.j.purse) == 3, "%.0f t", hold_room(w.j.purse));
     // Into the Sparrow, which was his first, and back; and the next evening all of it is there again.
-    w.hand({.bay = static_cast<int>(Bay::Ships)}), w.hand({.offer = 0}), w.hand({.takes = true});
+    w.hand({.bay = static_cast<int>(Bay::Ships)}), w.hand({.offer = 1}), w.hand({.takes = true});
     CHECK(w.me()->kind == ShipKind::Sparrow && owns(w.j.purse, kGnat), "the other one waits");
-    w.hand({.offer = kGnat}), w.hand({.takes = true});
+    w.hand({.offer = 0}), w.hand({.takes = true});
     CHECK(w.me()->kind == ShipKind::GnatOwn && w.me()->arms.guns[1].gun == Gun::Scatter, "with its scatter gun");
+}
+
+// What a career looks like in the hall: a Gnat, and a Sparrow that costs 6,000. Nobody gets it for less, and lost is never more than what was in the ship.
+void begins()
+{
+    Visit v;
+    save_continues(career_begins({}), v.j);
+    v.j.raid.next = 1e9, v.j.purse.credits = 5900;
+    v.hall(Bay::Ships), v.hand({.offer = 1});
+    WorkshopSeen seen = workshop_seen(v.j);
+    CHECK(seen.title == "Sparrow" && !seen.offers[1].his && seen.offers[1].value == "6,000" && seen.needs.starts_with("You need 100 more") && seen.than == "your Gnat", "%s: %s", seen.title.c_str(), seen.needs.c_str());
+    CHECK(seen.bars[0].better == 1 && seen.bars[1].better == 1 && seen.bars[2].better == 1 && seen.bars[3].better == -1, "it hits harder, stands more, and turns slower");
+    v.hand({.takes = true});
+    CHECK(!owns(v.j.purse, 0), "not for 5,900");
+    v.j.purse.credits = 6100, v.hand({.takes = true}), v.hand({.takes = true});
+    CHECK(owns(v.j.purse, 0) && owns(v.j.purse, kFirstShip) && v.me()->kind == ShipKind::Sparrow && v.me()->missiles == 2 && std::abs(v.j.purse.credits - 100) < 1e-6, "%.0f left, %u missiles", v.j.purse.credits, v.me()->missiles);
+    // Lost with next to nothing, and with a debt: the next one stands there, and nobody asks for anything.
+    for (const double has : {0.0, 140.0, 5000.0}) {
+        Visit w;
+        save_continues(career_begins({}), w.j);
+        w.j.purse.credits = has, w.j.purse.hold[2] = 2;
+        const double owes = w.j.purse.owes;
+        purse_lost(w.j.purse);
+        CHECK(w.j.purse.credits == std::max(has, 300.0) && w.j.purse.owes == owes && flown_kind(w.j.purse) == ShipKind::GnatOwn && w.j.purse.fuel == tank_room(w.j.purse) && hold_used(w.j.purse) == 0, "with %.0f he has %.0f and owes %.0f", has, w.j.purse.credits, w.j.purse.owes);
+    }
 }
 
 void lost()
@@ -225,6 +250,6 @@ void tried()
 int main()
 {
     if (const std::string no = tuning_load(VKPLAY_SOURCE_ASSETS "/game/tuning.txt", g_tuning) + hulls_load(VKPLAY_SOURCE_ASSETS "/game/hulls", g_tuning.hulls) + system_load(VKPLAY_SOURCE_ASSETS "/game/system.txt", g_system); !no.empty()) return std::printf("%s\n", no.c_str()), 1;
-    bought(), lost(), shrike(), tried(), every_station(kHarrier), every_station(kGyrfalcon), every_station(kShrike), every_station(kBuzzard), gnat(), every_station(kGnat);
+    begins(), bought(), lost(), shrike(), tried(), every_station(kHarrier), every_station(kGyrfalcon), every_station(kShrike), every_station(kBuzzard), gnat(), every_station(kGnat);
     return all_checked("the climb");
 }

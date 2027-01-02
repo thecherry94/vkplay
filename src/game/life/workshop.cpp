@@ -16,6 +16,7 @@ constexpr size_t kFittingOf[kBays] = {0, 0, 0, 4, 2, 1, 3, 0, 0, 0, 0};
 constexpr int kShips = static_cast<int>(Bay::Ships), kPractice = static_cast<int>(Bay::Practice), kTriggers = static_cast<int>(Bay::Triggers);
 const Fitting& fitting_of(int bay) { return kFittings[kFittingOf[bay]]; }
 
+constexpr size_t kInRows[kOwnShips] = {kFirstShip, 0, 1, 2, 3, 4};           // what one begins with stands on top
 bool listed(const Purse& p, size_t which) { return kOwn[which].price > 0 || owns(p, which); }
 int ship_rows(const Purse& p) { int all = 1; for (size_t i = 0; i < kOwnShips; ++i) all += listed(p, i); return all; }
 constexpr bool is_gun(int bay) { return bay >= 0 && bay < 2; }
@@ -104,7 +105,7 @@ std::string effect_of(const Purse& p, int bay, int level)
 bool has_bay(const Purse& p, int bay) { return has_racks(kOwn[p.fighter].kind) || (bay != static_cast<int>(Bay::Missiles) && bay != static_cast<int>(Bay::Racks)); }
 size_t ship_in_row(const Purse& p, int row)
 {
-    for (size_t which = 0; which < kOwnShips; ++which) if (listed(p, which) && row-- == 0) return which;
+    for (const size_t which : kInRows) if (listed(p, which) && row-- == 0) return which;
     return kOwnShips;
 }
 
@@ -301,7 +302,7 @@ std::string ships_of(const Purse& p)
 {
     std::string all;
     int many = 0;
-    for (size_t i = 0; i < kOwnShips; ++i) if (owns(p, i)) all += (many++ ? ", " : "") + std::string(kOwn[i].name);
+    for (const size_t i : kInRows) if (owns(p, i)) all += (many++ ? ", " : "") + std::string(kOwn[i].name);
     if (p.corvette) all += ", Petrel", ++many;
     return many > 1 ? all : "buy a second one";
 }
@@ -367,10 +368,10 @@ WorkshopSeen workshop_seen(const Journey& j)
     if (w.bay == kShips) {
         const auto now = static_cast<int>(p.fighter);
         const int looks = w.inside ? static_cast<int>(ship_in_row(p, w.offer)) : now;
-        for (size_t i = 0; i < kOwnShips; ++i) {
+        for (const size_t i : kInRows) {
             if (!listed(p, i)) continue;
             const bool his = owns(p, i);
-            seen.offers.push_back({.title = kOwn[i].name, .sub = i == p.fighter ? "you fly it" : his ? "it waits here" : kOwn[i].ability[0] ? std::format("B: {}", kOwn[i].does) : "", .value = his ? "yours" : thousands(kOwn[i].price), .his = his, .dear = !his && p.credits < kOwn[i].price, .group = i == 0 ? "Fighters" : ""});
+            seen.offers.push_back({.title = kOwn[i].name, .sub = i == p.fighter ? "you fly it" : his ? "it waits here" : kOwn[i].ability[0] ? std::format("B: {}", kOwn[i].does) : "", .value = his ? "yours" : thousands(kOwn[i].price), .his = his, .dear = !his && p.credits < kOwn[i].price, .group = seen.offers.empty() ? "Fighters" : ""});
         }
         seen.offers.push_back({.title = "Petrel", .sub = p.corvette ? "at the quay" : std::format("{} now, the rest from your jobs", thousands(kCorvetteDown)), .value = p.corvette ? "yours" : thousands(kCorvetteCosts), .his = p.corvette, .dear = !p.corvette && p.credits < kCorvetteDown, .group = "Corvette"});
         const bool hers = looks == kThePetrel;

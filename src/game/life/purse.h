@@ -8,7 +8,7 @@
 struct Journey;
 
 struct Job {
-    enum class Kind : uint8_t { Haul, Passenger, Raiders, Nest, Smuggle, Corvette } kind = Kind::Haul;
+    enum class Kind : uint8_t { Haul, Passenger, Raiders, Nest, Smuggle, Corvette, Parcel } kind = Kind::Haul;
     uint32_t from = 0, to = 0;          // posts; to: where he has to land
     Ware ware = Ware::Food;
     double tonnes = 0;                  // that lie in his hold for it, and that he cannot sell
@@ -27,7 +27,7 @@ struct OwnShip {
     const char *does, *ability;                     // what the key B does: its name, and in words
     double price, hold, hold_more, tank;            // credits, 0: no yard sells it; tonnes, and more with each larger hold
 };
-constexpr size_t kOwnShips = 6;
+constexpr size_t kOwnShips = 6, kFirstShip = 5;     // what a career begins with: the Gnat. Who has flown before 2027 has the Sparrow as well
 extern const OwnShip kOwn[kOwnShips];
 struct Parked {
     bool his = false;
@@ -65,7 +65,7 @@ struct Purse {
 // The corvette of his own, the Petrel. So much of its price at once, the rest is owed: a share of whatever a job pays goes there until it is done.
 constexpr double kCorvetteCosts = 48000, kCorvetteDown = 9000, kOwesShare = 0.25, kCorvetteBack = 4000;       // the last: for bringing it back after it has been shot down
 constexpr double kCorvetteHold = 60, kCorvetteTank = 12;      // tonnes
-constexpr bool owns(const Purse& purse, size_t which) { return which == 0 || which == purse.fighter || purse.parked[which].his; }
+constexpr bool owns(const Purse& purse, size_t which) { return which == purse.fighter || purse.parked[which].his; }
 ShipKind flown_kind(const Purse& purse);    // what he sits in
 // He changes from one of his fighters into another. What is in the hold comes along: ask before whether it fits.
 void fighter_takes(Purse& purse, size_t which);
@@ -78,6 +78,12 @@ double owes_paid(Purse& purse, double credits);
 double hold_room(const Purse& purse);       // tonnes in all
 double hold_used(const Purse& purse);       // with what he carries for others
 constexpr size_t kMostJobs = 4;
+// book-begin: small-work
+// Small work for a small ship. In a Gnat there is one folding seat and room for a few crates: a passenger pays less for that seat and there is only one, a small lot brings what a small lot is worth, bounties are for one
+// or two raiders, and there are always parcels, which fit behind any seat. Otherwise 6,000 credits for the next ship were earned in twelve minutes (test_career).
+constexpr bool is_small(ShipKind kind) { return kind == ShipKind::GnatOwn; }
+constexpr double kFoldingSeat = 0.33, kFullLot = 8;     // of what others pay; tonnes: with less than that the way is paid for by its share
+// book-end: small-work
 constexpr double kCorvetteRests = 2700;     // seconds after one has been shot down until there is a price on the next
 
 // Fuel is for his own drive; the highway and the lanes cost nothing. Whoever has none left still gets everywhere, slowly.
