@@ -32,7 +32,7 @@ The Stranger was drawn anew, in the same colours ("It's just a block in space"),
 
 - *The star*: 2,070 m across, one turn in 150 s; what it costs and what has to move is in `2027-01-01-kestrel-size.md`.
 - *Harbour B, quays and streets*: the six ribs of the front go on inside as six quays with the pads, and six streets between them, 18 m lower. Nothing in it turns any more.
-- *Stranger A*: as drawn. He was also offered A with the line of fire of B in its mouth, and took A alone: so nothing hangs in the mouth, its walls burn. What one shoots at are the burning ribs at the mouth. The shells peel off one by one at its end.
+- *Stranger A with the fire of B* ("You can do it with B's fire if you'd like", right after the choice): the twisted shells, and along the bent axis of their hollow a line of fire with a point at its front end, which is what one shoots at. The shells peel off one by one at its end.
 
 **Kestrel C, again**: "scale it up a little and add more detail [...] The general shape is fine but the proportions feel off and it lacks the certain something of a good space station polished design": drawn anew before anything is modelled.
 
