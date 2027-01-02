@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from wrecks import read
 
 SHIPS = {"sparrow": ("fighter/fighter.gltf", ["fighter"]), "harrier": ("harrier.gltf", ["harrier"]), "gyrfalcon": ("gyrfalcon.gltf", ["gyrfalcon"]), "shrike": ("shrike.gltf", ["shrike"]), "buzzard": ("buzzard.gltf", ["buzzard"]), "skua": ("skua/skua.gltf", ["skua"]), "marabou": ("marabou/marabou.gltf", ["marabou"]),
-         "lancer": ("lancer.gltf", ["lancer", "lancer_covers"]), "gnat": ("kin.gltf", ["gnat"]), "bulwark": ("bulwark.gltf", ["bulwark", "bulwark_covers"]), "caracara": ("corvettes.gltf", ["caracara"]), "goshawk": ("corvettes.gltf", ["goshawk"]), "osprey": ("corvettes.gltf", ["osprey"]), "petrel": ("corvettes.gltf", ["petrel"])}
+         "lancer": ("lancer.gltf", ["lancer", "lancer_covers"]), "gnat": ("gnat.gltf", ["gnat", "gnat_covers"]), "bulwark": ("bulwark.gltf", ["bulwark", "bulwark_covers"]), "caracara": ("corvettes.gltf", ["caracara"]), "goshawk": ("corvettes.gltf", ["goshawk"]), "osprey": ("corvettes.gltf", ["osprey"]), "petrel": ("corvettes.gltf", ["petrel"])}
 SIZE = 160
 VIEWS = (("above", 0, 2), ("side", 2, 1), ("ahead", 0, 1))
 

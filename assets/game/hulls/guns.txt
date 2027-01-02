@@ -20,3 +20,6 @@ gyrfalcon -3.05 -2.54 -5.14 M any
 buzzard    9.96  2.71  2.35 L any
 buzzard    3.06  4.63 -6.41 L any
 buzzard   -9.96  2.71  2.35 L any
+# A laser in the outer edge of the box over its engine, a gun beside the seat.
+gnat_own  -2.19  1.02 -0.90 S light
+gnat_own   1.93  0.51 -1.57 S shells

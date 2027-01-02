@@ -146,7 +146,7 @@ JobSeen job_seen(const Journey& j, const Job& job)
 {
     const std::vector<Post>& posts = j.traffic.life->posts;
     const bool bounty = job.kind == Job::Kind::Raiders || job.kind == Job::Kind::Nest || job.kind == Job::Kind::Corvette;
-    JobSeen s{.what = job.kind == Job::Kind::Haul ? "Delivery" : job.kind == Job::Kind::Passenger ? "Passenger" : job.kind == Job::Kind::Smuggle ? "No papers" : "Bounty", .danger = job_danger(job), .seconds = job.until - j.traffic.life->now};
+    JobSeen s{.what = job.kind == Job::Kind::Haul ? "Delivery" : job.kind == Job::Kind::Passenger ? "Passenger" : job.kind == Job::Kind::Smuggle ? "No papers" : job.kind == Job::Kind::Parcel ? "Parcel" : "Bounty", .danger = job_danger(job), .seconds = job.until - j.traffic.life->now};
     if (!bounty) s.metres = glm::distance(posts[j.docking.post].at, posts[job.to].at);
     if (job.count > 0) s.done = std::format("{} of {}", job.done, job.count);
     return s;
@@ -221,9 +221,9 @@ std::vector<Guest> guests(const Journey& j)
     if (feels(j.contact.standing[Owner::Watch]) >= Feels::Likes || others.empty()) dark.tells = {"You drink with the Watch. Then drink with the Watch."};
     else {
         const uint32_t to = others[chance_next(chance) % others.size()];
-        const double tonnes = 2 + static_cast<double>(chance_next(chance) % 3), km = glm::distance(life.posts[here].at, life.posts[to].at) / 1000;
+        const double tonnes = std::min(2 + static_cast<double>(chance_next(chance) % 3), std::floor(hold_room(j.purse))), km = glm::distance(life.posts[here].at, life.posts[to].at) / 1000;
         dark.tells = {std::format("{:.0f} tonnes, to {}. No papers, no questions. Stay 750 metres away from every patrol, and you never met me.", tonnes, life.posts[to].name)};
-        dark.offers = Job{.kind = Job::Kind::Smuggle, .from = here, .to = to, .tonnes = tonnes, .pay = std::round(520 + 260 * tonnes + 40 * km), .until = j.desk.since + 1500, .who = dark.who, .text = std::format("{:.0f} t of something to {}", tonnes, life.posts[to].name), .why = "no papers. Let no patrol come closer than 750 metres"};
+        dark.offers = Job{.kind = Job::Kind::Smuggle, .from = here, .to = to, .tonnes = tonnes, .pay = std::round((is_small(flown_kind(j.purse)) ? kFoldingSeat : 1) * (520 + 260 * tonnes + 40 * km)), .until = j.desk.since + 1500, .who = dark.who, .text = std::format("{:.0f} t of something to {}", tonnes, life.posts[to].name), .why = "no papers. Let no patrol come closer than 750 metres"};
     }
     all.push_back(std::move(dark));
     return all;
@@ -305,11 +305,12 @@ DeskSeen desk_seen(const Journey& j)
     case Desk::Page::Leave: {
         const Ship* me = world_find(j.fight.world, j.fight.player);
         const double fuel = j.purse.fuel, tank = tank_room(j.purse);
-        DeskRow row{.sub = "your ship is ready", .about = {.kind = "SHIP", .title = "Take off", .by = p.name + " Control", .text = j.docking.large ? "Hull and shield are mended, all turrets are manned, the racks are full. We cast off sideways: give her a few seconds before you ask her for anything." : "Hull and shield are mended, missiles and flares are as many as the racks hold. The pad has turned you round: the way out is right ahead, and the berth is given up when you leave.", .facts = {}, .sign = "leave"},
+        DeskRow row{.sub = "your ship is ready", .about = {.kind = "SHIP", .title = "Take off", .by = p.name + " Control", .text = j.docking.large ? "Hull and shield are mended, all turrets are manned, the racks are full. We cast off sideways: give her a few seconds before you ask her for anything." : has_racks(flown_kind(j.purse)) ? "Hull and shield are mended, missiles and flares are as many as the racks hold. The pad has turned you round: the way out is right ahead, and the berth is given up when you leave." : "Hull and shield are mended, and there are new flares. The pad has turned you round: the way out is right ahead, and the berth is given up when you leave.", .facts = {}, .sign = "leave"},
                     .tank = Filled{"Fuel", "t", fuel, fuel, tank}, .ship = j.purse.flies ? "Petrel" : kOwn[j.purse.fighter].name, .more = "Take off"};
         auto& facts = row.about.facts;
         if (j.drive.goal && *j.drive.goal < j.system.places.size()) facts.push_back({std::format("Danger on the way to {}", j.system.places[*j.drive.goal].name), kDangerWords[danger_of_way(j)]});
-        if (me) facts.push_back({"Missiles and flares", std::format("{} and {}", me->missiles, me->flares)});
+        if (me && has_racks(me->kind)) facts.push_back({"Missiles and flares", std::format("{} and {}", me->missiles, me->flares)});
+        else if (me) facts.push_back({"Flares", std::format("{}", me->flares)});
         facts.push_back({"In your hold", std::format("{:.0f} of {:.0f} t", hold_used(j.purse), hold_room(j.purse))});
         for (const Owner o : {Owner::Port, Owner::Guild, Owner::Watch}) facts.push_back({std::format("{} is", kOwnerNames[static_cast<size_t>(o)]), kFeelsWords[static_cast<size_t>(feels(j.contact.standing[o]))]});
         // Filling up is one more key at most: Enter fills the tank and leaves.
@@ -403,8 +404,8 @@ bool desk_step(Journey& j, DeskHand& hand)
         else if (row.more == "Go aboard") {
             const std::string no = docking_boards(j, false);
             if (!no.empty()) says(no, false);
-            else d.row = 0, says("Back in the Sparrow.", true);
-        } else if (const double paid = owes_paid(j.purse, kPaysOff); paid > 0) says(j.purse.owes > 0 ? std::format("{} paid, {} to go.", thousands(paid), thousands(j.purse.owes)) : "Paid. She is all yours.", true);
+            else d.row = 0, says(std::format("Back in the {}.", kOwn[j.purse.fighter].name), true);
+        } else if (const double paid = owes_paid(j.purse, kPaysOff); paid > 0) says(j.purse.owes > 0 ? std::format("{} paid, {} to go.", thousands(paid), thousands(j.purse.owes)) : j.purse.corvette ? "Paid. She is all yours." : "Paid. You owe nobody.", true);
         break;
     case Desk::Page::Leave:
         if (row.more == "Fill and go") (void)fuel_filled(j, j.docking.post);

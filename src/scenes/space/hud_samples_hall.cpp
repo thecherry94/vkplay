@@ -68,6 +68,7 @@ HudFacts hall(HudSample how, const Visit& v)
     Purse& p = h.j.purse;
     p.credits = how == HudSample::Long ? 1312480 : v.credits, p.parked[v.ship] = {.his = true, .arms = arms_built(kOwn[v.ship].kind)}, p.corvette = v.corvette;
     fighter_takes(p, v.ship);
+    if (v.ship == kFirstShip) p.parked[0].his = false;      // he has nothing else yet
     Outfit in = outfit_of(p);
     in.steps = v.steps;
     if (v.overfull) arm_put(in.arms, 0, 2), arm_put(in.arms, 1, 2), in.arms.missile = Arms::Torpedo, in.steps = {2, 2, 2, 2, 2};
@@ -119,7 +120,14 @@ HudFacts corvette(HudSample how) { return hall(how, {.ship = 1, .bay = Bay::Ship
 HudFacts training(HudSample how) { return hall(how, {.bay = Bay::Practice, .offer = 4, .corvette = how == HudSample::Long}); }
 HudFacts night(HudSample how) { return hall(how, {.bay = Bay::Practice, .offer = kTheNight}); }
 
-constexpr HudSampleOf kSamples[] = {{"rooms", rooms}, {"weapons", weapons}, {"place", place}, {"own", own_part}, {"by_hand", by_hand}, {"missiles", missiles}, {"bow", built_in_gun}, {"upgrade", upgrade}, {"step_two", step_two}, {"triggers", triggers},
+// Somebody on his first evenings: a Gnat and 300 credits. What he sees first, a weapon, what is ready-made, and the ship he saves for.
+HudFacts poor_rooms(HudSample) { return hall(HudSample::Plain, {.ship = kFirstShip, .credits = 300, .bay = Bay::kCount, .steps = {}}); }
+HudFacts poor(HudSample) { return hall(HudSample::Plain, {.ship = kFirstShip, .credits = 300, .steps = {}}); }
+HudFacts poor_weapon(HudSample how) { return hall(HudSample::Plain, {.ship = kFirstShip, .credits = 300, .offer = 0, .by_hand = how == HudSample::Long, .steps = {}}); }
+HudFacts poor_ready(HudSample how) { return hall(HudSample::Plain, {.ship = kFirstShip, .credits = 300, .bay = Bay::Ready, .offer = how == HudSample::Long ? 2 : 0, .steps = {}}); }
+HudFacts poor_ships(HudSample) { return hall(HudSample::Plain, {.ship = kFirstShip, .credits = 300, .bay = Bay::Ships, .offer = 1, .steps = {}}); }
+
+constexpr HudSampleOf kSamples[] = {{"poor_rooms", poor_rooms}, {"poor", poor}, {"poor_weapon", poor_weapon}, {"poor_ready", poor_ready}, {"poor_ships", poor_ships}, {"rooms", rooms}, {"weapons", weapons}, {"place", place}, {"own", own_part}, {"by_hand", by_hand}, {"missiles", missiles}, {"bow", built_in_gun}, {"upgrade", upgrade}, {"step_two", step_two}, {"triggers", triggers},
                                     {"no_energy", no_energy}, {"no_room", no_room}, {"neither", neither}, {"taken_out", taken_out}, {"ready", all_at_once}, {"ready_dear", all_dear}, {"ready_place", all_choose}, {"overfull", overfull}, {"overfull_part", overfull_part}, {"ships", ships}, {"dear", ship_too_dear}, {"flown", ship_he_flies}, {"corvette", corvette}, {"training", training}, {"night", night}};
 
 }   // namespace

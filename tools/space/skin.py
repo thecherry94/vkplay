@@ -10,6 +10,9 @@ from shapes import NUMBER, SUBSTANCES
 from surface import DIRT, PRIMER, SOOT, BARE, Drawing, Texels, mix, rivets, rough_noise, step
 from yard import corner_normals, triangles_of
 
+# What a small ship of flat plates says before it is painted. Its rounded edges run along all of it as one strip: narrower than this (metres) they belong to the plate beside them, or they would get one plain colour across every line of paint.
+NARROW = [0.0]
+CLOSER = []                         # (place, radius, times): plates whose middle is that close to there get so many times more pixels a metre, such as those beside a seat
 SWATCH = 0.012                      # of the sheet: one colour for each stuff, for what is too small for a place of its own
 
 
@@ -66,6 +69,7 @@ class Sheet:
         f = np.cross(at[:, 1] - at[:, 0], at[:, 2] - at[:, 0])
         size = np.linalg.norm(f, axis=1) / 2
         unit = f / np.maximum(2 * size, 1e-12)[:, None]
+        thin = 2 * size / np.maximum(np.linalg.norm(at[:, [1, 2, 0]] - at, axis=2).max(axis=1), 1e-12) < NARROW[0]
         edges = {}
         for i in range(k):
             for c in range(3):
@@ -85,7 +89,7 @@ class Sheet:
             while heap:
                 j = heap.pop()
                 for o in near[j]:
-                    if chart[o] < 0 and room[o] == room[j] and unit[o] @ n > 0.31 and (size[o] < 0.02 or unit[o] @ n > (0.96 if a["twin"].any() else 0.985)):
+                    if chart[o] < 0 and room[o] == room[j] and unit[o] @ n > 0.31 and (size[o] < 0.02 or thin[o] or unit[o] @ n > (0.96 if a["twin"].any() else 0.985)):
                         chart[o] = number
                         heap.append(o)
         whole = np.bincount(chart, size)
@@ -103,6 +107,8 @@ class Sheet:
         a["island"], a["plate"] = chart + 1, chart + 1
         down = np.clip(-n[:, 1] - 0.2, 0, 1)
         weight = np.where(down > 0, 0.62, 1.0) * np.where(a["stuff"] == NUMBER["seat"], 0.55, 1.0)
+        for place, radius, times in CLOSER:
+            weight = weight * np.where(np.linalg.norm(at.mean(axis=1) - np.array(place), axis=1) < radius, times, 1.0)
         weight = (np.bincount(chart, weight * size) / np.maximum(whole, 1e-12))[chart]
         uv = uv * weight[:, None, None]
         big = np.flatnonzero(~self.tile)

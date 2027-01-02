@@ -121,14 +121,19 @@ About job_about(const Journey& j, const Job& job, bool his)
     }
     case Job::Kind::Passenger:
         a.kind = "PASSENGER", a.sign = "person", a.by = job.who;
-        a.text = std::format("{} {}. {}", job.who, job.why, his ? std::format("Your passenger sits behind you and leaves the ship when you dock at {}.", to.name) : std::format("There is a seat behind yours, and no ferry leaves for {}, the {}, in time. A passenger takes no room in the hold, and is paid for on arrival. If the ship is lost, so is the pay.", to.name, post_is(to.kind)));
+        a.text = std::format("{} {}. {}", job.who, job.why, his ? std::format("Your passenger sits behind you and leaves the ship when you dock at {}.", to.name) : std::format("{}, and no ferry leaves for {}, the {}, in time. A passenger takes no room in the hold, and is paid for on arrival. If the ship is lost, so is the pay.", is_small(flown_kind(j.purse)) ? "You have one folding seat, which pays less than a real one" : "There is a seat behind yours", to.name, post_is(to.kind)));
+        fact("To", to.name), fact("Distance", std::format("{:.0f} km", km)), fact("Danger", job_danger(job).word), fact("Standing", owner + " +2");
+        break;
+    case Job::Kind::Parcel:
+        a.kind = "PARCEL", a.sign = "hold", a.by = job.who;
+        a.text = std::format("For {}, the {}: {}. {}", to.name, post_is(to.kind), job.why, his ? "It lies behind your seat, and somebody fetches it when you dock there." : "It goes behind your seat and takes no room in the hold. It is paid for when you dock there.");
         fact("To", to.name), fact("Distance", std::format("{:.0f} km", km)), fact("Danger", job_danger(job).word), fact("Standing", owner + " +2");
         break;
     case Job::Kind::Raiders: {
         a.kind = "BOUNTY", a.sign = "raider", a.by = "The Aster Watch";
         const auto& r = j.contact.last_raid;
         a.text = life.now - r.at < 3600 && !r.name.empty() ? std::format("Raiders fell upon {} {} ago, and {}. ", r.name, minutes(life.now - r.at), r.lost ? "nobody came home" : "it came through with holes in it") : std::string("Raiders have been seen around the freight routes again. ");
-        a.text += std::format("The Watch pays for {} of them, wherever you meet them. It counts only those that you shoot down yourself. When freighters call for help, a mark leads you there. The money is paid by itself when you dock, at any station.", job.count);
+        a.text += std::format("The Watch pays for {} of them, wherever you meet {}. It counts only those that you shoot down yourself. When freighters call for help, a mark leads you there. The money is paid by itself when you dock, at any station.", job.count, job.count == 1 ? "it" : "them");
         fact("Shot down", std::format("{} of {}", job.done, job.count)), fact("Paid", "at any station where you dock"), fact("Danger", job_danger(job).word), fact("Standing", "Aster Watch +5");
         break;
     }

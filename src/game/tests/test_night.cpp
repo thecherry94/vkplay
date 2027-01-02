@@ -189,7 +189,9 @@ void afterwards()
     for (int i = 0; i < 240; ++i) step();
     CHECK(j.docking.state == Docking::State::Docked && j.traffic.life->posts[j.docking.post].name == "Tarn", "he lies at Tarn");
     if (j.docking.state != Docking::State::Docked) return;
+    CHECK(flown_kind(j.purse) == ShipKind::GnatOwn && !owns(j.purse, 0) && world_find(j.fight.world, j.fight.player)->kind == ShipKind::GnatOwn, "in a Gnat, and he owns nothing else");
     const std::vector<Job> jobs = jobs_at(j, j.docking.post);
+    CHECK(jobs.size() >= 3 && std::ranges::all_of(jobs, [&](const Job& job) { return job.tonnes <= hold_room(j.purse); }), "%zu jobs, and all of them go into his hold", jobs.size());
     const auto first = std::ranges::find(jobs, std::string("Odell"), &Job::who);
     CHECK(first != jobs.end() && job_taken(j, *first).empty(), "somebody has work");
     CHECK(j.purse.owes == kFirstDebt && j.purse.credits == 140 && !j.purse.corvette, "poor, and in debt");

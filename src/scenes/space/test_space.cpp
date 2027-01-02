@@ -188,7 +188,9 @@ void a_trigger_loads_first()
 // and shut, all of it lies below the skin. Philipp, 2026-12-31: "Where would it retract to? Hardpoints have to make sense."
 void holes_clear(ShipKind kind)
 {
-    const std::string name = kind == ShipKind::Shrike ? "shrike" : kind == ShipKind::Buzzard ? "buzzard" : kind == ShipKind::Harrier ? "harrier" : kind == ShipKind::Lancer ? "lancer" : kind == ShipKind::Bulwark ? "bulwark" : "gyrfalcon", folder = VKPLAY_SOURCE_ASSETS "/models/space/";
+    const bool gnat = is_gnat(kind);
+    const float small = gnat ? 0.4f : 1;                   // of its holes, jacks and doors, against those of the others
+    const std::string name = kind == ShipKind::Shrike ? "shrike" : kind == ShipKind::Buzzard ? "buzzard" : kind == ShipKind::Harrier ? "harrier" : kind == ShipKind::Lancer ? "lancer" : kind == ShipKind::Bulwark ? "bulwark" : gnat ? "gnat" : "gyrfalcon", folder = VKPLAY_SOURCE_ASSETS "/models/space/";
     std::map<std::string, std::vector<glm::vec3>> points;
     std::map<std::string, std::pair<glm::vec3, glm::vec3>> boxes;
     std::vector<std::array<glm::vec3, 3>> hull;
@@ -223,8 +225,8 @@ void holes_clear(ShipKind kind)
     }
     const auto is_door = [](const std::string& mesh) { return mesh.find("_door_") != std::string::npos; };
     const auto weapon = [](const std::string& mesh) { return mesh.starts_with("arm_") || mesh.starts_with("fighter_") || mesh == "lancer_lance"; };
-    const bool lancer = kind == ShipKind::Lancer, raiders = lancer || kind == ShipKind::Bulwark;
-    const int weapons_of_it = lancer ? 3 : kind == ShipKind::Shrike || kind == ShipKind::Bulwark ? 4 : 5;
+    const bool lancer = kind == ShipKind::Lancer, raiders = lancer || kind == ShipKind::Bulwark || kind == ShipKind::Gnat;
+    const int weapons_of_it = gnat ? 2 : lancer ? 3 : kind == ShipKind::Shrike || kind == ShipKind::Bulwark ? 4 : 5;
     struct Hole { glm::mat4 in; float wide, long_, floor = 0; };           // from the ship into its frame
     std::vector<Hole> holes;
     const Mounts shut = mounts_of(kind, 0, 0, {0, 0, -1}, 0, arms_built(kind));
@@ -245,7 +247,7 @@ void holes_clear(ShipKind kind)
     // Nothing of the hull lies over its floor: from outside one looks into each, in the middle and beside it.
     float shallow = 9;
     for (Hole& h : holes)
-        for (const glm::vec2 beside : {glm::vec2(0.07f, 0.13f), glm::vec2(-0.3f, 0.6f), glm::vec2(0.3f, -0.7f)}) {
+        for (const glm::vec2 beside : {small * glm::vec2(0.07f, 0.13f), small * glm::vec2(-0.3f, 0.6f), small * glm::vec2(0.3f, -0.7f)}) {
             float skin = -9;
             for (const std::array<glm::vec3, 3>& tri : hull) {
                 std::array<glm::vec3, 3> p;
@@ -259,7 +261,7 @@ void holes_clear(ShipKind kind)
             h.floor = std::min(h.floor, skin);
         }
     std::printf("%s: its holes are open to %.0f cm at least\n", name.c_str(), static_cast<double>(100 * shallow));
-    expect(shallow > 0.7f, "its holes are open");
+    expect(shallow > 0.7f * small, "its holes are open");
     // book-end: open-holes
     const float t = std::tan(glm::radians(kAimCone));
     float worst_door = 0, worst_wall = 0, highest = -9, worst_floor = 0, worst_joint = 0, least_rod = 9;
@@ -333,8 +335,8 @@ void holes_clear(ShipKind kind)
     expect(worst_floor < 0.012f, "nothing goes through a floor");
     expect(worst_door < 0.012f, "nothing goes through a door");
     expect(worst_wall < 0.012f, "nothing goes through a wall");
-    expect(highest < -0.09f, "it lies below its doors");
-    if (raiders) return;                               // the rules shoot out of the middle of raiders
+    expect(highest < -0.09f * small, "it lies below its doors");
+    if (raiders) return;                        // the rules shoot out of the middle of raiders
     Hulls hulls;                                       // the rules shoot from where one sees the mouths
     expect(hulls_load(VKPLAY_SOURCE_ASSETS "/game/hulls", hulls).empty(), "shapes and parts");
     const Mounts out = mounts_of(kind, 0, 1, {0, 0, -1}, 0, arms_built(kind));
@@ -343,7 +345,7 @@ void holes_clear(ShipKind kind)
         if (glm::distance(mounts[i].place, mouth) >= 0.1f) std::printf("%s: mount %zu is said to be at %.2f %.2f %.2f and is at %.2f %.2f %.2f\n", name.c_str(), i, static_cast<double>(mounts[i].place.x), static_cast<double>(mounts[i].place.y), static_cast<double>(mounts[i].place.z), static_cast<double>(mouth.x), static_cast<double>(mouth.y), static_cast<double>(mouth.z));
         return glm::distance(mounts[i].place, mouth) < 0.1f;
     };
-    expect(close(0, out.lasers[1]) && close(2, out.lasers[0]) && close(1, out.guns[1]) && (kind != ShipKind::Gyrfalcon || close(3, out.guns[0])), "mounts and mouths agree");
+    expect(close(0, out.lasers[1]) && (gnat || close(2, out.lasers[0])) && close(1, out.guns[1]) && (kind != ShipKind::Gyrfalcon || close(3, out.guns[0])), "mounts and mouths agree");
     if (kind != ShipKind::Shrike) return;
     // Its plates shut before the gun and never through it: beside the barrel each has a round notch.
     float through = 0;
@@ -632,7 +634,7 @@ void cockpit(ShipKind kind)
     ModelData ship;
     if (seat.own) {
         const std::string name = ship_mesh(kind, 0);
-        expect(model_load(std::string(VKPLAY_SOURCE_ASSETS "/models/space/") + name + ".gltf", ship), (whose + "its ship opens").c_str());
+        expect(model_load(std::string(VKPLAY_SOURCE_ASSETS "/models/space/") + (is_gnat(kind) ? "gnat" : name) + ".gltf", ship), (whose + "its ship opens").c_str());
         hull = corners_of(ship, name);
     }
     for (float x = -0.30f; x <= 0.30f; x += 0.1f) for (float y = -0.14f; y <= 0.29f; y += 0.07f) {
@@ -688,7 +690,7 @@ void what_hands_hold()
     const std::vector<FreeLamp> red = cockpit_lamps(seat, state);
     expect(red.size() == 1 && red[0].light.r > 5 * red[0].light.g && red[0].light.r > 0.5f, "and red when things stand badly");
     for (const FreeLamp& l : red) expect(free_lamp_problem(l).empty(), free_lamp_problem(l).c_str());
-    for (const ShipKind kind : {ShipKind::Shrike, ShipKind::Gyrfalcon, ShipKind::Buzzard, ShipKind::Harrier}) for (const FreeLamp& l : cockpit_lamps(seat_of(kind), {.alarm = 1})) expect(free_lamp_problem(l).empty(), free_lamp_problem(l).c_str());
+    for (const ShipKind kind : {ShipKind::Shrike, ShipKind::Gyrfalcon, ShipKind::Buzzard, ShipKind::Harrier, ShipKind::GnatOwn}) for (const FreeLamp& l : cockpit_lamps(seat_of(kind), {.alarm = 1})) expect(free_lamp_problem(l).empty(), free_lamp_problem(l).c_str());
 }
 
 // One's own lasers from the pilot's seat, wherever he aims and however near it is: what he sees of a beam begins at the edge of the picture, or at its barrel, and never in the middle of nothing.
@@ -1051,8 +1053,8 @@ void shop_pointer()
         for (size_t i = 0; i < std::size(kFitted); ++i) d.seen.places[i].bay = static_cast<int>(kFitted[i]);
         d.seen.places[0].group = d.seen.places[1].group = d.seen.places[4].group = d.seen.places[9].group = "A", d.seen.limits.resize(3), looks();
         expect(bays == Ints{-1, 0, 1, 2, 3, 4, 5, 6, 7, static_cast<int>(Bay::Triggers), static_cast<int>(Bay::Ready)} && offers == Ints{-1, 0, 1, 2} && turns > 0 && takes > 0 && back > 0, "all parts, all offers, the other way to aim, the button");
-        d.seen.places.clear(), d.seen.offers.resize(9), d.seen.aims = false, d.seen.button.clear(), looks();
-        expect(bays == Ints{-1} && offers.size() == 10 && turns == 0 && takes == 0, "nine fights, and no button");
+        d.seen.places.clear(), d.seen.offers.resize(12), d.seen.aims = false, d.seen.button.clear(), looks();
+        expect(bays == Ints{-1} && offers.size() == 13 && turns == 0 && takes == 0, "twelve fights, and no button");
     }
 }
 
@@ -1067,12 +1069,12 @@ int main(int argc, char** argv)
     arrivals();
     lasers_of_a_harrier();
     a_trigger_loads_first();
-    holes_clear(ShipKind::Shrike), holes_clear(ShipKind::Gyrfalcon), holes_clear(ShipKind::Buzzard), holes_clear(ShipKind::Harrier), holes_clear(ShipKind::Lancer), holes_clear(ShipKind::Bulwark);
+    holes_clear(ShipKind::Shrike), holes_clear(ShipKind::Gyrfalcon), holes_clear(ShipKind::Buzzard), holes_clear(ShipKind::Harrier), holes_clear(ShipKind::Lancer), holes_clear(ShipKind::Bulwark), holes_clear(ShipKind::Gnat), holes_clear(ShipKind::GnatOwn);
     nothing_clips(VKPLAY_SOURCE_ASSETS "/models/space/fighter/fighter.gltf");
     helping();
     following(), looking(), what_hands_hold();
-    for (const ShipKind kind : {ShipKind::Fighter, ShipKind::Shrike, ShipKind::Gyrfalcon, ShipKind::Buzzard, ShipKind::Harrier}) lasers_from_the_seat(kind);
-    for (const ShipKind kind : {ShipKind::Sparrow, ShipKind::Shrike, ShipKind::Gyrfalcon, ShipKind::Buzzard, ShipKind::Harrier}) cockpit(kind);
+    for (const ShipKind kind : {ShipKind::Fighter, ShipKind::Shrike, ShipKind::Gyrfalcon, ShipKind::Buzzard, ShipKind::Harrier, ShipKind::GnatOwn}) lasers_from_the_seat(kind);
+    for (const ShipKind kind : {ShipKind::Sparrow, ShipKind::Shrike, ShipKind::Gyrfalcon, ShipKind::Buzzard, ShipKind::Harrier, ShipKind::GnatOwn}) cockpit(kind);
     station();
     mine();
     yard();

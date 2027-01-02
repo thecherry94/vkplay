@@ -12,7 +12,7 @@
 
 namespace {
 
-constexpr const char* kJobs[] = {"haul", "passenger", "raiders", "nest", "smuggle", "corvette"};
+constexpr const char* kJobs[] = {"haul", "passenger", "raiders", "nest", "smuggle", "corvette", "parcel"};
 constexpr double kMostCredits = 1e9;
 constexpr size_t kLongest = 200, kMostLines = 2000;
 
@@ -96,6 +96,7 @@ std::string line_read(std::string_view line, Saved& s)
         if (!number(word(line), 0, 1e9, p.fuel) || !guns_read_from(line, p.arms)) return wrong();
         return p.his = true, "";
     }
+    if (what == "without") return clean(word(line)) == kOwn[0].name ? (s.sparrow = false, "") : wrong();
     if (what == "met") return number(word(line), 0, kMetAll, v) && v == std::floor(v) ? (s.met = static_cast<int>(v), "") : wrong();
     if (what == "night") return number(word(line), 0, 31, v) && v == std::floor(v) ? (s.night = static_cast<int>(v), "") : wrong();
     if (what == "owes") return number(word(line), 0, 1e6, s.owes) ? "" : wrong();
@@ -170,6 +171,7 @@ Saved save_of(const Journey& j)
     if (lost) purse_lost(purse);
     s.night = purse.night, s.met = purse.met, s.credits = purse.credits, s.holds = purse.holds, s.racks = purse.racks, s.coils = purse.coils, s.tanks = purse.tanks, s.jets = purse.jets, s.arms = purse.arms, s.fighter = purse.fighter, s.parked = purse.parked, s.fuel = purse.fuel, s.hold = purse.hold, s.his = purse.corvette, s.flies = purse.flies, s.owes = purse.owes, s.fuel_other = purse.fuel_other;
     if (const Ship* me = world_find(fight.world, fight.player)) s.power = me->power;
+    s.sparrow = owns(purse, 0);
     s.standing = j.contact.standing;
     s.place = j.here && *j.here < j.fixed ? (j.system.places[*j.here].raiders ? j.last_station : *j.here) : j.last_station;
     if (!j.traffic.life) {                      // he has not been there in this evening: what he knew of it still holds
@@ -191,6 +193,7 @@ std::string save_text(const Saved& s)
     std::string out = "pilot 1\n# Written by the game. It is only a text; whoever changes it cheats nobody but himself.\n";
     out += "guns" + guns_text(s.arms) + "\n";
     if (s.fighter > 0) out += std::format("fighter {}\n", kOwn[s.fighter].name);
+    if (!s.sparrow) out += std::format("without {}\n", kOwn[0].name);
     for (size_t i = 0; i < kOwnShips; ++i)
         if (const Parked& p = s.parked[i]; p.his && i != s.fighter) out += std::format("ship {} {} {} {} {} {} {:.3f}{}\n", kOwn[i].name, p.holds, p.racks, p.coils, p.tanks, p.jets, p.fuel, guns_text(p.arms));
     out += std::format("credits {:.2f}\nholds {}\nracks {}\ncoils {}\ntanks {}\njets {}\npower {} {} {}\nfuel {:.3f}\nstanding", s.credits, s.holds, s.racks, s.coils, s.tanks, s.jets, s.power[0], s.power[1], s.power[2], s.fuel);
@@ -244,7 +247,7 @@ void save_continues(const Saved& s, Journey& j)
     j.purse = {};
     j.purse.night = s.night, j.purse.met = static_cast<uint8_t>(s.met), j.purse.credits = std::min(s.credits + s.paid_back, kMostCredits), j.purse.holds = s.holds, j.purse.racks = s.racks, j.purse.coils = s.coils, j.purse.tanks = s.tanks, j.purse.jets = s.jets, j.purse.fighter = s.fighter, j.purse.parked = s.parked, j.purse.arms = arms_like(kOwn[s.fighter].kind, s.arms), j.purse.hold = s.hold, j.purse.corvette = s.his, j.purse.flies = s.flies, j.purse.owes = s.owes, j.purse.fuel_other = s.fuel_other, j.purse.fuel = std::min(s.fuel, tank_room(j.purse));
     for (size_t i = 0; i < kOwnShips; ++i) j.purse.parked[i].arms = arms_like(kOwn[i].kind, s.parked[i].arms);
-    j.purse.parked[0].his |= s.fighter > 0;                 // the first one is always his
+    j.purse.parked[0].his |= s.sparrow && s.fighter > 0;
     fight_boards(j.fight, flown_kind(j.purse));
     if (Ship* me = world_find(j.fight.world, j.fight.player)) me->power = s.power;
     j.contact.standing = s.standing;

@@ -105,7 +105,8 @@ void what_belongs_to_a_ship()
         const auto has = [&](const char* mesh) { return std::ranges::count(parts, mesh, &HoloPart::mesh); };
         if (kind == ShipKind::Harrier) expect(has("harrier_glass") == 1 && has("harrier_turner") == 2 && has("harrier_gun_door_left") == 1, "a Harrier with its glass, both drums, and its doors");
         if (kind == ShipKind::Sparrow) expect(has("sparrow_lid_left_outer") == 1 && has("sparrow_hatch_right") == 1, "a Sparrow with its lids");
-        if (kind == ShipKind::Bulwark) expect(has("bulwark_more") == 1, "a Bulwark with what is built onto it");
+        if (kind == ShipKind::Bulwark) expect(has("bulwark_glass") == 1 && has("bulwark_gun_door_left") == 2, "a Bulwark with its glass and its doors");
+        if (is_gnat(kind)) expect(has("gnat_glass") == 1 && parts.size() == 6, "a Gnat with its glass and four doors, whoever flies it");
     }
 }
 
@@ -116,7 +117,7 @@ void ships_fill_their_squares()
     if (const std::string problem = hulls_load(VKPLAY_SOURCE_ASSETS "/game/hulls", hulls); !problem.empty()) return expect(false, problem);
     struct Known { glm::vec3 low = glm::vec3(1e9f), high = glm::vec3(-1e9f); std::vector<glm::vec3> corners; };
     std::map<std::string, Known> meshes;
-    for (const char* file : {"fighter/fighter", "kin", "skua/skua", "marabou/marabou", "harrier", "shrike", "gyrfalcon", "buzzard", "lancer", "corvettes", "arms", "craft"}) {
+    for (const char* file : {"fighter/fighter", "kin", "skua/skua", "marabou/marabou", "harrier", "shrike", "gyrfalcon", "buzzard", "lancer", "bulwark", "gnat", "corvettes", "arms", "craft"}) {
         ModelData model;
         expect(model_load(std::string(VKPLAY_SOURCE_ASSETS "/models/space/") + file + ".gltf", model), std::string(file) + " opens");
         for (const NodeData& n : model.nodes) {

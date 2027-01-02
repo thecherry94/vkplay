@@ -295,5 +295,6 @@ Saved career_begins(const Night& n)
 {
     Saved s;
     s.credits = 140, s.owes = kFirstDebt, s.berth = "Tarn", s.night = night_kept(n);
+    s.fighter = kFirstShip, s.arms = arms_built(kOwn[kFirstShip].kind), s.sparrow = false;
     return s;
 }

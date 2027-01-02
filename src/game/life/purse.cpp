@@ -24,7 +24,7 @@ bool stands_still(const Post& p) { return p.keeps_away > 0; }
 }   // namespace
 
 const OwnShip kOwn[kOwnShips] = {
-    {ShipKind::Sparrow, "Sparrow", "Light fighter", "Quick and small. Do not stay in front of anybody.", "Your first ship. It turns faster than anything else you can buy, and it fits into every cave.",
+    {ShipKind::Sparrow, "Sparrow", "Light fighter", "Quick and small. Do not stay in front of anybody.", "Built to fight, and old. It carries missiles and twelve tonnes, and its shield and hull stand half again as much as those of a Gnat. It fits into every cave.",
      "Go dark", "For 4 seconds missiles and raiders lose you. Engines and shield are off meanwhile.", 6000, 12, 8, 4},
     {ShipKind::Harrier, "Harrier", "Medium fighter", "Point the nose first, then shoot everything at once.", "What the Watch flies. Two larger lasers on its shoulders, a heavy gun in its belly, and twice the shield and hull of a Sparrow. It turns slower.",
      "Snap turn", "The nose comes round at once while you drift on. Your shield is off for 2 seconds.", 22000, 16, 8, 5},
@@ -34,6 +34,9 @@ const OwnShip kOwn[kOwnShips] = {
      "Armoured bow", "For 4 seconds plates close before the bow. Hits from ahead do a third. No burst and no boost meanwhile.", 36000, 20, 10, 6},
     {ShipKind::Buzzard, "Buzzard", "Flying tank", "Let them come, and shoot in all directions.", "The thickest shield and hull you can fly alone. A large laser on each engine, and on the roof a large gun that turns with your pointer. They empty the store faster than it fills, so choose what you fire. It cannot run from anybody.",
      "Splinters", "A wave of splinters to all sides stops every missile within 220 metres and tears small ships apart. It takes a third of your weapons' energy.", 42000, 24, 12, 7},
+    // Nobody sells it: a career begins with it (career_begins in story/night.cpp).
+    {ShipKind::GnatOwn, "Gnat", "Small fighter", "Stay close, keep turning, and do not get hit.", "Your first ship. You sit beside its one engine. One laser and one gun, no missiles, and two tonnes of room. It has been mended more than once, and it turns faster than anything that is for sale.",
+     "Kick", "For 1.5 seconds the engine gives twice its boost, straight ahead. Then it coughs for 6 seconds: no boost, no burst, and you slide on.", 0, 2, 1, 3},
 };
 ShipKind flown_kind(const Purse& p) { return p.flies ? ShipKind::Petrel : kOwn[p.fighter].kind; }
 double hold_of(const Purse& p, size_t which) { return kOwn[which].hold + kOwn[which].hold_more * (which == p.fighter ? p.holds : p.parked[which].holds); }
@@ -178,29 +181,41 @@ std::vector<Job> jobs_at(const Journey& j, uint32_t post)
         }
     if (needs) {
         const auto [to, ware] = *needs;
-        const double tonnes = 5 + static_cast<double>(chance_next(chance) % 6);
-        all.push_back({.kind = Job::Kind::Haul, .from = post, .to = to, .ware = ware, .tonnes = tonnes, .pay = std::round(tonnes * (18 + 0.35 * kWorth[static_cast<size_t>(ware)] * (1.4 - least)) + 22 * kilometres(to)), .until = until(600), .who = here.name + " Control",
+        // Never more than goes into his ship: a Gnat gets the small lots.
+        const double tonnes = std::min(5 + static_cast<double>(chance_next(chance) % 6), std::floor(hold_room(j.purse)));
+        all.push_back({.kind = Job::Kind::Haul, .from = post, .to = to, .ware = ware, .tonnes = tonnes, .pay = std::round(tonnes * (18 + 0.35 * kWorth[static_cast<size_t>(ware)] * (1.4 - least)) + 22 * kilometres(to) * std::min(1.0, tonnes / kFullLot)), .until = until(600), .who = here.name + " Control",
                        .text = std::format("{:.0f} t of {} to {}", tonnes, kWareNames[static_cast<size_t>(ware)], life.posts[to].name), .why = std::format("they are running short there: {:.0f} percent is left", 100 * least)});
     }
     // Somebody who has work and asks no questions.
+    const double some = std::min(4.0, std::floor(hold_room(j.purse)));
     if (here.kind == Post::Kind::Shabby)
         if (const auto heron = std::ranges::find_if(life.posts, [](const Post& p) { return p.kind == Post::Kind::Store; }); heron != life.posts.end())
-            all.push_back({.kind = Job::Kind::Haul, .from = post, .to = static_cast<uint32_t>(heron - life.posts.begin()), .ware = Ware::Parts, .tonnes = 4, .pay = 640, .until = until(3600), .who = "Odell", .text = std::format("4 t of parts to {}", heron->name), .why = "there are no papers for them, and that is why it pays"});
+            all.push_back({.kind = Job::Kind::Haul, .from = post, .to = static_cast<uint32_t>(heron - life.posts.begin()), .ware = Ware::Parts, .tonnes = some, .pay = 160 * some, .until = until(3600), .who = "Odell", .text = std::format("{:.0f} t of parts to {}", some, heron->name), .why = "there are no papers for them, and that is why it pays"});
+    const bool small = is_small(flown_kind(j.purse));
     // Somebody who has to be somewhere.
     for (int i = 0; i < 2; ++i) {
         const uint32_t to = others[chance_next(chance) % others.size()];
         const bool hurry = chance_share(chance) < 0.5;
         const std::string who = somebody(chance);
         constexpr const char* kWhy[] = {"starts a new shift there", "has missed the ferry", "visits family", "has to see a doctor there", "inspects the locks", "carries papers that must not be sent"};
-        all.push_back({.kind = Job::Kind::Passenger, .from = post, .to = to, .pay = std::round((hurry ? 260 : 150) + (hurry ? 34 : 20) * kilometres(to)), .until = until(hurry ? 200 : 700), .who = who, .text = std::format("{} to {}", who, life.posts[to].name), .why = std::string(kWhy[chance_next(chance) % std::size(kWhy)]) + (hurry ? ", and has no time" : "")});
+        all.push_back({.kind = Job::Kind::Passenger, .from = post, .to = to, .pay = std::round((small ? kFoldingSeat : 1) * ((hurry ? 260 : 150) + (hurry ? 34 : 20) * kilometres(to))), .until = until(hurry ? 200 : 700), .who = who, .text = std::format("{} to {}", who, life.posts[to].name), .why = std::string(kWhy[chance_next(chance) % std::size(kWhy)]) + (hurry ? ", and has no time" : "")});
     }
     if (here.owner == Owner::Watch || here.kind == Post::Kind::Port) {
-        const int count = 3 + static_cast<int>(chance_next(chance) % 3);
-        all.push_back({.kind = Job::Kind::Raiders, .from = post, .to = post, .pay = 290.0 * count, .until = until(1800), .count = count, .who = "Rook Control", .text = std::format("Bounty for {} raiders", count), .why = "they are after the freighters again. Any station pays"});
+        const int thrown = static_cast<int>(chance_next(chance) % 3), count = small ? 1 + thrown % 2 : 3 + thrown;
+        all.push_back({.kind = Job::Kind::Raiders, .from = post, .to = post, .pay = 290.0 * count, .until = until(1800), .count = count, .who = "Rook Control", .text = std::format("Bounty for {} raider{}", count, count == 1 ? "" : "s"), .why = "they are after the freighters again. Any station pays"});
         const auto nest = std::ranges::find_if(j.system.places, [](const Place& p) { return p.raiders && !p.gone; });
         if (nest != j.system.places.end()) all.push_back({.kind = Job::Kind::Nest, .from = post, .to = post, .pay = 6500, .until = until(7200), .who = "Rook Control", .text = std::format("The raiders' nest at {}", nest->name), .why = "leave nobody there who can fly. Any station pays"});
         if (life.now >= j.purse.corvette_from) all.push_back({.kind = Job::Kind::Corvette, .from = post, .to = post, .pay = 9000, .until = until(5400), .who = "Rook Control", .text = "The raiders' corvette", .why = "it has been seen out there again. Any station pays"});
     }
+    // Nobody sends a freighter for that.
+    if (small)
+        for (int i = 0; i < 2; ++i) {
+            constexpr const char* kWhat[] = {"Spare parts", "Medicine", "Letters", "A sealed box", "Seeds", "Instruments"};
+            constexpr const char* kWhy[] = {"a machine stands still there", "it is needed tonight", "nobody else flies there today", "the next freighter leaves tomorrow"};
+            const uint32_t to = others[chance_next(chance) % others.size()];
+            const std::string what = kWhat[chance_next(chance) % std::size(kWhat)];
+            all.push_back({.kind = Job::Kind::Parcel, .from = post, .to = to, .pay = std::round(25 + 3 * kilometres(to)), .until = until(900), .who = here.name + " Control", .text = std::format("{} to {}", what, life.posts[to].name), .why = kWhy[chance_next(chance) % std::size(kWhy)]});
+        }
     return all;
 }
 
@@ -209,6 +224,7 @@ std::string job_refused(const Journey& j, const Job& job)
     if (std::ranges::any_of(j.purse.jobs, [&](const Job& o) { return o.text == job.text; })) return "It is yours already";
     if (j.purse.jobs.size() >= kMostJobs) return "Four jobs already";
     if (hold_used(j.purse) + job.tonnes > hold_room(j.purse) + 1e-9) return "No room for it";
+    if (job.kind == Job::Kind::Passenger && is_small(flown_kind(j.purse)) && std::ranges::find(j.purse.jobs, Job::Kind::Passenger, &Job::kind) != j.purse.jobs.end()) return "Your one seat is taken";
     if (job.kind == Job::Kind::Haul && j.traffic.life->posts[job.from].has[static_cast<size_t>(job.ware)] < job.tonnes) return "Somebody was faster";
     return {};
 }

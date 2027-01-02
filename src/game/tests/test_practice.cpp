@@ -122,7 +122,7 @@ void says_all()
     Visit v;
     v.hand({.bay = static_cast<int>(Bay::Practice)}), v.hand({.enters = true});
     const WorkshopSeen seen = workshop_seen(v.j);
-    CHECK(static_cast<int>(seen.offers.size()) == practice_many(v.j.purse) && practice_many(v.j.purse) == 11 && !seen.button.empty() && !seen.text.empty(), "%zu rows", seen.offers.size());
+    CHECK(static_cast<int>(seen.offers.size()) == practice_many(v.j.purse) && practice_many(v.j.purse) == 12 && !seen.button.empty() && !seen.text.empty(), "%zu rows", seen.offers.size());
 }
 
 // Whoever owns the corvette can fly it there too, and finds his fighter on the pad afterwards.
@@ -130,8 +130,8 @@ void in_the_corvette()
 {
     Visit v;
     v.j.purse.corvette = true;
-    CHECK(practice_many(v.j.purse) == 13, "%d rows", practice_many(v.j.purse));
-    for (int which = kTheNight + 5; which < 13; ++which) {
+    CHECK(practice_many(v.j.purse) == 14, "%d rows", practice_many(v.j.purse));
+    for (int which = kTheNight + 6; which < 14; ++which) {
         const Kept was(v);
         v.fights(which);
         CHECK(practises(v.j) && v.me() && v.me()->kind == ShipKind::Petrel && v.me()->armed > 0.8f, "in the corvette");

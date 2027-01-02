@@ -381,9 +381,10 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release")
     add_test(NAME fight_practice_lancer COMMAND check_fight practice=2 fights=40 skill=0.8 won=85,100)
     add_test(NAME fight_practice_gnats COMMAND check_fight practice=3 fights=40 skill=0.8 won=85,100)
     add_test(NAME fight_practice_bulwark COMMAND check_fight practice=4 fights=40 skill=0.8 won=8,60)
+    add_test(NAME fight_practice_in_a_gnat COMMAND check_fight practice=11 fights=40 skill=0.8 won=70,100)
     add_test(NAME fight_can_be_aimed COMMAND check_hand fights=60 at_least=37)      # 23 without any help; 38 to 43 with other seeds
     # Every ship with each ready-made fitting and the extremes, in all six fights: none is the best in all of them, and none is a mistake.
-    foreach(ship 0 1 2 3 4)
+    foreach(ship 0 1 2 3 4 5)
         add_test(NAME fight_fittings_${ship} COMMAND check_fight outfits=40 skill=0.8 flies=${ship})
         set_tests_properties(fight_fittings_${ship} PROPERTIES PROCESSORS 4 TIMEOUT 600)
     endforeach()

@@ -23,12 +23,13 @@ const PracticeFoes& practice_foes(int which)
         {"Gyrfalcon", "A Marabou and a Skua, flown by experienced pilots", Rank::Veterans, 3, {Heavy, Light}, ShipKind::Gyrfalcon},
         {"Shrike", "A Bulwark and two Skuas, flown by experienced pilots", Rank::Veterans, 4, {Bulwark, Light, Light}, ShipKind::Shrike},
         {"Buzzard", "A Marabou and four Gnats, all at once", Rank::Veterans, 3, {Heavy, Gnat, Gnat, Gnat, Gnat}, ShipKind::Buzzard},
+        {"Gnat", "A Skua and two of its own kind, flown by beginners", Rank::Novices, 2, {Light, Gnat, Gnat}, GnatOwn},
         {"Eight Skuas", "What comes for a corvette. You fly your Petrel", Rank::Veterans, 3, {Light, Light, Light, Light, Light, Light, Light, Light}, Petrel},
         {"Caracara", "One corvette against another. You fly your Petrel", Rank::Veterans, 4, {Caracara}, Petrel},
     };
     return kFoes[static_cast<size_t>(std::clamp(which, 0, static_cast<int>(kFoes.size()) - 1))];
 }
-int practice_many(const Purse& purse) { return purse.corvette ? 13 : 11; }
+int practice_many(const Purse& purse) { return purse.corvette ? 14 : 12; }
 
 bool practises(const Journey& j) { return j.practice.on; }
 

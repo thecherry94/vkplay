@@ -55,11 +55,19 @@ constexpr Seat raiders_seat(const char* glass, const char* cabin, const glm::dve
 }
 constexpr Seat kLancer = raiders_seat("lancer_glass", "lancer_cabin", {0, 3.47, 1.25}), kBulwark = raiders_seat("bulwark_glass", "bulwark_cabin", {-0.66, 4.34, -7.95});
 
+// A tub beside the engine: one bulb over his shoulder, and what the small screens throw at him. It shines down and not ahead: the screens look at him, and mirrored every lamp behind him into his eyes.
+constexpr Seat kGnat = {
+    .room = "cockpit_gnat", .stick = "stick_gnat", .throttle = "throttle_gnat", .glass = "gnat_glass", .cabin = "gnat_cabin", .own = true, .eyes = {0.84, 0.795, -1.535},
+    .screens = {{{0, -0.388f, -0.752f}, 0.215f, 0.140f}, {{-0.262f, -0.358f, -0.686f}, 0.190f, 0.140f}, {{0.262f, -0.358f, -0.686f}, 0.190f, 0.140f}, {{-0.416f, -0.366f, -0.556f}, 0.112f, 0.086f}, {{0.416f, -0.366f, -0.556f}, 0.112f, 0.086f}},
+    .stick_at = {0.390f, -0.470f, -0.360f}, .warnings = {0.300f, -0.218f, -0.735f}, .warnings_wide = 0.92f, .hologram = {0, -0.172f, -0.960f}, .alarm = {0, 0.20f, 0.30f}, .screen_light = 0.20f * vec3(0.55f, 0.78f, 0.90f),
+    .lamps = {{{0.300f, 0.215f, 0.500f}, {-0.25f, -1, -0.20f}, 52, 0.46f * vec3(1.0f, 0.74f, 0.44f)}, {{-0.20f, 0.30f, 0.06f}, {0.1f, -1, 0.10f}, 48, 0.30f * vec3(1.0f, 0.74f, 0.44f)}, {{0, -0.52f, -0.60f}, {0, -1, -0.25f}, 75, 0.10f * vec3(1.0f, 0.66f, 0.34f)},
+              {{-0.60f, -0.055f, -0.065f}, {-0.34f, 0.16f, 1}, 84, {0.26f, 0.21f, 0.15f}}}};            // outside: on the pipes at his left, and it lights the box over the engine
+
 }   // namespace
 
 const Seat& seat_of(ShipKind kind)
 {
-    return kind == ShipKind::Shrike ? kShrike : kind == ShipKind::Gyrfalcon ? kGyrfalcon : kind == ShipKind::Buzzard ? kBuzzard : kind == ShipKind::Harrier ? kHarrier : kind == ShipKind::Lancer ? kLancer : kind == ShipKind::Bulwark ? kBulwark : kSparrow;
+    return kind == ShipKind::Shrike ? kShrike : kind == ShipKind::Gyrfalcon ? kGyrfalcon : kind == ShipKind::Buzzard ? kBuzzard : kind == ShipKind::Harrier ? kHarrier : kind == ShipKind::Lancer ? kLancer : kind == ShipKind::Bulwark ? kBulwark : is_gnat(kind) ? kGnat : kSparrow;
 }
 
 // book-begin: screens

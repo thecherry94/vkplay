@@ -22,12 +22,13 @@ SHIPS = {"fighter": ("fighter/fighter.gltf", 0.4, None), "light": ("skua/skua.gl
          "shuttle": ("station/station.gltf", 0.6, "boat"), "hauler": ("craft.gltf", 1.0, "hauler_craft"), "freighter": ("craft.gltf", 2.0, "freighter_craft"), "tanker": ("craft.gltf", 1.6, "tanker"), "digger": ("craft.gltf", 0.8, "digger"),
          "liner": ("craft.gltf", 1.6, "liner"), "courier": ("craft.gltf", 0.6, "courier"), "cutter": ("craft.gltf", 0.4, "cutter"), "ferry": ("craft.gltf", 1.0, "ferry"), "yacht": ("craft.gltf", 0.5, "yacht"), "frigate": ("corvettes.gltf", 2.0, "osprey"),
          "caracara": ("corvettes.gltf", 2.0, "caracara"), "mounted": ("corvettes.gltf", 0.5, "corvette_turret"), "goshawk": ("corvettes.gltf", 2.0, "goshawk"),
-         "lancer": ("lancer.gltf", 0.4, ("lancer", "lancer_fire", "lancer_covers", "lancer_glass")), "gnat": ("kin.gltf", 0.15, "gnat"), "bulwark": ("bulwark.gltf", 0.8, ("bulwark", "bulwark_fire", "bulwark_covers", "bulwark_glass")),
+         "lancer": ("lancer.gltf", 0.4, ("lancer", "lancer_fire", "lancer_covers", "lancer_glass")), "gnat": ("gnat.gltf", 0.15, ("gnat", "gnat_fire", "gnat_covers", "gnat_glass")), "bulwark": ("bulwark.gltf", 0.8, ("bulwark", "bulwark_fire", "bulwark_covers", "bulwark_glass")),
          "shrike": ("shrike.gltf", 0.5, ("shrike", "shrike_fire", "shrike_covers", "shrike_shutter_right", "shrike_shutter_left", "shrike_glass")), "gyrfalcon": ("gyrfalcon.gltf", 0.5, ("gyrfalcon", "gyrfalcon_fire", "gyrfalcon_covers", "gyrfalcon_glass")),
          "buzzard": ("buzzard.gltf", 0.5, ("buzzard", "buzzard_fire", "buzzard_covers", "buzzard_glass")),
          "harrier": ("harrier.gltf", 0.5, ("harrier", "harrier_fire", "harrier_covers", "harrier_glass")), "meridian": ("giants.gltf", 8.0, "meridian"), "stranger": ("giants.gltf", 8.0, "stranger"), "great_mouth": ("giants.gltf", 0.8, "great_mouth"), "shielder": ("giants.gltf", 0.6, "shielder")}
 PLACES = {"mine": ("mine.gltf", 8.0, 0.0), "shipyard": ("shipyard.gltf", 5.0, 1.0), "nest": ("nest.gltf", 10.0, 0.9),
           **{name: ("outposts.gltf", 5.0, 1.0, name) for name in ("wren", "dipper", "plover", "siskin", "rook", "heron", "swift", "linnet", "quay", "tarn")}, "harbour": ("outposts.gltf", 5.0, 1.0, ("harbour", "harbour_solid"))}                       # by `file=` in system.txt: metres of a cell, and by how many metres it is thicker than what one sees, or a ship would slip through a thin beam between two cells. Lattices count as solid: no ship fits between their beams. No balls: nobody asks what a place touches
+LOPSIDED = {"gnat"}                                         # ships whose sides have nothing in common: as they are. All others are measured together with their mirror image
 FINER, AROUND, MOST_BALLS = 3, 12, 32                       # small cells in a large one while we measure; large cells around the ship: beyond them distances are only guessed, and shield and `width` together are 3.7 m; balls
 
 
@@ -119,21 +120,21 @@ def measured(at, cell, finer, around, most):
 # book-end: measured
 
 
-def balls_in(far, grid, unit):
-    """As few balls as fill it, each a little larger than what fits: first the one that holds the most, then the one that holds the most of the rest. Left and right are alike."""
+def balls_in(far, grid, unit, alike=True):
+    """As few balls as fill it, each a little larger than what fits: first the one that holds the most, then the one that holds the most of the rest. alike: left and right are."""
     inner = far < 0.10 * unit
     places, room = grid[inner], np.maximum(-far[inner], 0) + 0.75 * unit
     places = np.round(places, 3)
     left = np.ones(len(places), bool)
     out = []
     while left.any() and len(out) < MOST_BALLS:
-        pick = np.flatnonzero(places[:, 0] >= -1e-6)
+        pick = np.flatnonzero(places[:, 0] >= -1e-6) if alike else np.arange(len(places))
         holds = np.array([(left & (((places - places[i]) ** 2).sum(axis=1) < room[i] ** 2)).sum() + 0.01 * room[i] for i in pick])
         i = pick[holds.argmax()]
         if holds.max() < 3:
             break
         p, r = places[i], room[i]
-        for q in (p, p * (-1, 1, 1)) if p[0] > 0.3 * r and len(out) + 2 <= MOST_BALLS else (p * (0, 1, 1) if p[0] <= 0.3 * r else p,):
+        for q in (p,) if not alike else (p, p * (-1, 1, 1)) if p[0] > 0.3 * r and len(out) + 2 <= MOST_BALLS else (p * (0, 1, 1) if p[0] <= 0.3 * r else p,):
             out.append((*q, r))
             left &= ((places - q) ** 2).sum(axis=1) >= r ** 2
     return out, 1 - left.mean()
@@ -142,12 +143,13 @@ def balls_in(far, grid, unit):
 def build(path, cell, ship, thicker=0.0, mesh=None):
     name, finer = os.path.basename(path), FINER if ship else 2
     at = points_of(path, cell / finer / 2, thicker > 0, mesh)
-    if ship:
+    alike = name.split(".")[0] not in LOPSIDED
+    if ship and alike:
         at = np.concatenate((at, at * (-1, 1, 1)))
     far, grid = measured(at, cell, finer, AROUND if ship else 2, 13 * finer if ship else 14)        # 14 small cells are 56 m, and no more than 51 can be stored      # alike on both sides, or a ship would be easier to hit from one of them
     far = far - thicker
     unit = cell / 0.4
-    balls, share = balls_in(far, grid, unit) if ship else ([], 0)
+    balls, share = balls_in(far, grid, unit, alike) if ship else ([], 0)
     step = (0.04 if ship else 0.02) * unit
     stored = np.clip(np.round(far / step), -127, 127).astype(np.int8)
     head = [f"hull 1", " ".join(str(n) for n in far.shape), " ".join(f"{x:.6g}" for x in (cell, *grid[0, 0, 0])), f"{step:.6g}", str(len(balls))]

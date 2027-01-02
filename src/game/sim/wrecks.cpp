@@ -83,7 +83,8 @@ int wreck_hull(ShipKind kind, uint8_t side)
     if (kind == ShipKind::Harrier) return 6;
     if (kind == ShipKind::Lancer) return 7;
     if (kind == ShipKind::Bulwark) return 8;
-    return kind == ShipKind::Heavy || kind == ShipKind::Reactor ? 2 : kind == ShipKind::Gnat ? 1 : kind == ShipKind::Sparrow ? 0 : side == 0 ? 0 : 1;
+    if (is_gnat(kind)) return 9;
+    return kind == ShipKind::Heavy || kind == ShipKind::Reactor ? 2 : kind == ShipKind::Sparrow ? 0 : side == 0 ? 0 : 1;
 }
 glm::dvec3 wreck_at(const Wreck& w) { return w.place + w.facing * w.arm; }
 

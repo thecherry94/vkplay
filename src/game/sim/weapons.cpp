@@ -487,6 +487,7 @@ float gun_strength(const Tuning& t, const GunFit& fit) { return by_size(t.size.p
 const MissileNumbers& missile_of(const Tuning& t, const Ship& s) { return s.arms.missile == Arms::Swarm ? t.swarm : s.arms.missile == Arms::Torpedo ? t.torpedo : t.missile; }
 uint32_t missiles_full(const Tuning& t, const Ship& s, int racks)
 {
+    if (!has_racks(s.kind)) return 0;
     const MissileNumbers& n = missile_of(t, s);
     return static_cast<uint32_t>(n.carry > 0 && s.kind != ShipKind::Petrel ? n.carry : t.ships[static_cast<size_t>(s.kind)].missiles) + static_cast<uint32_t>(n.rack) * static_cast<uint32_t>(s.kind == ShipKind::Petrel ? 0 : std::max(racks, 0));
 }

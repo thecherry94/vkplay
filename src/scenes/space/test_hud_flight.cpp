@@ -43,6 +43,18 @@ bool close_to(const PenWords& w, vec2 m, float r)
     for (const vec2& c : w.corners) low = glm::min(low, c), high = glm::max(high, c);
     return glm::distance(glm::clamp(m, low, high), m) < r;
 }
+// Whether words lie half behind a round instrument. What is written into it lies within.
+bool behind_dial(const PenWords& w, const PenWords& dial, float by)
+{
+    const vec2 m = 0.5f * (dial.corners[0] + dial.corners[2]);
+    const float r = 0.5f * glm::distance(dial.corners[0], dial.corners[1]) - by;
+    if (std::ranges::all_of(w.corners, [&](const vec2& c) { return glm::distance(c, m) < 1.15f * r; })) return false;
+    for (int i = 0; i < 4; ++i) {
+        const vec2 a = w.corners[i], edge = w.corners[(i + 1) % 4] - a;
+        if (glm::distance(a + edge * std::clamp(glm::dot(m - a, edge) / std::max(glm::dot(edge, edge), 1e-6f), 0.0f, 1.0f), m) < r) return true;
+    }
+    return false;
+}
 // The lamps on the hood are painted on the model in those letters; they repeat what is said elsewhere.
 bool is_lamp(const std::string& w) { constexpr std::array kLamps = {"HULL", "SHIELD", "HEAT", "MASTER CAUTION", "MISSILE", "MASS LOCK", "FUEL LOW", "O2 LOW"}; return std::ranges::find(kLamps, w) != kLamps.end(); }
 // Radio and talk have tests of their own: here only where they lie is asked, not how large they are.
@@ -63,6 +75,8 @@ int judge(const std::vector<PenWords>& all, vec2 size, const HudFacts& f, const 
     const bool flung = f.seated && f.seat && glm::distance(glm::vec3(glm::inverse(f.view)[3]), glm::vec3(f.seat->eyes)) > 0.02f;
     for (size_t i = 0; i < all.size(); ++i) {
         const PenWords& w = all[i];
+        if (w.words == kPenDial) continue;
+        if (!f.looks_around && !flung) for (const PenWords& dial : all) if (dial.words == kPenDial && behind_dial(w, dial, 2 * u)) says(std::format("\"{}\" lies behind a dial at {:.0f}, {:.0f}", w.words, w.corners[0].x, w.corners[0].y));
         if (flung && w.corners[0].y > 0.78f * size.y) continue;
         const auto outside = [&](const vec2& c) { return c.x < -0.5f || c.y < -0.5f || c.x > size.x + 0.5f || c.y > size.y + 0.5f; };
         if (f.looks_around && std::ranges::all_of(w.corners, outside)) continue;
@@ -72,7 +86,7 @@ int judge(const std::vector<PenWords>& all, vec2 size, const HudFacts& f, const 
         if (!is_lamp(w.words) && !is_spoken(f, w.words) && !f.looks_around && w.high < 21.6f * u) says(std::format("\"{}\" is only {:.1f} of 1440 high", w.words, w.high / u));
         if (f.alive && f.epilogue.empty())
             if ((!f.looks_around && close_to(w, 0.5f * size, 80 * u)) || (aim.inside && close_to(w, aim.at, 80 * u))) says(std::format("\"{}\" comes too close to the sight", w.words));
-        for (size_t k = 0; k < i; ++k) if (over(w, all[k], 1.5f * u)) says(std::format("\"{}\" lies over \"{}\" at {:.0f}, {:.0f}", w.words, all[k].words, w.corners[0].x, w.corners[0].y));
+        for (size_t k = 0; k < i; ++k) if (all[k].words != kPenDial && over(w, all[k], 1.5f * u)) says(std::format("\"{}\" lies over \"{}\" at {:.0f}, {:.0f}", w.words, all[k].words, w.corners[0].x, w.corners[0].y));
     }
     return found;
 }
@@ -110,6 +124,9 @@ void notices()
     if (faults([&](Pen& pen) { pen.write({2540, 300}, type, IM_COL32_WHITE, "Kestrel"); }) != 2) wrong("words that leave the picture are not noticed");
     if (faults([&](Pen& pen) { const Onto lower(pen, [&](vec2 p) { return glm::vec3(2 * p.x / size.x - 1, 2 * (p.y + 400) / size.y - 1, 0); }); pen.write({300, -100}, type, IM_COL32_WHITE, "Kestrel"); }) != 0) wrong("what is drawn beside the picture and lands in it is not there");
     if (faults([&](Pen& pen) { pen.write({1300, 760}, type, IM_COL32_WHITE, "Kestrel"); }) != 1) wrong("words before the sight are not noticed");
+    const auto dial = [&](Pen& pen) { pen_words->push_back({kPenDial, {{200, 200}, {400, 200}, {400, 400}, {200, 400}}, 200}), pen.write({270, 300}, type, IM_COL32_WHITE, "18"); };
+    if (faults(dial) != 0) wrong("what is written into a dial is no fault");
+    if (faults([&](Pen& pen) { dial(pen), pen.write({380, 330}, type, IM_COL32_WHITE, "Kestrel"); }) != 1) wrong("words behind a dial are not noticed");
     Letters small = type;
     small.high = px(18);
     if (faults([&](Pen& pen) { pen.write({300, 300}, small, IM_COL32_WHITE, "Kestrel"); }) != 1) wrong("small letters are not noticed");

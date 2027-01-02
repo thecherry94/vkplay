@@ -71,7 +71,7 @@ vkplay_run_test(space_gpu_arms CODE 0 WITHOUT "could not come|does not arrive" A
 # In the cockpit: weapons come out, something breaks, and he looks at every side of it. Then from outside again.
 vkplay_run_test(space_gpu_cockpit CODE 0 WITHOUT "could not come|does not arrive" ARGS --scene space --validate --set visit=4 --set first_person=1 --set weapons=1@10 --set trigger=1@20 --set hurts=1@30 --set look=60@40 --set look=-150@55 --set look_up=-50@60 --set look=0@70 --set look_up=0@70 --set burst=2@75 --set burst=0@80 --set burst=1@92 --set power=1@95 --set power=0@97 --set power=3@98 --set first_person=0@100 --size 640x360 --set upscaler=1 --frames 120 --screenshot ${TEST_OUT}/space_cockpit.png)
 # From the seats that ships have of their own: shots, a look all around, from outside and in again; then another ship. No shader may be made while somebody waits for the first picture.
-foreach(ship shrike gyrfalcon buzzard harrier)
+foreach(ship shrike gyrfalcon buzzard harrier gnat)
     vkplay_run_test(space_gpu_seat_${ship} CODE 0 WITHOUT "is refused|could not come|no mesh|made while a picture waits" ARGS --scene space --validate --set ambush=0 --set save=0 --set seed=2 --set visit=4 --set ${ship}=1 --set first_person=1 --set weapons=1@10 --set trigger=1@120 --set look=70@130 --set look=-140@140 --set look_up=-50@145 --set trigger=0@150 --set first_person=0@160 --set first_person=1@170 --size 640x360 --set upscaler=1 --frames 200 --screenshot ${TEST_OUT}/space_seat_${ship}.png)
 endforeach()
 # Parts of both ships are hurt or out: smoke, sparks, a dead engine, the two displays, a clock for the air.
@@ -95,6 +95,9 @@ vkplay_run_test(space_gpu_shrike CODE 0 WITHOUT "is refused|could not come|does 
 vkplay_run_test(space_gpu_gyrfalcon CODE 0 WITHOUT "is refused|could not come|does not arrive|no mesh" ARGS --scene space --validate --set ambush=0 --set save=0 --set seed=2 --set visit=4 --set gyrfalcon=1 --set weapons=1 --set trigger=2@120 --set trigger=3@200 --size 640x360 --set upscaler=1 --frames 300 --screenshot ${TEST_OUT}/space_gyrfalcon.png)
 vkplay_run_test(space_gpu_buzzard CODE 0 WITHOUT "is refused|could not come|does not arrive|no mesh" ARGS --scene space --validate --set ambush=0 --set save=0 --set seed=2 --set visit=4 --set buzzard=1 --set weapons=1 --set trigger=2@120 --set trigger=3@200 --size 640x360 --set upscaler=1 --frames 300 --screenshot ${TEST_OUT}/space_buzzard.png)
 vkplay_run_test(space_gpu_harrier CODE 0 WITHOUT "is refused|could not come|does not arrive|no mesh" ARGS --scene space --validate --set ambush=0 --set save=0 --set seed=2 --set visit=4 --set harrier=1 --set weapons=1 --set trigger=2@120 --set trigger=3@200 --size 640x360 --set upscaler=1 --frames 300 --screenshot ${TEST_OUT}/space_harrier.png)
+# The smallest ship, by somebody who owns one: a laser, then its gun; and the same as raiders come in it, a whole swarm against a pilot who shoots back.
+vkplay_run_test(space_gpu_gnat CODE 0 WITHOUT "is refused|could not come|does not arrive|no mesh" ARGS --scene space --validate --set ambush=0 --set save=0 --set seed=2 --set visit=4 --set gnat=1 --set weapons=1 --set trigger=1@80 --set trigger=2@140 --size 640x360 --set upscaler=1 --frames 220 --screenshot ${TEST_OUT}/space_gnat.png)
+vkplay_run_test(space_gpu_gnats CODE 0 WITHOUT "is refused|could not come|does not arrive|no mesh|no room" ARGS --scene space --validate --set save=0 --set seed=3 --set arena=1 --set raiders=2 --set bot=1 --set ends=2@500 --size 640x360 --set upscaler=1 --frames 640 --screenshot ${TEST_OUT}/space_gnats.png)
 # Lancers alone, until they have shown their lamp, shot and passed: seen from beside the one who is closest. By the rules the first shot falls at frame 418.
 vkplay_run_test(space_gpu_lancer CODE 0 REGEX "a Lancer shoots its lance" WITHOUT "is refused|could not come|does not arrive|no mesh" ARGS --scene space --validate --set save=0 --set seed=3 --set arena=1 --set raiders=1 --set bot=1 --set photo=16 --set photo_around=35 --set photo_theirs=1 --size 640x360 --set upscaler=1 --set ends=3@460 --frames 530 --screenshot ${TEST_OUT}/space_lancer.png)
 # Holograms (holo_shown.h): his own ship and the target as they stand, a second later, and a ship whose mesh is not there. Then how long they take, and that nothing is drawn while nobody asks.
@@ -118,14 +121,14 @@ foreach(who asked rests)
     set_tests_properties(space_gpu_holo_${who} PROPERTIES FIXTURES_SETUP space_holo_${who} TIMEOUT 300)
     set_tests_properties(space_gpu_holo_${who}_seen PROPERTIES FIXTURES_REQUIRED space_holo_${who})
 endforeach()
-# Eighteen fights one after the other in a ship with a run of its own: what stood there before has gone each time. Until 2027-01-01 its hull, its glass and its pilot stayed, and after four fights there was no place left for him.
-# There are 14 places for glass and as many for pilots, so fewer rounds would not notice those. Runs with more places than that: space_shown, which needs one round.
+# Twenty-six fights one after the other in a ship with a run of its own: what stood there before has gone each time. Until 2027-01-01 its hull, its glass and its pilot stayed, and after four fights there was no place left for him.
+# There are 22 places for glass and as many for pilots, so fewer rounds would not notice those. Runs with more places than that: space_shown, which needs one round.
 set(again)
-foreach(round RANGE 16)
+foreach(round RANGE 22)
     math(EXPR frame "20 + 8 * ${round}")            # a place rests for some frames before somebody else may have it
     list(APPEND again --set again=1@${frame})
 endforeach()
-vkplay_run_test(space_gpu_again CODE 0 WITHOUT "is refused|could not come|no mesh|no room" ARGS --scene space --validate --set save=0 --set ambush=0 --set seed=2 --set visit=4 --set harrier=1 ${again} --size 640x360 --set upscaler=1 --frames 160 --screenshot ${TEST_OUT}/space_again.png)
+vkplay_run_test(space_gpu_again CODE 0 WITHOUT "is refused|could not come|no mesh|no room" ARGS --scene space --validate --set save=0 --set ambush=0 --set seed=2 --set visit=4 --set harrier=1 ${again} --size 640x360 --set upscaler=1 --frames 210 --screenshot ${TEST_OUT}/space_again.png)
 # A trial flight in the raiders' ship: its lance loads while the trigger is held, and then it shoots.
 vkplay_run_test(space_gpu_lancer_flown CODE 0 REGEX "a Lancer shoots its lance" WITHOUT "is refused|could not come|no mesh|no room" ARGS --scene space --validate --set save=0 --set ambush=0 --set seed=2 --set visit=4 --set lancer=1 --set weapons=1 --set trigger=1 --size 640x360 --set upscaler=1 --frames 260 --screenshot ${TEST_OUT}/space_lancer_flown.png)
 vkplay_run_test(space_gpu_ends_of_planes CODE 0 WITHOUT "is refused|could not come|does not arrive|no mesh" ARGS --scene space --validate --set ambush=0 --set save=0 --set seed=2 --set visit=4 --set raiders=5 --set ends=3@60 --size 640x360 --set upscaler=1 --frames 300 --screenshot ${TEST_OUT}/space_ends_of_planes.png)
@@ -133,7 +136,7 @@ vkplay_run_test(space_gpu_ends_of_planes CODE 0 WITHOUT "is refused|could not co
 vkplay_run_test(space_gpu_bulwark CODE 0 WITHOUT "is refused|could not come|does not arrive|no mesh|no room" ARGS --scene space --validate --set save=0 --set seed=3 --set arena=1 --set raiders=3 --set bot=1 --set photo=34 --set photo_around=35 --set photo_up=16 --set photo_theirs=1 --size 640x360 --set upscaler=1 --set ends=3@460 --frames 530 --screenshot ${TEST_OUT}/space_bulwark.png)
 # Behind the glass of both sits somebody: seen from close by.
 find_package(Python3 3.9 COMPONENTS Interpreter REQUIRED)
-foreach(ship gyrfalcon shrike buzzard harrier)
+foreach(ship gyrfalcon shrike buzzard harrier gnat)
     set(view --set photo=8 --set photo_around=28 --set photo_up=26 --set photo_along=-8.5 --set photo_fov=36)
     set(seen 0.44 0.15 0.60 0.42)
     if(ship STREQUAL shrike)
@@ -145,6 +148,9 @@ foreach(ship gyrfalcon shrike buzzard harrier)
     elseif(ship STREQUAL harrier)
         set(view --set photo=10 --set photo_around=30 --set photo_up=24 --set photo_along=-7.6 --set photo_fov=34)
         set(seen 0.44 0.15 0.60 0.42 0.003)         # white lamps in there, and few blue ones
+    elseif(ship STREQUAL gnat)
+        set(view --set photo=5 --set photo_around=28 --set photo_up=34 --set photo_along=-2 --set photo_fov=34)
+        set(seen 0.24 0.28 0.44 0.66 0.002)         # one bulb in there, and three small screens
     endif()
     vkplay_run_test(space_gpu_cabin_${ship} CODE 0 WITHOUT "is refused|could not come|no mesh" ARGS --scene space --validate --set ambush=0 --set save=0 --set seed=2 --set visit=4 --set apart=8 --set hud=0 --set ${ship}=1 ${view} --size 640x360 --set upscaler=1 --set scale=1 --frames 90 --screenshot ${TEST_OUT}/space_cabin_${ship}.png)
     add_test(NAME space_gpu_cabin_${ship}_seen COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/looks_in.py ${TEST_OUT}/space_cabin_${ship}.png ${seen})
@@ -174,4 +180,4 @@ endforeach()
 add_test(NAME space_gpu_same COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/space_one.png ${TEST_OUT}/space_two.png)
 set_tests_properties(space_gpu_one space_gpu_two PROPERTIES FIXTURES_SETUP space_twice)
 set_tests_properties(space_gpu_same PROPERTIES FIXTURES_REQUIRED space_twice)
-set_tests_properties(space_gpu_seat_shrike space_gpu_seat_gyrfalcon space_gpu_seat_buzzard space_gpu_seat_harrier space_gpu_buzzard space_gpu_harrier space_gpu_lancer space_gpu_bulwark space_gpu_again space_gpu_lancer_flown space_gpu_shrike space_gpu_gyrfalcon space_gpu_ends_of_planes space_gpu_rounds space_gpu_mine space_gpu_yard space_gpu_nest space_gpu_nest_dark space_gpu_caves space_gpu_ambush space_gpu_signal space_gpu_lane space_gpu_traffic space_gpu_highway space_gpu_raid space_gpu_contact space_gpu_weapons space_gpu_parts space_gpu_dock space_gpu_desk space_gpu_workshop space_gpu_petrel space_gpu_quay space_gpu_ships space_gpu_night_tear space_gpu_night_beam space_gpu_ends space_gpu_ends_in_parts space_gpu_one space_gpu_two PROPERTIES TIMEOUT 300)
+set_tests_properties(space_gpu_seat_gnat space_gpu_gnat space_gpu_gnats space_gpu_seat_shrike space_gpu_seat_gyrfalcon space_gpu_seat_buzzard space_gpu_seat_harrier space_gpu_buzzard space_gpu_harrier space_gpu_lancer space_gpu_bulwark space_gpu_again space_gpu_lancer_flown space_gpu_shrike space_gpu_gyrfalcon space_gpu_ends_of_planes space_gpu_rounds space_gpu_mine space_gpu_yard space_gpu_nest space_gpu_nest_dark space_gpu_caves space_gpu_ambush space_gpu_signal space_gpu_lane space_gpu_traffic space_gpu_highway space_gpu_raid space_gpu_contact space_gpu_weapons space_gpu_parts space_gpu_dock space_gpu_desk space_gpu_workshop space_gpu_petrel space_gpu_quay space_gpu_ships space_gpu_night_tear space_gpu_night_beam space_gpu_ends space_gpu_ends_in_parts space_gpu_one space_gpu_two PROPERTIES TIMEOUT 300)

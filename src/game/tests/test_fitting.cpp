@@ -20,7 +20,8 @@ const ShipNumbers& numbers(ShipKind kind) { return g_tuning.ships[static_cast<si
 void each_outfit(ShipKind kind, const std::function<void(const Outfit&)>& does)
 {
     const Arms built = arms_built(kind);
-    for (int l = 0; l < 6; ++l) for (int g = 0; g < (built_in(built, 1) ? 1 : 6); ++g) for (uint8_t m = 0; m < 3; ++m) for (int steps = 0; steps < 243; ++steps) {
+    for (int l = 0; l < 6; ++l) for (int g = 0; g < (built_in(built, 1) ? 1 : 6); ++g) for (uint8_t m = 0; m < (has_racks(kind) ? 3 : 1); ++m) for (int steps = 0; steps < 243; ++steps) {
+        if (!has_racks(kind) && steps / 3 % 3 > 0) continue;          // no hatch for missiles, and no racks to make longer
         Outfit o = outfit_built(kind);
         arm_put(o.arms, 0, static_cast<uint8_t>(l / 2)), o.arms.guns[0].fixed = l % 2;
         if (!built_in(built, 1)) arm_put(o.arms, 1, static_cast<uint8_t>(g / 2)), o.arms.guns[1].fixed = g % 2;
@@ -29,18 +30,19 @@ void each_outfit(ShipKind kind, const std::function<void(const Outfit&)>& does)
         does(o);
     }
 }
+constexpr size_t kOfRacks = 1;                 // of kFittings
 // One thing in another place than before: whatever a hand can do in the workshop with one button.
 std::vector<Outfit> each_change(const Outfit& o)
 {
     std::vector<Outfit> out;
     for (size_t slot = 0; slot < 3; ++slot) for (uint8_t which = 0; which < kArmsOfEach; ++which) for (const bool fixed : {false, true}) {
-        if (built_in(o.arms, slot) || (slot == 2 && fixed)) continue;
+        if (built_in(o.arms, slot) || (slot == 2 && (fixed || !o.racks))) continue;
         Outfit x = o;
         arm_put(x.arms, slot, which);
         if (slot < 2) x.arms.guns[slot].fixed = fixed;
         if (arms_pair(x.arms); !(x == o)) out.push_back(x);
     }
-    for (size_t i = 0; i < kParts; ++i) for (int s = 0; s <= kMostSteps; ++s) if (s != o.steps[i]) out.push_back(o), out.back().steps[i] = s;
+    for (size_t i = 0; i < kParts; ++i) for (int s = 0; s <= kMostSteps; ++s) if (s != o.steps[i] && (o.racks || i != kOfRacks)) out.push_back(o), out.back().steps[i] = s;
     return out;
 }
 
@@ -54,13 +56,14 @@ void room()
     for (const OwnShip& ship : kOwn) {
         const FitLoad most = load_most(g_tuning, ship.kind), built = load_of(g_tuning, outfit_built(ship.kind));
         Outfit all = outfit_built(ship.kind);
-        arm_put(all.arms, 0, 2), arm_put(all.arms, 1, 2), all.arms.missile = Arms::Torpedo, all.steps = {2, 2, 2, 2, 2};
+        arm_put(all.arms, 0, 2), arm_put(all.arms, 1, 2), all.arms.missile = Arms::Torpedo, all.steps = {2, all.racks ? 2 : 0, 2, 2, 2};
         const FitLoad full = load_of(g_tuning, all);
         const double e = 1.0 * built.energy / most.energy, t = 1.0 * built.tonnes / most.tonnes, ee = 1.0 * full.energy / most.energy, tt = 1.0 * full.tonnes / most.tonnes;
         // A wish is the best of something: a weapon, or both steps of a part.
-        std::vector<std::function<void(Outfit&)>> wishes = {[](Outfit& o) { arm_put(o.arms, 0, 2); }, [](Outfit& o) { o.arms.missile = Arms::Torpedo; }};
+        std::vector<std::function<void(Outfit&)>> wishes = {[](Outfit& o) { arm_put(o.arms, 0, 2); }};
+        if (all.racks) wishes.push_back([](Outfit& o) { o.arms.missile = Arms::Torpedo; });
         if (!built_in(all.arms, 1)) wishes.push_back([](Outfit& o) { arm_put(o.arms, 1, 2); });
-        for (size_t i = 0; i < kParts; ++i) wishes.push_back([i](Outfit& o) { o.steps[i] = 2; });
+        for (size_t i = 0; i < kParts; ++i) if (all.racks || i != kOfRacks) wishes.push_back([i](Outfit& o) { o.steps[i] = 2; });
         int pairs = 0, fit = 0, fours = 0, four = 0;
         for (unsigned set = 0; set < 1u << wishes.size(); ++set) {
             Outfit o = outfit_built(ship.kind);

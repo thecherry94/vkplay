@@ -17,6 +17,7 @@ constexpr int kMostSteps = 2;           // of each
 struct Outfit {                         // everything that he can choose about one of his fighters
     Arms arms;
     std::array<int, kParts> steps = {}; // how far each of kFittings is built in
+    bool racks = true;                  // it has a hatch for missiles; a Gnat has none, and then nothing that is said about missiles counts
     bool operator==(const Outfit&) const = default;
 };
 Outfit outfit_of(const Purse& purse);                       // of the fighter that he flies

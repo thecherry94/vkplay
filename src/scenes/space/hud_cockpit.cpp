@@ -58,6 +58,7 @@ Onto hologram(const HudFacts& f, Pen& pen, vec2 corner, vec2 to, float side)
 namespace {
 
 constexpr float kSees = 0.6248694f;             // the tangent of 32 degrees: half of what the eyes see from top to bottom while nothing pushes the ship (chase_step)
+constexpr float kNarrowMiddle = 370;            // of 1440: a middle screen that is less wide
 // What he sees at a pixel while he sits still and looks ahead hangs in the air there, 82 cm before his eyes, and stays there when the ship moves his head.
 auto ahead_place(const HudFacts& f, const Pen& pen)
 {
@@ -72,17 +73,21 @@ auto ahead_place(const HudFacts& f, const Pen& pen)
 vec2 seen_ahead(const Pen& pen, vec3 way) { return 0.5f * pen.size + 0.5f * pen.size.y / kSees * vec2(way.x, -way.y) / std::max(-way.z, 0.05f); }
 
 // One of the large screens as a sheet of pixels: as many as it covers when he looks ahead. Ships have it at different heights, and of some one sees only the upper half then (the Gyrfalcon): `lift` moves everything up until the places
-// `low` are in the picture. What does not fit on the glass then floats above it.
+// `low` are in the picture. What does not fit on the glass then floats above it. `aside` does the same to the side (to the right).
 struct Sheet {
     Glass glass;
     vec3 eyes;
-    float wide = 0, high = 0, lift = 0;
+    float wide = 0, high = 0, lift = 0, aside = 0;
     Sheet(const HudFacts& f, const Pen& pen, Screen screen, std::initializer_list<vec2> low = {}) : glass(screen_glass(*f.seat, screen)), eyes(vec3(f.seat->eyes))
     {
         wide = glm::distance(seen_ahead(pen, glass.at({-1, 0}) - eyes), seen_ahead(pen, glass.at({1, 0}) - eyes)), high = wide * glm::length(glass.up) / glm::length(glass.right);
+        rises(pen, low);
+    }
+    void rises(const Pen& pen, std::initializer_list<vec2> low)
+    {
         for (const vec2& p : low) while (lift < high && seen(pen, p).y > pen.size.y - 10 * one(pen)) lift += 2 * one(pen);
     }
-    vec3 place(vec2 p) const { return glass.at({2 * p.x / wide - 1, 1 - 2 * (p.y - lift) / high}); }
+    vec3 place(vec2 p) const { return glass.at({2 * (p.x + aside) / wide - 1, 1 - 2 * (p.y - lift) / high}); }
     vec2 seen(const Pen& pen, vec2 p) const { return seen_ahead(pen, place(p) - eyes); }
     Onto onto(const HudFacts& f, Pen& pen) const { return {pen, [s = *this, m = f.cockpit](vec2 p) { return vec3(m * glm::vec4(s.place(p), 1)); }}; }
 };
@@ -131,20 +136,23 @@ void ice(const HudFacts& f, Pen& pen, Taken& taken)
                 const Letters small = sized(l.type.label, 27 * kAtTheSide);
                 const float column = edge + half + gap, numbers = column + std::max(pen.wide(missiles_called(f.arms), small), pen.wide("Flares", small)) + 20 * u;
                 const auto many = [&](float down, const char* name, uint32_t n) { pen.write({column, y + down * u}, small, l.label, name), pen.write({numbers, y + (down - 2) * u}, sized(l.type.number, 38), n ? l.title : l.quiet, std::format("{}", n)); };
-                many(146, missiles_called(f.arms), f.missiles), many(186, "Flares", f.flares);
+                if (f.racks) many(146, missiles_called(f.arms), f.missiles);
+                many(f.racks ? 186 : 146, "Flares", f.flares);
                 hurt_rows(f, pen, {column, y + 226 * u}, wide - half - gap, 2, 1.08f);
             }
         }
         taken.take_drawn(pen, from);
     }
-    const Sheet s(f, pen, Screen::Middle, {{20 * u, 226 * u}});
+    // A round one (the Gnat) has no room for three words beside each other: there they stand below each other, and all of it a little higher.
+    const bool narrow = Sheet(f, pen, Screen::Middle).wide < kNarrowMiddle * u;
+    const Sheet s(f, pen, Screen::Middle, {{20 * u, (narrow ? 306.0f : 226.0f) * u}});
     const float wide = s.wide - 40 * u, top = 26 * u;
     const int from = pen.list.VtxBuffer.Size;
     {
         const Onto glass = s.onto(f, pen);
         speed(f, pen, {20 * u, top}, wide);
         if (f.charges_most > 0) pen.write({20 * u + wide, top + 18 * u}, label, l.label, "Burst", 1), bursts(f, pen, {20 * u + wide, top + 62 * u}, 0.92f);
-        power_cells(f, pen, {20 * u, top + 148 * u}, wide, false);
+        power_cells(f, pen, {20 * u, top + (narrow ? 162 : 148) * u}, wide, narrow);
     }
     {
         const Onto air = ahead(f, pen);
@@ -167,15 +175,27 @@ void ice(const HudFacts& f, Pen& pen, Taken& taken)
 }
 
 // Everything on the glass but two round instruments between the screens and the radar over the middle one. Where there is no gap between the screens (the Sparrow, the Gyrfalcon) the two stand before it, and the rest between them.
+constexpr float kDials = 104, kDialsAway = 250;             // of 1440: their radius there, and how far from the middle
+float dials_gap(const HudFacts& f, const Pen& pen)
+{
+    const Sheet left(f, pen, Screen::Left), flat(f, pen, Screen::Middle);
+    return flat.seen(pen, {0, 0.5f * flat.high}).x - left.seen(pen, {left.wide, 0.5f * left.high}).x;
+}
 void ember(const HudFacts& f, Pen& pen, Taken& taken)
 {
     const DisplayLook& l = look();
-    const float u = one(pen);
+    const float u = one(pen), beside = (kDialsAway + kDials + 4) * u;
+    const bool tight = dials_gap(f, pen) < 220 * u;
     for (const bool own : {true, false}) {
         const Sheet probe(f, pen, own ? Screen::Left : Screen::Right);
         const bool close = probe.wide < 480 * u;                    // the round instruments stand before its inner edge
         const float wide = std::max(192 * u, 0.425f * probe.wide), x = own ? probe.wide - (close ? 30 : 12) * u - wide : (close ? 32 : 20) * u, top = 10 * u, k = probe.wide / (545 * u);
-        const Sheet s(f, pen, own ? Screen::Left : Screen::Right, {{own ? x : x + wide, top + (own ? 252.0f : f.theirs.chosen >= 0 ? 266.0f : 236.0f) * u}, {own ? 20 * u : probe.wide - 20 * u, 168 * u}});
+        const vec2 lowest = {own ? x : x + wide, top + (own ? 252.0f : f.theirs.chosen >= 0 ? 266.0f : 236.0f) * u}, ring_low = {own ? 20 * u : probe.wide - 20 * u, 168 * u};
+        Sheet s(f, pen, own ? Screen::Left : Screen::Right, {lowest, ring_low});
+        // Where the screens stand close together (the Gnat) the instruments would stand before the words: these move outwards.
+        const float way = own ? -1.0f : 1.0f;
+        if (tight) for (const float y : {top, top + 250 * u}) while (std::abs(s.aside) < s.wide && way * (s.seen(pen, {own ? x + wide : x, y}).x - 0.5f * pen.size.x) < beside) s.aside += way * 2 * u;
+        s.rises(pen, {lowest, ring_low});
         const float middle = 0.5f * (own ? x : s.wide + x + wide), round_ = std::min(158 * u * k, 0.5f * (own ? x : s.wide - x - wide) - 14 * u);
         const vec2 ring = s.seen(pen, {middle, 96 * u}), r = {round_, 0.355f * round_};
         const int from = pen.list.VtxBuffer.Size;
@@ -194,7 +214,7 @@ void ember(const HudFacts& f, Pen& pen, Taken& taken)
                 const Letters number = sized(l.type.number, 40);
                 const std::string flares = std::format("{}", f.flares);
                 const float y = top + 184 * u, right = x + wide - 48 * u - pen.wide(flares, number);
-                pen.emblem({x + 22 * u, y}, 44 * u, "missile", f.missiles ? l.value : l.quiet), pen.write({x + 52 * u, y}, number, f.missiles ? l.value : l.quiet, std::format("{}", f.missiles));
+                if (f.racks) pen.emblem({x + 22 * u, y}, 44 * u, "missile", f.missiles ? l.value : l.quiet), pen.write({x + 52 * u, y}, number, f.missiles ? l.value : l.quiet, std::format("{}", f.missiles));
                 pen.emblem({right + 18 * u, y}, 42 * u, "flare", f.flares ? l.value : l.quiet), pen.write({x + wide, y}, number, f.flares ? l.value : l.quiet, flares, 1);
                 ability(f, pen, {x, top + 234 * u}, 0, 1.08f, wide + 10 * u);
                 hurt_rows(f, pen, {20 * u, -74 * u}, s.wide - 40 * u, 2, 1.05f);
@@ -202,12 +222,11 @@ void ember(const HudFacts& f, Pen& pen, Taken& taken)
         }
         taken.take_drawn(pen, from);
     }
-    const Sheet left(f, pen, Screen::Left);
     const vec2 half = 0.5f * pen.size;
     const Sheet flat(f, pen, Screen::Middle);
-    const float gap = flat.seen(pen, {0, 0.5f * flat.high}).x - left.seen(pen, {left.wide, 0.5f * left.high}).x;
+    const float gap = dials_gap(f, pen);
     const bool close = gap < 220 * u;
-    const float r = close ? 104 * u : std::min(132 * u, 0.43f * gap), away = close ? 250 * u : half.x - flat.seen(pen, {0, 0.5f * flat.high}).x + 0.5f * gap, y = std::min(flat.seen(pen, {0, 0.5f * flat.high}).y - 30 * u, pen.size.y - r - 12 * u);
+    const float r = close ? kDials * u : std::min(132 * u, 0.43f * gap), away = close ? kDialsAway * u : half.x - flat.seen(pen, {0, 0.5f * flat.high}).x + 0.5f * gap, y = std::min(flat.seen(pen, {0, 0.5f * flat.high}).y - 30 * u, pen.size.y - r - 12 * u);
     const bool guns = f.armed > 0 || f.arming, stays = f.fast || f.carried || f.rides > 0 || f.dock.on;         // then nothing is said about a key that does nothing
     const Letters words = sized(l.type.label, 26);
     const int from = pen.list.VtxBuffer.Size;
@@ -297,6 +316,7 @@ void along_the_rim(const HudFacts& f, Pen& pen, float upper, bool close)
             const std::string& gun = side < 0 ? f.guns_first : f.guns_second;
             pen.emblem({x, y}, 38 * u, side < 0 ? "left button" : "right button", l.lit), x += side * 24 * u;
             says(gun.empty() ? "nothing" : gun, 2, f.set_new > 0 ? l.lit : l.title);
+            if (side > 0 && !f.racks) continue;
             const uint32_t n = side < 0 ? f.flares : f.missiles;
             std::string what = side < 0 ? "flares" : missiles_called(f.arms);
             what[0] = static_cast<char>(what[0] | 32);
@@ -338,7 +358,8 @@ void signal(const HudFacts& f, Pen& pen, Taken& taken)
         }
         taken.take_drawn(pen, from);
     }
-    const Sheet s(f, pen, Screen::Middle, {{22 * u, 246 * u}});
+    const bool narrow = Sheet(f, pen, Screen::Middle).wide < kNarrowMiddle * u;          // then what follows the number of his speed stands below it
+    const Sheet s(f, pen, Screen::Middle, {{22 * u, (narrow ? 290.0f : 246.0f) * u}});
     const vec2 middle = s.seen(pen, {0.5f * s.wide, 0});
     const int from = pen.list.VtxBuffer.Size;
     {

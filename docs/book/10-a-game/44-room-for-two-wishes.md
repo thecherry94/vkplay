@@ -52,7 +52,7 @@ Limits are also where beginners stumble in other games of this kind. They stand 
 
 ## Checking it
 
-`game_fitting` goes through all 26,244 ways to fit each ship (4,374 for the Shrike, whose large gun nobody can take out). From every one, above a limit or not and without a credit in his pocket, a pilot can go back to the weapons the ship was built with. No exchange leaves him with more than he had. Each piece of advice is followed, and then it has to fit. The heat is measured by somebody who holds the triggers until the guns are too hot. And for 400 ships with a reactor and a hull out of thin air the ready-made fittings fit, too.
+`game_fitting` goes through all 26,244 ways to fit each ship (4,374 for the Shrike, whose large gun nobody can take out, and 2,916 for the Gnat, which carries no missiles). From every one, above a limit or not and without a credit in his pocket, a pilot can go back to the weapons the ship was built with. No exchange leaves him with more than he had. Each piece of advice is followed, and then it has to fit. The heat is measured by somebody who holds the triggers until the guns are too hot. And for 400 ships with a reactor and a hull out of thin air the ready-made fittings fit, too.
 
 `game_save` reads a pilot of the last evening before there were limits, who has bought everything for all five ships: he keeps all of it, flies, is told, and has all of it the next evening. `game_workshop` stands before the screen, is refused, does what it is told, and gets it. `hud_workshop` asks of each of these screens, in three looks and on four shapes of picture, whether words lie over words and whether a click finds what it is on.
 

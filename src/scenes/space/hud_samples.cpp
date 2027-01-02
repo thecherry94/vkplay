@@ -96,7 +96,7 @@ HudFacts flies(ShipKind kind, bool sits)
     const Eyes eyes = eyes_of(kind, sits);
     f.alive = true, f.under_way = true, f.since_begin = 60.2f, f.fov_y = eyes.fov, f.view = glm::translate(glm::mat4(1), -eyes.at);
     f.first_person = f.seated = sits, f.seat = &seat_of(kind), f.own_ship = body(kind), f.own_ship.shield = 1;
-    f.aim = f.nose_at = eyes(1280, 720, 700), f.shield = f.hull = f.store = 1, f.fuel = 0.8f, f.speed = 148, f.speed_most = 165, f.throttle = 0.9f, f.charges = f.charges_most = 3, f.missiles = 4, f.flares = 6;
+    f.aim = f.nose_at = eyes(1280, 720, 700), f.shield = f.hull = f.store = 1, f.fuel = 0.8f, f.speed = 148, f.speed_most = 165, f.throttle = 0.9f, f.charges = f.charges_most = 3, f.racks = has_racks(kind), f.missiles = f.racks ? 4 : 0, f.flares = f.racks ? 6 : 3;
     f.ability = "Snap turn", f.ability_ready = 1, f.purse = "12,480 credits", f.hold = "4 / 16 t", f.guns_first = "2 beam lasers", f.guns_second = "Autocannon", f.pointer = {0.04f, 0.03f};
     return f;
 }
@@ -285,6 +285,7 @@ HudFacts seat_sparrow(HudSample how) { HudFacts f = fights(how, ShipKind::Sparro
 HudFacts seat_buzzard(HudSample how) { HudFacts f = fights(how, ShipKind::Buzzard, true); f.ability = "Splinters", f.arms.missile = Arms::Swarm; return f; }
 HudFacts seat_shrike(HudSample how) { return fights(how, ShipKind::Shrike, true); }
 HudFacts seat_gyrfalcon(HudSample how) { HudFacts f = fights(how, ShipKind::Gyrfalcon, true); f.ability = "Dive"; return f; }
+HudFacts seat_gnat(HudSample how) { HudFacts f = fights(how, ShipKind::GnatOwn, true); f.ability = "Kick", f.hold = "0 / 2 t", f.guns_first = how == HudSample::Long ? "Pulse laser + Scatter gun" : "Beam laser"; f.coughs = how != HudSample::Plain, f.ability_ready = f.coughs ? 0.3f : 1.0f, f.ability_in = 5; return f; }
 // He turns his head to the screens at his sides; long: to the right.
 HudFacts seat_aside(HudSample how)
 {
@@ -331,7 +332,7 @@ HudFacts berth(HudSample how) { HudFacts f = talks(how); f.dock.on = true, f.rad
 constexpr HudSampleOf kSamples[] = {{"kit", nothing}, {"radio", radio}, {"civil", civil}, {"talk", talks}, {"berth", berth},
                                {"seat", seat}, {"chase", chase}, {"seat_hurt", seat_hurt}, {"chase_hurt", chase_hurt}, {"seat_around", seat_around}, {"chase_around", chase_around}, {"seat_travel", seat_travel}, {"chase_travel", chase_travel}, {"seat_hunted", seat_hunted}, {"chase_hunted", chase_hunted},
                                {"seat_pulled", seat_pulled}, {"chase_pulled", chase_pulled}, {"seat_dock", seat_dock}, {"chase_dock", chase_dock}, {"seat_night", seat_night}, {"chase_night", chase_night}, {"seat_highway", seat_highway}, {"chase_highway", chase_highway}, {"seat_keys", seat_keys}, {"chase_keys", chase_keys},
-                               {"seat_flung", seat_flung}, {"seat_below", seat_below}, {"chase_below", chase_below}, {"seat_talk", seat_talk}, {"chase_talk", chase_talk}, {"seat_nest", seat_nest}, {"chase_nest", chase_nest}, {"chase_corvette", chase_corvette}, {"seat_sparrow", seat_sparrow}, {"seat_buzzard", seat_buzzard}, {"seat_shrike", seat_shrike}, {"seat_gyrfalcon", seat_gyrfalcon}, {"seat_aside", seat_aside},
+                               {"seat_flung", seat_flung}, {"seat_below", seat_below}, {"chase_below", chase_below}, {"seat_talk", seat_talk}, {"chase_talk", chase_talk}, {"seat_nest", seat_nest}, {"chase_nest", chase_nest}, {"chase_corvette", chase_corvette}, {"seat_gnat", seat_gnat}, {"seat_sparrow", seat_sparrow}, {"seat_buzzard", seat_buzzard}, {"seat_shrike", seat_shrike}, {"seat_gyrfalcon", seat_gyrfalcon}, {"seat_aside", seat_aside},
                                {"chase_arena", chase_arena}, {"epilogue", epilogue}};
 std::vector<HudSampleOf> all()
 {

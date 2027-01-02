@@ -200,3 +200,4 @@
 42. [Three looks](10-a-game/42-three-looks.md)
 43. [Armour that ends](10-a-game/43-armour-that-ends.md)
 44. [Room for two wishes](10-a-game/44-room-for-two-wishes.md)
+45. [A seat beside the engine](10-a-game/45-a-seat-beside-the-engine.md)

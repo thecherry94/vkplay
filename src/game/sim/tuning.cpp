@@ -151,6 +151,12 @@ constexpr Other kOthers[] = {
     {"dive.faster", [](Tuning& t) -> float& { return t.dive_faster; }, 1, 10},
     {"dive.turns", [](Tuning& t) -> float& { return t.dive_turns; }, 0.05f, 1},
     {"dive.hits", [](Tuning& t) -> float& { return t.dive_hits; }, 1, 10},
+    {"kick.lasts", [](Tuning& t) -> float& { return t.kick.lasts; }, 0, 60},
+    {"kick.open", [](Tuning& t) -> float& { return t.kick.open; }, 0, 60},
+    {"kick.again", [](Tuning& t) -> float& { return t.kick.again; }, 0, 600},
+    {"kick.faster", [](Tuning& t) -> float& { return t.kick_faster; }, 1, 10},
+    {"kick.turns", [](Tuning& t) -> float& { return t.kick_turns; }, 0.05f, 1},
+    {"kick.slides", [](Tuning& t) -> float& { return t.kick_slides; }, 0.05f, 1},
     {"splinters.lasts", [](Tuning& t) -> float& { return t.splinters.lasts; }, 0.05f, 60},
     {"splinters.open", [](Tuning& t) -> float& { return t.splinters.open; }, 0, 60},
     {"splinters.again", [](Tuning& t) -> float& { return t.splinters.again; }, 0, 600},
@@ -204,7 +210,7 @@ constexpr Other kOthers[] = {
     {"fit.heavy", [](Tuning& t) -> float& { return t.fit.heavy; }, 0, 1},
     {"fit.hot", [](Tuning& t) -> float& { return t.fit.hot; }, 0.1f, 100},
 };
-constexpr const char* kKinds[kShipKinds] = {"fighter", "heavy", "light", "turret", "reactor", "dish", "shuttle", "courier", "hauler", "freighter", "tanker", "digger", "liner", "cutter", "ferry", "yacht", "frigate", "caracara", "mounted", "goshawk", "petrel", "sparrow", "lancer", "gnat", "bulwark", "harrier", "shrike", "gyrfalcon", "buzzard", "meridian", "stranger", "great_mouth", "shielder"};      // by ShipKind
+constexpr const char* kKinds[kShipKinds] = {"fighter", "heavy", "light", "turret", "reactor", "dish", "shuttle", "courier", "hauler", "freighter", "tanker", "digger", "liner", "cutter", "ferry", "yacht", "frigate", "caracara", "mounted", "goshawk", "petrel", "sparrow", "lancer", "gnat", "bulwark", "harrier", "shrike", "gyrfalcon", "buzzard", "gnat_own", "meridian", "stranger", "great_mouth", "shielder"};      // by ShipKind
 
 // All names with the place where their number belongs.
 struct Entry {

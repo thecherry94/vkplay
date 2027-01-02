@@ -58,13 +58,15 @@ target_link_libraries(vkplay_game PUBLIC glm::glm vkplay_game_words)
 
 # One test program for each file of rules. None needs a card, a window or a sound device.
 file(MAKE_DIRECTORY ${TEST_OUT}/runs/game)
-foreach(name flight ability wrecks burst power tuning touch hull station system fast_drive weapons arms guns giants great night raiders fight journey ambush lane nest ways chatter contact trade workshop practice save parts corvette petrel climb fitting)
+foreach(name career flight ability wrecks burst power tuning touch hull station system fast_drive weapons arms guns giants great night raiders fight journey ambush lane nest ways chatter contact trade workshop practice save parts corvette petrel climb fitting)
     add_executable(test_${name} tests/test_${name}.cpp)
     target_link_libraries(test_${name} PRIVATE vkplay_game)
     target_compile_definitions(test_${name} PRIVATE VKPLAY_SOURCE_ASSETS="${CMAKE_SOURCE_DIR}/assets")
     add_test(NAME game_${name} COMMAND test_${name} WORKING_DIRECTORY ${TEST_OUT}/runs/game)
     set_tests_properties(game_${name} PROPERTIES TIMEOUT 300)
 endforeach()
+add_test(NAME game_career_fights COMMAND test_career fights 60 WORKING_DIRECTORY ${TEST_OUT}/runs/game)
+set_tests_properties(game_career_fights PROPERTIES TIMEOUT 300)
 # This one takes longer: its parts run side by side.
 add_executable(test_life tests/test_life.cpp)
 target_link_libraries(test_life PRIVATE vkplay_game)

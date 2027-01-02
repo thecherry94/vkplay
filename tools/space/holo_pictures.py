@@ -26,7 +26,7 @@ FIT = 0.97                                  # of the square for whatever is in i
 SLID = (0, 0, -1.45)                        # a barrel that has come out of its gun (kBarrelSlides in mounts.cpp)
 SHIPS = {"sparrow": ("kin.gltf", ["sparrow", "sparrow_lid_right_outer", "sparrow_lid_right_inner", "sparrow_lid_left_outer", "sparrow_lid_left_inner", "sparrow_hatch_right", "sparrow_hatch_left"]),
          "harrier": ("harrier.gltf", ["harrier", "harrier_glass", ("harrier_turner", (4.28, -0.22, -9.62)), ("harrier_turner", (-4.28, -0.22, -9.62))]), "gyrfalcon": ("gyrfalcon.gltf", ["gyrfalcon", "gyrfalcon_glass"]),
-         "shrike": ("shrike.gltf", ["shrike", "shrike_glass"]), "buzzard": ("buzzard.gltf", ["buzzard", "buzzard_glass"]), "petrel": ("corvettes.gltf", ["petrel_armed"])}
+         "shrike": ("shrike.gltf", ["shrike", "shrike_glass"]), "buzzard": ("buzzard.gltf", ["buzzard", "buzzard_glass"]), "petrel": ("corvettes.gltf", ["petrel_armed"]), "gnat": ("gnat.gltf", ["gnat_own", "gnat_glass", "gnat_covers"])}
 WEAPONS = {"beam laser": ("gyrfalcon.gltf", ["arm_beam"]), "pulse laser": ("arms.gltf", ["arm_pulse"]), "lance": ("arms.gltf", ["arm_lance"]),
            "autocannon": ("fighter/fighter.gltf", ["fighter_gun", ("fighter_barrel", SLID)]), "scatter gun": ("arms.gltf", ["arm_scatter", ("arm_scatter_barrel", SLID)]), "rail gun": ("arms.gltf", ["arm_rail", ("arm_rail_barrel", (0, 0, -1.2))]),
            "seekers": ("arms.gltf", ["arm_seekers"]), "swarm": ("arms.gltf", ["arm_swarm"]), "torpedoes": ("arms.gltf", ["arm_torpedo"]), "heavy gun": ("shrike.gltf", ["shrike_gun"])}

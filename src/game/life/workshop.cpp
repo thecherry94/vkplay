@@ -17,10 +17,19 @@ constexpr size_t kFittingOf[kBays] = {0, 0, 0, 4, 2, 1, 3, 0, 0, 0, 0, 0};
 constexpr int kShips = static_cast<int>(Bay::Ships), kPractice = static_cast<int>(Bay::Practice), kTriggers = static_cast<int>(Bay::Triggers), kReadyMade = static_cast<int>(Bay::Ready);
 const Fitting& fitting_of(int bay) { return kFittings[kFittingOf[bay]]; }
 
+constexpr size_t kInRows[kOwnShips] = {kFirstShip, 0, 1, 2, 3, 4};           // what one begins with stands on top
+bool listed(const Purse& p, size_t which) { return kOwn[which].price > 0 || owns(p, which); }
+int ship_rows(const Purse& p) { int all = 1; for (size_t i = 0; i < kOwnShips; ++i) all += listed(p, i); return all; }
 constexpr bool is_gun(int bay) { return bay >= 0 && bay < 2; }
 constexpr bool is_part(int bay) { return bay >= static_cast<int>(Bay::Engines) && bay <= static_cast<int>(Bay::Hold); }
-int offers_of(int bay, const Purse& purse) { return is_hatch(bay) ? built_in(purse.arms, static_cast<size_t>(bay)) ? 1 : kArmsOfEach : bay == kTriggers ? 2 * kGunSets : bay == kPractice ? practice_many(purse) : bay == kShips ? static_cast<int>(kOwnShips) + 1 : bay == kReadyMade ? kReady : kMostSteps + 1; }
-constexpr int kThePetrel = static_cast<int>(kOwnShips);     // her row among the ships
+int offers_of(int bay, const Purse& purse) { return is_hatch(bay) ? built_in(purse.arms, static_cast<size_t>(bay)) ? 1 : kArmsOfEach : bay == kTriggers ? 2 * kGunSets : bay == kPractice ? practice_many(purse) : bay == kShips ? ship_rows(purse) : bay == kReadyMade ? kReady : kMostSteps + 1; }
+constexpr int kThePetrel = static_cast<int>(kOwnShips);     // in place of a number in kOwn
+int row_of(const Purse& p, size_t which)
+{
+    int row = 0;
+    while (ship_in_row(p, row) != which) ++row;
+    return row;
+}
 struct Choice { uint8_t which = 0; bool fixed = false; bool operator==(const Choice&) const = default; };
 Choice own_of(const Arms& a, int slot) { return {arm_in(a, static_cast<size_t>(slot)), is_gun(slot) && a.guns[static_cast<size_t>(slot)].fixed}; }
 // Which choice a row stands for. What is built in has one row, and that is his.
@@ -126,16 +135,25 @@ std::string effect_of(const Purse& p, int bay, int level)
 
 }   // namespace
 
+bool has_bay(const Purse& p, int bay) { return has_racks(kOwn[p.fighter].kind) || (bay != static_cast<int>(Bay::Missiles) && bay != static_cast<int>(Bay::Racks)); }
+size_t ship_in_row(const Purse& p, int row)
+{
+    for (const size_t which : kInRows) if (listed(p, which) && row-- == 0) return which;
+    return kOwnShips;
+}
+
 bool workshop_here(const Journey& j) { return j.docking.state == Docking::State::Docked && j.docking.dock == Docking::kPad; }
 
 // book-begin: exchange
 void workshop_step(Journey& j, WorkshopHand& hand)
 {
     Workshop& w = j.workshop;
-    const WorkshopHand wants = std::exchange(hand, {});
+    WorkshopHand wants = std::exchange(hand, {});
+    if (wants.bay >= 0 && !has_bay(j.purse, wants.bay)) wants.bay = -1;
     if (!workshop_here(j)) return void(w = {});
     w.since += kStep, w.said = std::max(0.0, w.said - kStep);
-    w.ship = kOwn[w.bay == kShips && w.inside && w.offer < kThePetrel ? static_cast<size_t>(w.offer) : j.purse.fighter].kind;
+    const size_t row = w.bay == kShips && w.inside ? ship_in_row(j.purse, w.offer) : kOwnShips;
+    w.ship = kOwn[row < kOwnShips ? row : j.purse.fighter].kind;
     const auto goes = [&](Workshop::State to) { w.state = to, w.since = 0; };
     const auto says = [&](std::string words, bool good) { w.says = std::move(words), w.good = good, w.said = 4; };
 
@@ -176,7 +194,7 @@ void workshop_step(Journey& j, WorkshopHand& hand)
     const auto looks_into = [&] {
         const bool hatch = is_hatch(w.bay);
         const Choice own = hatch ? own_of(j.purse.arms, w.bay) : Choice{};
-        w.inside = true, w.by_hand = own.fixed, w.offer = hatch ? built_in(j.purse.arms, static_cast<size_t>(w.bay)) ? 0 : own.which : w.bay == kShips ? static_cast<int>(j.purse.fighter) : is_part(w.bay) ? j.purse.*(fitting_of(w.bay).has) : 0;
+        w.inside = true, w.by_hand = own.fixed, w.offer = hatch ? built_in(j.purse.arms, static_cast<size_t>(w.bay)) ? 0 : own.which : w.bay == kShips ? row_of(j.purse, j.purse.fighter) : is_part(w.bay) ? j.purse.*(fitting_of(w.bay).has) : 0;
     };
     // Ships and training have one list each: there nobody has to choose a place first.
     const auto goes_to = [&](int bay) {
@@ -202,7 +220,9 @@ void workshop_step(Journey& j, WorkshopHand& hand)
         if (w.inside) w.offer = std::clamp(w.offer + wants.moves, 0, offers_of(w.bay, j.purse) - 1);
         else {
             const int many = static_cast<int>(std::size(kFitted)), at = static_cast<int>(std::ranges::find(kFitted, static_cast<Bay>(w.bay)) - std::begin(kFitted));
-            w.bay = static_cast<int>(kFitted[((at + wants.moves) % many + many) % many]);
+            int to = ((at + wants.moves) % many + many) % many;
+            while (!has_bay(j.purse, static_cast<int>(kFitted[to]))) to = ((to + (wants.moves > 0 ? 1 : -1)) % many + many) % many;
+            w.bay = static_cast<int>(kFitted[to]);
         }
     }
     if (wants.turns && is_gun(w.bay) && !built_in(j.purse.arms, static_cast<size_t>(w.bay))) {
@@ -245,8 +265,7 @@ void workshop_step(Journey& j, WorkshopHand& hand)
         w.practice = w.offer, w.inside = false, w.bay = kBays;
         return goes(Workshop::State::Rises);
     } else if (w.bay == kShips) {
-        if (w.offer < kThePetrel) {
-            const auto which = static_cast<size_t>(w.offer);
+        if (const size_t which = ship_in_row(p, w.offer); which < kOwnShips) {
             const OwnShip& ship = kOwn[which];
             if (which == p.fighter) return says("You are in it.", true);
             if (!owns(p, which)) {
@@ -306,13 +325,18 @@ static std::string lacks(double credits) { return std::format("You need {} more"
 static std::string yours(std::string name) { return "your " + lowered(std::move(name)); }
 
 // The names of his ships, or that there are others.
+bool can_be_tried(const Purse& p, ShipKind kind)
+{
+    for (int which = 0; which < practice_many(p); ++which) if (practice_foes(which).in == kind) return true;
+    return false;
+}
 std::string ships_of(const Purse& p)
 {
     std::string all;
     int many = 0;
-    for (size_t i = 0; i < kOwnShips; ++i) if (owns(p, i)) all += (many++ ? ", " : "") + std::string(kOwn[i].name);
+    for (const size_t i : kInRows) if (owns(p, i)) all += (many++ ? ", " : "") + std::string(kOwn[i].name);
     if (p.corvette) all += ", Petrel", ++many;
-    return many > 1 ? all : "buy a second one";
+    return many > 1 ? all : is_small(kOwn[p.fighter].kind) ? std::format("the next one: {}", thousands(kOwn[0].price)) : "buy a second one";
 }
 
 // ---- His ship as a whole, as it is and as it would be
@@ -382,6 +406,7 @@ WorkshopSeen workshop_seen(const Journey& j)
         seen.whole = {{"Shield", thousands(static_cast<double>(n.shield)), ""}, {"Hull", thousands(static_cast<double>(n.hull)), ""}, {"Turns", std::format("{:.0f}°", n.turning * would.agile), "a second"}, {"Top speed", thousands(static_cast<double>(n.boost)), "m/s"}};
         for (const Bay b : kFitted) {
             const int bay = static_cast<int>(b);
+            if (!has_bay(p, bay)) continue;
             WorkshopRow row{.title = kBayNames[bay], .group = b == Bay::Ready ? "The easy way" : b == Bay::Laser ? "Weapons" : b == Bay::Engines ? "Upgrades" : b == Bay::Triggers ? "Controls" : "", .bay = bay};
             if (is_hatch(bay)) row.sub = arm_sold(p.arms, static_cast<size_t>(bay), arm_in(p.arms, static_cast<size_t>(bay))).name + std::string(is_gun(bay) && paired(p.arms, static_cast<size_t>(bay)) ? ", left and right" : "");
             if (is_gun(bay)) row.size = p.arms.guns[static_cast<size_t>(bay)].size + 1;
@@ -405,6 +430,8 @@ WorkshopSeen workshop_seen(const Journey& j)
         const ArmForSale& arm = arm_sold(p.arms, slot, looks.which);
         seen.kind = "Weapon", seen.title = arm.name, seen.text = arm.does, seen.how = arm.how;
         decides("Swap it", "Swap", "Buy");
+        // Whoever can pay for nothing here learns what is free.
+        if (w.inside && seen.aims && looks == own && !own.fixed && std::ranges::all_of(seen.offers, [](const WorkshopRow& row) { return row.his || row.dear; })) seen.advice = "It costs nothing to aim it yourself, and then it hits harder.";
         if (!(looks == own)) seen.than = yours(arm_sold(p.arms, slot, own.which).name);
         const std::vector<Measure> mine = measures(j.fight.tuning, w.bay, own, p), its = measures(j.fight.tuning, w.bay, looks, p);
         for (size_t i = 0; i < mine.size(); ++i) {
@@ -426,10 +453,11 @@ WorkshopSeen workshop_seen(const Journey& j)
     }
     if (w.bay == kShips) {
         const auto flown = static_cast<int>(p.fighter);
-        const int looks = w.inside ? w.offer : flown;
-        for (size_t i = 0; i < kOwnShips; ++i) {
+        const int looks = w.inside ? static_cast<int>(ship_in_row(p, w.offer)) : flown;
+        for (const size_t i : kInRows) {
+            if (!listed(p, i)) continue;
             const bool his = owns(p, i);
-            seen.offers.push_back({.title = kOwn[i].name, .sub = i == p.fighter ? "you fly it" : his ? "it waits here" : kOwn[i].ability[0] ? std::format("B: {}", kOwn[i].does) : "", .value = his ? "yours" : thousands(kOwn[i].price), .his = his, .dear = !his && p.credits < kOwn[i].price, .group = i == 0 ? "Fighters" : ""});
+            seen.offers.push_back({.title = kOwn[i].name, .sub = i == p.fighter ? "you fly it" : his ? "it waits here" : kOwn[i].ability[0] ? std::format("B: {}", kOwn[i].does) : "", .value = his ? "yours" : thousands(kOwn[i].price), .his = his, .dear = !his && p.credits < kOwn[i].price, .group = seen.offers.empty() ? "Fighters" : ""});
         }
         seen.offers.push_back({.title = "Petrel", .sub = p.corvette ? "at the quay" : std::format("{} now, the rest from your jobs", thousands(kCorvetteDown)), .value = p.corvette ? "yours" : thousands(kCorvetteCosts), .his = p.corvette, .dear = !p.corvette && p.credits < kCorvetteDown, .group = "Corvette"});
         const bool hers = looks == kThePetrel;
@@ -444,7 +472,7 @@ WorkshopSeen workshop_seen(const Journey& j)
             const auto which = static_cast<size_t>(looks);
             seen.kind = ship.what, seen.title = ship.name, seen.how = ship.how, seen.text = ship.text, seen.ability = ship.does, seen.does = ship.ability;
             if (w.inside && looks != flown) seen.button = owns(p, which) ? "Fly this one" : p.credits >= ship.price ? std::format("Buy for {}", thousands(ship.price)) : "";
-            if (w.inside && !owns(p, which) && p.credits < ship.price) seen.needs = lacks(ship.price - p.credits), seen.advice = "You can try it in Training first.";
+            if (w.inside && !owns(p, which) && p.credits < ship.price) seen.needs = lacks(ship.price - p.credits), seen.advice = can_be_tried(p, ship.kind) ? "You can try it in Training first." : "";
             if (w.inside && looks == flown) seen.needs = "You fly this one";
         }
         // Against the one that he flies.
@@ -479,7 +507,7 @@ WorkshopSeen workshop_seen(const Journey& j)
         return seen;
     }
     if (w.bay == kPractice) {
-        for (int which = 0; which < practice_many(p); ++which) seen.offers.push_back({.title = practice_foes(which).name, .sub = practice_foes(which).who, .group = which == 0 ? "Fights" : which == kTheNight ? "Story" : which == kTheNight + 1 ? "Try another ship" : which == kTheNight + 5 ? "In your Petrel" : "", .level = practice_foes(which).hard, .of = practice_foes(which).hard > 0 ? 5 : 0});
+        for (int which = 0; which < practice_many(p); ++which) seen.offers.push_back({.title = practice_foes(which).name, .sub = practice_foes(which).who, .group = which == 0 ? "Fights" : which == kTheNight ? "Story" : which == kTheNight + 1 ? "Try another ship" : which == kTheNight + 6 ? "In your Petrel" : "", .level = practice_foes(which).hard, .of = practice_foes(which).hard > 0 ? 5 : 0});
         const PracticeFoes& foes = practice_foes(w.inside ? w.offer : 0);
         seen.kind = capital(foes.in) ? "In your Petrel" : foes.in != ShipKind::Fighter ? "Try another ship" : "Against raiders", seen.title = w.inside ? foes.name : kBayNames[kPractice], seen.how = "It costs nothing, and nothing can be lost.";
         seen.text = std::format("{}. You fight {}.", foes.who, capital(foes.in) ? std::string("with your Petrel") : foes.in != ShipKind::Fighter ? std::format("in a {}, whether you own one or not", foes.name) : "with the ship that stands here");
@@ -523,8 +551,12 @@ WorkshopSeen workshop_seen(const Journey& j)
         decides("Fit all of it", "Fit all", "Fit all");
         if (seen.button.empty() && !(then == now) && seen.advice.empty())
             if (const std::string first = ready_begins(j.fight.tuning, kind, now, static_cast<Ready>(w.offer), p.credits); !first.empty()) seen.advice = std::format("Begin with {}.", first);
+            // All of it is out of reach: then it says what is not, or what would come first.
+            else if (is_small(kind) && !owns(p, 0)) seen.advice = std::format("A Sparrow costs {} and does more for you.", thousands(kOwn[0].price));
+            else if (const std::string later = ready_begins(j.fight.tuning, kind, now, static_cast<Ready>(w.offer), 1e12); !later.empty()) seen.advice = std::format("The first piece would be {}.", later);
         const auto strikes = [&](const Purse& q) { double all = 0; for (const int slot : {0, 1}) all += measures(j.fight.tuning, slot, own_of(q.arms, slot), q)[0].much; return all; };
-        compares("Damage a second", strikes(p), strikes(would), ""), compares("Shield recovers at", shield(p), shield(would), " %"), compares("Missiles on board", missiles(p), missiles(would), "");
+        compares("Damage a second", strikes(p), strikes(would), ""), compares("Shield recovers at", shield(p), shield(would), " %");
+        if (now.racks) compares("Missiles on board", missiles(p), missiles(would), "");
         compares("Speed of a burst", burst(p), burst(would), " m/s"), compares("Room for goods", hold_of(p, p.fighter), hold_of(would, p.fighter), " t"), compares("Fuel", tank_of(p, p.fighter), tank_of(would, p.fighter), " t");
         return seen;
     }

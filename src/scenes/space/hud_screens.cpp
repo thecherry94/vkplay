@@ -66,10 +66,15 @@ void hud_talk(const HudFacts& f, Pen& pen)
     if (f.dock.on && r.fades <= 0) {                            // he has a berth and looks at it
         float x = left;
         for (const std::string& words : f.choices) x += 42 * u + 14 * u + pen.wide(words, l.type.label) + 46 * u;
-        const float y = low - 30 * u;
-        dark(pen, {left - 40 * u, y - 58 * u}, {x + 10 * u, y + 58 * u}, 1);
+        // On a picture that is not so wide they would run under the dial of his speed (from_behind in hud.cpp): there they stand below each other after all.
+        const bool above = l.kind == LookKind::Ember && !f.seated && x > 0.5f * pen.size.x - 520 * pen.size.y / 1440;
+        const float y = low - 30 * u, step = above ? 50 * u : 0;
+        dark(pen, {left - 40 * u, y - 58 * u - step * static_cast<float>(f.choices.size() - 1)}, {(above ? left + 420 * u : x) + 10 * u, y + 58 * u}, 1);
         x = left;
-        for (size_t i = 0; i < f.choices.size(); ++i) x = pen.hint({x, y}, {std::format("{}", i + 1).c_str()}, f.choices[i]);
+        for (size_t i = 0; i < f.choices.size(); ++i) {
+            const float end = pen.hint({x, y - step * static_cast<float>(f.choices.size() - 1 - i)}, {std::format("{}", i + 1).c_str()}, f.choices[i]);
+            if (!above) x = end;
+        }
         return;
     }
     const float step = 54 * u, line_step = 42 * u;

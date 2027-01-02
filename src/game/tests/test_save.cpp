@@ -1,11 +1,15 @@
 // What is written of a pilot comes back as it was; what is damaged is noticed, kept, and never taken for true.
+//
+//   test_save <file>     reads a pilot as the game would, says what is his now, and changes nothing: for a copy of a real one, before a version is installed that knows more than he does
 #include "check.h"
 #include "game/journey.h"
 
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <format>
 #include <fstream>
+#include <iterator>
 
 namespace {
 
@@ -87,6 +91,37 @@ void older()
     CHECK(!save_read(std::string(text).replace(text.find("arms 1"), 6, "arms 9"), again).empty(), "a weapon that there never was");
 }
 
+// Until 2027 everybody had a Sparrow and no file said so. Whoever comes from then keeps it, whatever he flies; only whoever has begun in a Gnat has none, until he buys one.
+void whose_sparrow()
+{
+    const auto back = [](const std::string& text) {
+        Saved s;
+        const std::string wrong = save_read(text, s);
+        CHECK(wrong.empty(), "%s", wrong.c_str());
+        Journey j = somebody(11);
+        save_continues(s, j);
+        return j;
+    };
+    // As one was written on the first of January 2027: in the Sparrow, with a Petrel that is not paid for yet.
+    const Journey old = back("pilot 1\n# Written by the game. It is only a text; whoever changes it cheats nobody but himself.\nguns 0 0 21 0 0 42 1\ncredits 972.41\nholds 0\nracks 0\ncoils 0\ntanks 0\njets 0\npower 2 2 2\nfuel 3.959\nstanding 59.60 47.60 69.20 89.00 0.00\nat 0 \npetrel 1 0 39000.00 12.000\nnight 31\nmet 2\nend\n");
+    CHECK(owns(old.purse, 0) && !owns(old.purse, kFirstShip) && old.purse.corvette && flown_kind(old.purse) == ShipKind::Sparrow && world_find(old.fight.world, old.fight.player)->kind == ShipKind::Sparrow, "he sits in his Sparrow");
+    // And somebody from then who flew a Harrier: the Sparrow waits for him, without a word about it.
+    const Journey other = back("pilot 1\nguns 0 0 21 0 0 42 1\nfighter Harrier\ncredits 100\nholds 0\nracks 0\ncoils 0\ntanks 0\njets 0\npower 2 2 2\nfuel 4\nstanding 0 0 0 0 0\nat 0 \nend\n");
+    CHECK(owns(other.purse, 0) && owns(other.purse, 1) && other.purse.fighter == 1, "and his Sparrow waits");
+
+    Night n;
+    const std::string text = save_text(career_begins(n));
+    CHECK(text.find("\nfighter Gnat\n") != std::string::npos && text.find("\nwithout Sparrow\n") != std::string::npos, "%s", text.c_str());
+    Journey j = back(text);
+    CHECK(!owns(j.purse, 0) && owns(j.purse, kFirstShip) && world_find(j.fight.world, j.fight.player)->kind == ShipKind::GnatOwn && world_find(j.fight.world, j.fight.player)->missiles == 0 && hold_room(j.purse) == 2, "a Gnat, and nothing else");
+    CHECK(save_text(save_of(j)).find("without Sparrow") != std::string::npos, "and the next evening as well");
+    j.purse.parked[0] = {.his = true, .arms = arms_built(ShipKind::Sparrow)};
+    const std::string bought = save_text(save_of(j));
+    CHECK(bought.find("without") == std::string::npos && bought.find("\nship Sparrow ") != std::string::npos && owns(back(bought).purse, 0) && owns(back(bought).purse, kFirstShip), "until he has bought one");
+    Saved s;
+    CHECK(!save_read(std::string(text).replace(text.find("without Sparrow"), 15, "without Kestrel"), s).empty(), "without what?");
+}
+
 // A pilot from the last evening before ships had limits, as the game wrote him then, with everything that could be bought in every ship. He keeps all of it, flies on, is told, and can sell it again.
 void before_limits()
 {
@@ -102,6 +137,7 @@ void before_limits()
     CHECK(p.credits == 123456.78 && p.fighter == 1 && p.corvette && p.hold[0] == 20 && p.fuel == 9 && hold_room(p) == 32, "his money and his goods: %.2f", p.credits);
     size_t over = 0;
     for (size_t i = 0; i < kOwnShips; ++i) {
+        if (i == kFirstShip) continue;              // nobody had one of those then
         Purse q = p;
         fighter_takes(q, i);
         const Outfit o = outfit_of(q);
@@ -110,7 +146,7 @@ void before_limits()
         const Fitted f = fitted_of(g_tuning, kOwn[i].kind, o);
         CHECK(f.agile > 0.6f && f.agile < 1 && f.fills > 0.7f && f.fills < 1, "%s flies on, slower: %.2f, %.2f", kOwn[i].name, static_cast<double>(f.agile), static_cast<double>(f.fills));
     }
-    CHECK(over == kOwnShips, "all of them are above a limit");
+    CHECK(over == kOwnShips - 1 && !owns(p, kFirstShip), "all of them are above a limit");
     step(j);
     const Ship& me = *world_find(j.fight.world, j.fight.player);
     CHECK(me.kind == ShipKind::Harrier && me.arms == p.arms && me.fitted == fitted_of(g_tuning, ShipKind::Harrier, outfit_of(p)) && me.burst_more == 3, "and so he flies");
@@ -122,7 +158,7 @@ void before_limits()
     // And the evening after that all of it is still there.
     Saved again;
     CHECK(save_read(save_text(save_of(j)), again).empty() && again.arms == s.arms && again.holds == 2 && again.racks == 2 && again.coils == 2 && again.tanks == 2 && again.jets == 2 && again.credits == s.credits && again.fighter == 1, "nothing is lost over night");
-    for (size_t i = 0; i < kOwnShips; ++i) if (i != 1) CHECK(again.parked[i].his && again.parked[i].coils == 2 && again.parked[i].jets == 2 && arm_in(again.parked[i].arms, 0) == 2, "%s", kOwn[i].name);
+    for (size_t i = 0; i < kOwnShips; ++i) if (i != 1 && i != kFirstShip) CHECK(again.parked[i].his && again.parked[i].coils == 2 && again.parked[i].jets == 2 && arm_in(again.parked[i].arms, 0) == 2, "%s", kOwn[i].name);
 }
 
 void damaged()
@@ -170,11 +206,36 @@ void files()
 
 }   // namespace
 
-int main()
+// What somebody has, before and after an evening that he has not flown.
+int whose(const char* file)
+{
+    std::ifstream in(file, std::ios::binary);
+    const std::string text((std::istreambuf_iterator<char>(in)), {});
+    Saved s;
+    if (const std::string wrong = save_read(text, s); !wrong.empty()) return std::printf("%s: %s\n", file, wrong.c_str()), 1;
+    std::string first;
+    for (const int evening : {1, 2}) {
+        Journey j = somebody(5);
+        save_continues(s, j);
+        const Purse& p = j.purse;
+        std::string has = std::format("{:.2f} credits, owes {:.2f}, {} jobs, sits in {}; his:", p.credits, p.owes, p.jobs.size(), p.flies ? "the Petrel" : kOwn[p.fighter].name);
+        for (size_t i = 0; i < kOwnShips; ++i) if (owns(p, i)) has += std::format(" {} ({})", kOwn[i].name, load_fits(g_tuning, kOwn[i].kind, [&] { Purse q = p; fighter_takes(q, i); return outfit_of(q); }()) ? "within its limits" : "above a limit");
+        if (p.corvette) has += " Petrel";
+        std::printf("%s\n", has.c_str());
+        CHECK(first.empty() || has == first, "the next evening it is something else");
+        first = has;
+        const std::string wrong = save_read(save_text(save_of(j)), s);
+        CHECK(evening > 0 && wrong.empty(), "%s", wrong.c_str());
+    }
+    return all_checked("his");
+}
+
+int main(int many, char** args)
 {
     if (const std::string problem = tuning_load(VKPLAY_SOURCE_ASSETS "/game/tuning.txt", g_tuning); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
     if (const std::string problem = hulls_load(VKPLAY_SOURCE_ASSETS "/game/hulls", g_tuning.hulls); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
     if (const std::string problem = system_load(VKPLAY_SOURCE_ASSETS "/game/system.txt", g_system); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
-    comes_back(), older(), before_limits(), damaged(), files();
+    if (many > 1) return whose(args[1]);
+    comes_back(), older(), whose_sparrow(), before_limits(), damaged(), files();
     return all_checked("save");
 }

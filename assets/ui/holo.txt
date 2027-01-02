@@ -37,3 +37,4 @@ ship gyrfalcon 5 4
 ship shrike 6 4
 ship buzzard 0 5
 ship petrel 1 5
+ship gnat 2 5

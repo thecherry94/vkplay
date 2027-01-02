@@ -50,7 +50,7 @@ const char* hull_mesh(ShipKind kind)
 std::vector<HoloPart> holo_parts(ShipKind kind)
 {
     const std::string hull = hull_mesh(kind);
-    std::vector<HoloPart> parts = {{hull}, {hull + "_glass"}};
+    std::vector<HoloPart> parts = {{hull}, {is_gnat(kind) ? "gnat_glass" : hull + "_glass"}};         // both paints of a Gnat share it
     if (!flies(kind) || capital(kind)) return parts;
     // Whatever moves on it is a mesh of its own. Of these everything that closes a hole, throws the ship around or is built onto it; the rest are weapons and what carries them.
     const Mounts mounts = mounts_of(kind, kind == ShipKind::Light || kind == ShipKind::Heavy ? kTheirs : kOurs, 0, {0, 0, -1});

@@ -94,7 +94,7 @@ void nobody_else()
 {
     for (int k = 0; k < static_cast<int>(kShipKinds); ++k) {
         const auto kind = static_cast<ShipKind>(k);
-        if (!flies(kind) || kind == ShipKind::Sparrow || kind == ShipKind::Harrier || kind == ShipKind::Shrike || kind == ShipKind::Gyrfalcon || kind == ShipKind::Buzzard || giant(kind)) continue;
+        if (!flies(kind) || kind == ShipKind::Sparrow || kind == ShipKind::Harrier || kind == ShipKind::Shrike || kind == ShipKind::Gyrfalcon || kind == ShipKind::Buzzard || kind == ShipKind::GnatOwn || giant(kind)) continue;
         Alone a(kind);
         a.run(0.2, kPressed);
         CHECK(a.us().ability == 0 && a.us().open == 0 && a.count(Event::What::AbilityUsed, 1) == 0, "kind %d", k);
@@ -162,6 +162,38 @@ void dive()
     CHECK(lost[0] > 0 && std::abs(lost[1] / lost[0] - g_tuning.dive_hits) < 0.05f, "%.3f and %.3f", static_cast<double>(lost[0]), static_cast<double>(lost[1]));
 }
 
+// The engine of a Gnat gives all it has for a second and a half, straight ahead, and coughs for six: he gets away farther than by boosting all the time, and cannot do much about where.
+void kick()
+{
+    const float boost = g_tuning.ships[static_cast<size_t>(ShipKind::GnatOwn)].boost;
+    double far[2] = {}, off[2] = {};
+    for (const int kicks : {0, 1}) {
+        Alone a(ShipKind::GnatOwn);
+        a.them().place = {0, 0, -90000};
+        a.run(3, {.thrust = {0, 0, 1}, .boost = true});
+        const glm::dvec3 from = a.us().place;
+        a.run(1.4, {.turn = {0, 1, 0}, .boost = true, .ability = kicks == 1});
+        if (kicks) CHECK(glm::length(a.us().speed) > 1.9 * static_cast<double>(boost) && uses(a.us(), Ability::Kick) && !coughs(a.us()) && shield_up(a.us()) == 1, "%.0f m/s, and his shield stands", glm::length(a.us().speed));
+        off[kicks] = glm::degrees(std::acos(std::clamp(glm::dot(nose_of(a.us()), glm::dvec3(0, 0, -1)), -1.0, 1.0)));
+        a.us().facing = {1, 0, 0, 0}, a.us().spin = {};
+        a.run(6, {.boost = true});
+        far[kicks] = glm::distance(a.us().place, from);
+    }
+    std::printf("a kick: %.0f m in 7.4 s, %.0f by boosting; in 1.4 s the nose turns %.0f degrees, otherwise %.0f\n", far[1], far[0], off[1], off[0]);
+    CHECK(far[1] > 1.2 * far[0] && off[1] < 0.35 * off[0], "away from there, and only straight ahead");
+    Alone a(ShipKind::GnatOwn);
+    a.them().place = {0, 0, -90000};
+    a.run(1.7, kPressed);
+    a.events.clear();
+    a.run(0.2, {.boost = true, .burst = true});
+    CHECK(coughs(a.us()) && !a.us().boosts && a.us().burst == 0 && a.us().kick == 0 && ability_ready(a.us(), g_tuning) < 0.3f, "it coughs: no boost, no burst");
+    a.run(0.2, {.ability = true});
+    CHECK(a.count(Event::What::AbilityUsed, 0) == 1 && !uses(a.us(), Ability::Kick), "and not again yet");
+    a.run(5.7, {});
+    a.run(0.5, {.boost = true});
+    CHECK(!coughs(a.us()) && a.us().boosts && ability_ready(a.us(), g_tuning) == 1, "after six seconds it runs as before");
+}
+
 // A Buzzard throws splinters to all sides: missiles that come close end there, whoever is as small as a Gnat too, others are scratched. It takes a third of what its guns shoot with, and without that there is none.
 void splinters()
 {
@@ -213,6 +245,6 @@ void raiders_lose_him()
 
 int main()
 {
-    dark(), open_shield(), snap_turn(), nobody_else(), on_the_way(), thick_bow(), dive(), splinters(), raiders_lose_him();
+    dark(), open_shield(), snap_turn(), nobody_else(), on_the_way(), thick_bow(), dive(), kick(), splinters(), raiders_lose_him();
     return all_checked("what each ship can do");
 }

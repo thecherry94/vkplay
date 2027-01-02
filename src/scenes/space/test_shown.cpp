@@ -85,7 +85,7 @@ private:
 };
 
 Tuning g_tuning;
-constexpr ShipKind kKinds[] = {ShipKind::Sparrow, ShipKind::Harrier, ShipKind::Shrike, ShipKind::Gyrfalcon, ShipKind::Buzzard, ShipKind::Lancer, ShipKind::Fighter, ShipKind::Petrel};
+constexpr ShipKind kKinds[] = {ShipKind::Sparrow, ShipKind::Harrier, ShipKind::Shrike, ShipKind::Gyrfalcon, ShipKind::Buzzard, ShipKind::Lancer, ShipKind::Gnat, ShipKind::GnatOwn, ShipKind::Fighter, ShipKind::Petrel};
 std::string name_of(ShipKind kind) { return ship_mesh(kind, kOurs); }
 
 // One pilot alone, and whoever watches him from 60 metres away.
@@ -175,7 +175,7 @@ void after_a_fight()
 // An engine that is out burns nowhere, and the others go on. A nozzle belongs to the engine that it sits behind; one in the middle between two to both of them, and it goes out with the last.
 void nozzles()
 {
-    for (const ShipKind kind : {ShipKind::Sparrow, ShipKind::Harrier, ShipKind::Shrike, ShipKind::Gyrfalcon, ShipKind::Buzzard, ShipKind::Lancer, ShipKind::Petrel, ShipKind::Goshawk, ShipKind::Caracara, ShipKind::Light, ShipKind::Heavy, ShipKind::Bulwark, ShipKind::Gnat}) {
+    for (const ShipKind kind : {ShipKind::Sparrow, ShipKind::Harrier, ShipKind::Shrike, ShipKind::Gyrfalcon, ShipKind::Buzzard, ShipKind::Lancer, ShipKind::Petrel, ShipKind::Goshawk, ShipKind::Caracara, ShipKind::Light, ShipKind::Heavy, ShipKind::Bulwark, ShipKind::Gnat, ShipKind::GnatOwn}) {
         const ShipParts& parts = g_tuning.hulls.parts[static_cast<size_t>(kind)];
         const Engines engines = engines_of(kind);
         std::vector<size_t> all;

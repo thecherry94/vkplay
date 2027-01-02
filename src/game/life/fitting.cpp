@@ -46,7 +46,7 @@ int lightest(const Tuning& t, ShipKind kind)
 {
     const Arms built = arms_built(kind);
     int all = 0;
-    for (size_t slot = 0; slot < 3; ++slot) {
+    for (size_t slot = 0; slot < (has_racks(kind) ? 3u : 2u); ++slot) {
         int least = weapon_takes(t, built, slot).tonnes;
         for (uint8_t which = 0; which < kArmsOfEach; ++which) for (const bool fixed : {false, true}) least = std::min(least, weapon_takes(t, with_arm(built, slot, which, fixed), slot).tonnes);
         all += least;
@@ -58,11 +58,11 @@ int lightest(const Tuning& t, ShipKind kind)
 
 Outfit outfit_of(const Purse& p)
 {
-    Outfit out{.arms = p.arms};
+    Outfit out{.arms = p.arms, .racks = has_racks(kOwn[p.fighter].kind)};
     for (size_t i = 0; i < kParts; ++i) out.steps[i] = p.*kHas[i];
     return out;
 }
-Outfit outfit_built(ShipKind kind) { return {.arms = arms_built(kind)}; }
+Outfit outfit_built(ShipKind kind) { return {.arms = arms_built(kind), .racks = has_racks(kind)}; }
 void outfit_put(Purse& p, const Outfit& o)
 {
     p.arms = o.arms;
@@ -92,7 +92,7 @@ FitLoad load_of(const Tuning& t, const Outfit& o)
 {
     FitLoad all;
     const auto add = [&](FitLoad l) { all.energy += l.energy, all.tonnes += l.tonnes; };
-    for (size_t slot = 0; slot < 3; ++slot) add(weapon_takes(t, o.arms, slot));
+    for (size_t slot = 0; slot < (o.racks ? 3u : 2u); ++slot) add(weapon_takes(t, o.arms, slot));
     for (size_t i = 0; i < kParts; ++i) add(takes(t.fit.parts[i], part_size(o.arms) * o.steps[i]));
     return all;
 }
@@ -202,7 +202,7 @@ std::vector<FitHelp> fit_helps(const Tuning& t, ShipKind kind, const Outfit& now
     }
     // Or a smaller weapon in another place.
     for (size_t slot = 0; slot < 3 && out.size() < 2; ++slot) {
-        if (arm_in(now.arms, slot) != arm_in(then.arms, slot) || built_in(now.arms, slot)) continue;
+        if (arm_in(now.arms, slot) != arm_in(then.arms, slot) || built_in(now.arms, slot) || (slot == 2 && !now.racks)) continue;
         for (int which = kArmsOfEach - 1; which >= 0; --which) {
             if (which == arm_in(now.arms, slot)) continue;
             if (Outfit x = then; x.arms = with_arm(x.arms, slot, static_cast<uint8_t>(which), slot < 2 && x.arms.guns[slot].fixed), fits(x)) {
@@ -243,7 +243,7 @@ static const std::vector<Wish>& wishes_for(Ready purpose)
 static Outfit with_wish(Outfit o, const Wish& w)
 {
     if (w.slot < 0) o.steps[w.part] = std::min(o.steps[w.part] + 1, kMostSteps);
-    else o.arms = with_arm(o.arms, static_cast<size_t>(w.slot), static_cast<uint8_t>(w.which), w.slot < 2 && o.arms.guns[static_cast<size_t>(w.slot)].fixed);
+    else if (w.slot < 2 || o.racks) o.arms = with_arm(o.arms, static_cast<size_t>(w.slot), static_cast<uint8_t>(w.which), w.slot < 2 && o.arms.guns[static_cast<size_t>(w.slot)].fixed);
     return o;
 }
 Outfit ready_outfit(const Tuning& t, ShipKind kind, Ready purpose)
@@ -270,7 +270,7 @@ std::string outfit_words(const Outfit& o)
 {
     std::string all;
     const auto add = [&](const std::string& what) { all += (all.empty() ? what : ", " + lower(what)); };
-    for (size_t slot = 0; slot < 3; ++slot) add(arm_sold(o.arms, slot, arm_in(o.arms, slot)).name);
+    for (size_t slot = 0; slot < (o.racks ? 3u : 2u); ++slot) add(arm_sold(o.arms, slot, arm_in(o.arms, slot)).name);
     for (size_t i = 0; i < kParts; ++i) if (o.steps[i] > 0) add(std::format("{} {}", kFittings[i].name, o.steps[i] > 1 ? "II" : "I"));
     return all;
 }

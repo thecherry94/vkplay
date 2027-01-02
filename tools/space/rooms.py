@@ -220,7 +220,7 @@ def floor_and_nose(drop=0.20, ribs=9, feet=0.165):
             add(box((s * (e.x - 0.17), y + 0.020, z), (0.170, 0.012, 0.060), PAD, 0.003), box((s * (e.x - 0.17), y + 0.030, z), (0.150, 0.006, 0.012), STEEL, 0.002))
 
 
-def seat():
+def seat(soft=(0.020, 0.024)):
     """The kit's own seat, wider and on two struts that take the blows."""
     first = len(kit.THINGS)
     kit.seat()
@@ -228,7 +228,7 @@ def seat():
     for t in kit.THINGS[first:]:
         moved(t, shift)
     for s in (-1, 1):
-        add(box((s * 0.262, -0.78, -0.02), (0.050, 0.150, 0.50), CLOTH, 0.020), box((s * 0.258, -0.42, 0.330), (0.060, 0.62, 0.150), CLOTH, 0.024, Matrix.Rotation(-0.14, 3, "X")))
+        add(box((s * 0.262, -0.78, -0.02), (0.050, 0.150, 0.50), CLOTH, soft[0]), box((s * 0.258, -0.42, 0.330), (0.060, 0.62, 0.150), CLOTH, soft[1], Matrix.Rotation(-0.14, 3, "X")))
         a, b = Vector((s * 0.170, R.floor + 0.02, 0.55)), Vector((s * 0.170, -0.32, 0.470))
         add(pipe([a, a.lerp(b, 0.55)], 0.030, SHELL, 16), pipe([a.lerp(b, 0.5), b], 0.017, STEEL, 14), box(a, (0.10, 0.05, 0.10), FRAME, 0.008), box(b, (0.07, 0.06, 0.07), FRAME, 0.008))
         for k in range(9):

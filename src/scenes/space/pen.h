@@ -119,6 +119,7 @@ struct PenWords {
     int drawn = -1;                         // how many letters ImGui has made of them: it leaves out what lies outside of the picture; -1: not counted
 };
 inline std::vector<PenWords>* pen_words = nullptr;
+constexpr const char* kPenDial = "(dial)";     // stands for a round instrument: what lies behind one cannot be read
 
 // Where "Esc back" stands in the look that is in use: from, to, pixels. hud_screens.cpp asks it for clicks.
 std::pair<glm::vec2, glm::vec2> way_back_at(glm::vec2 size);

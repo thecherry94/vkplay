@@ -133,6 +133,10 @@ void places()
     const vec2 size = {2560, 1440};
     for (size_t ship = 0; ship < kOwnShips; ++ship) for (const ShopSlot& slot : std::span(shop_slots(kOwn[ship].kind), kShopSlotsMany)) for (const bool inside : {false, true}) {
         const HudFacts f = hud_sample_place(ship, slot.bay, inside);
+        if (!has_racks(kOwn[ship].kind) && (slot.bay == static_cast<int>(Bay::Missiles) || slot.bay == static_cast<int>(Bay::Racks))) {          // no such place on it, and so no mark
+            expect(std::ranges::none_of(f.shop.marks, [&](const HudFacts::Shop::Mark& m) { return m.bay == slot.bay; }), std::string(kOwn[ship].name) + ", " + kBayNames[slot.bay] + ": there is none");
+            continue;
+        }
         bool seen = false;
         std::string where;
         for (const HudFacts::Shop::Mark& m : f.shop.marks) for (int i = 0; i < m.many && m.bay == slot.bay; ++i) {

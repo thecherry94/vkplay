@@ -288,7 +288,10 @@ void from_behind(const HudFacts& f, Pen& pen, Taken& taken)
     const float high = shield_and_hull(pen, {x, y}, numbers, f.shield, ember || ice ? shield_ink(f) : f.open || f.shield < 0.25f ? l.danger : l.own, f.hull, l.kind == LookKind::Signal ? f.hull < 0.34f ? l.danger : l.title : hull_ink(f.hull), f.open);
     if (!talks) {
         float a = x;
-        for (const auto& [name, n] : {std::pair<const char*, uint32_t>{missiles_called(f.arms), f.missiles}, {"Flares", f.flares}}) pen.write({a, y + high + 30 * u}, label, l.label, name), a = pen.quantity({a + pen.wide(name, label) + 12 * u, y + high + 28 * u}, sized(l.type.number, 34), n ? l.title : l.quiet, std::format("{}", n), "", label, l.label) + 30 * u;
+        for (const auto& [name, n] : {std::pair<const char*, uint32_t>{missiles_called(f.arms), f.missiles}, {"Flares", f.flares}}) {
+            if (!f.racks && name != std::string_view("Flares")) continue;
+            pen.write({a, y + high + 30 * u}, label, l.label, name), a = pen.quantity({a + pen.wide(name, label) + 12 * u, y + high + 28 * u}, sized(l.type.number, 34), n ? l.title : l.quiet, std::format("{}", n), "", label, l.label) + 30 * u;
+        }
         hurt_rows(f, pen, {x, y + high + 72 * u}, numbers, 2);
     }
     // In the middle.
@@ -426,6 +429,7 @@ void keys(const HudFacts& f, Pen& pen, Taken& taken)
     for (const Key& k : {Key{"Wheel", "hold: look around"}, {"V P L", "view, pause, sharpness"}, {"M", "another look of the displays"}, {"K", "this list"}}) fly.push_back(k);
     std::vector<Key> fight = {{"Left", large ? "all turrets at your target" : f.guns_first.empty() ? "nothing in this group" : f.guns_first}, {"Right", large ? "long gun" : f.guns_second.empty() ? "nothing in this group" : f.guns_second}, {"U", "next group of guns"}, {"R", "missile, once it is ready"}, {"C", "flare"}, {"F", "weapons out, or in"},
                               {"B", f.ability.empty() ? "nothing in this ship" : f.ability}, {"T", "choose a ship or a station"}, {"N", "next part of a ship"}, {"1 2 3", "power to engines, weapons, shield"}, {"4", "power evenly"}};
+    if (!f.racks) std::erase_if(fight, [](const Key& k) { return std::string_view(k.first) == "R"; });
     if (f.under_way) fight.push_back({"X", "hold to scan"});
     const vec2 a = {std::max(60 * u, 0.5f * pen.size.x - 1210 * u), (!f.seated && f.radio.fades > 0 ? 390 : 236) * u}, b = a + vec2(2 * column_, 62 * u + row * static_cast<float>(std::max(fly.size(), fight.size())));
     pen.behind(a - 60 * u, b + 60 * u, 50 * u);
