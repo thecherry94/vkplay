@@ -20,13 +20,19 @@ Philipp, 2027-01-01: "Our goal should be to be on the same level or even surpass
 ## Chosen from the drawings (`docs/superpowers/research/ships/drawn`)
 
 Philipp, 2027-01-01: "Bulwark A. Gnat can be the crappy starter ship or one of them. For this Gnat C is perfect. But Gnat A and B are also good design on their own and can be kept for future ships. Marabou A. Petrel B." And then: "Caracara B" (a broad head of armour on a freighter's body, fighters out of the open hold). Built first: Bulwark A and Gnat C, the Gnat with a cockpit of its own, since one is to fly it.
-The Stranger is drawn anew, in the same colours ("It's just a block in space"), the Meridian gets "more love"; Kestrel, outside and inside, is being drawn.
+The Stranger was drawn anew, in the same colours ("It's just a block in space"), and so was Kestrel, outside and inside; what he took is below.
 
 **Kestrel C** (Philipp, 2027-01-01: "Kestrel C"): six towns at the ends of six towers around the mouth of the harbour, joined by tubes; a quay of 600 m and the reactor behind. Drawings: `docs/superpowers/research/stations/drawn`. Its hall is drawn apart and chosen later.
 
 **New pilots begin in the Gnat** (Philipp, 2027-01-01, asked whether: "Yes, the Gnat"): after the first night, at Tarn, in debt. The Sparrow becomes the first ship one saves for, 6,000 credits, about one evening. Whoever has a pilot keeps all.
 
 **Meridian B** (Philipp, 2027-01-01: "Yes B it is. Keep A as a later design for another faction or something."): three hulls, a corvette in the dock behind the middle one. Built with the other giants for the large battle; her end in the first night then follows her shape: the beams tear, the side hulls drift off. Her own weak places, said by who drew her: from the side the superstructure recalls a liner, the side hulls have long plain roofs, the underside is the least worked out, turrets want sliding lids. **Meridian A** waits for another faction: another paint, another name.
+
+**Kestrel, the star; harbour B; stranger A** (Philipp, 2027-01-02, asked for "the entire list of choices": "1. The star 2. B 3. A"). Drawings: `research/stations/drawn/kestrel-star*.jpg` and `harbour-b*.jpg`, `research/ships/drawn/stranger-a*.jpg`.
+
+- *The star*: 2,070 m across, one turn in 150 s; what it costs and what has to move is in `2027-01-01-kestrel-size.md`.
+- *Harbour B, quays and streets*: the six ribs of the front go on inside as six quays with the pads, and six streets between them, 18 m lower. Nothing in it turns any more.
+- *Stranger A*: as drawn. He was also offered A with the line of fire of B in its mouth, and took A alone: so nothing hangs in the mouth, its walls burn. What one shoots at are the burning ribs at the mouth. The shells peel off one by one at its end.
 
 **Kestrel C, again**: "scale it up a little and add more detail [...] The general shape is fine but the proportions feel off and it lacks the certain something of a good space station polished design": drawn anew before anything is modelled.
 
