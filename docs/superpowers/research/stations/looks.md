@@ -2,7 +2,7 @@
 
 Looked at on 2027-01-01, before Kestrel was drawn for the second time. Philipp about the first drawing: "Can we scale it up a little and add more detail to the station? The general shape is fine but the proportions feel off and it lacks the certain something of a good space station polished design".
 
-About 65 pictures: players' screenshots of Elite Dangerous on Steam (Orbis 17, Coriolis 9, Ocellus 7, Dodec 9, an asteroid base 3, megaships 6), and 14 of Ixion, Everspace 2, EVE and X4; four paintings of the Stanford torus and of Elysium's ring. No picture is kept here, and no shape is to be copied.
+About 60 pictures, not counted exactly, a third of them large and the rest on sheets of small ones: players' screenshots of Elite Dangerous on Steam (most of them Orbis, then Dodec, Coriolis, Ocellus, megaships, asteroid bases), some of Ixion, Everspace 2, EVE and X4, and four paintings of the Stanford torus and of Elysium's ring. No picture is kept here, and no shape is to be copied.
 The shares were read off the pixels of pictures taken nearly straight on, so they are good to about a tenth. The Elite wiki (elite-dangerous.fandom.com) asked whether I am human and was left alone.
 
 ## Shares
