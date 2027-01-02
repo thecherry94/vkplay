@@ -282,8 +282,10 @@ void speed(const HudFacts& f, Pen& pen, vec2 from, float wide)
     pen.write({from.x - 4 * u, y}, large, l.title, much);
     // As wide as if every figure were the widest: it changes all the time, and what stands beside it shall not dance.
     const float x = under ? from.x : from.x + pen.figures_wide(much, large) + 4 * u;
-    pen.write({x, y + (under ? 56 : 21) * u}, small, ice() ? l.label : l.text, of);
-    if (const Doing now = doing(f); !now.words.empty()) pen.write({x, y - (under ? 54 : 17) * u}, small, now.bad ? l.danger : l.goal, now.words);
+    // What he does just now stands above that. Where there is no room beside the number it stands in its place: over the number there is the edge of the radar.
+    const Doing now = doing(f);
+    if (!under || now.words.empty()) pen.write({x, y + (under ? 56 : 21) * u}, small, ice() ? l.label : l.text, of);
+    if (!now.words.empty()) pen.write({x, y + (under ? 56 : -17) * u}, small, now.bad ? l.danger : l.goal, now.words);
     const vec2 bar = {from.x, from.y + (ice() ? 108 : 92) * u + (!under ? 0 : ice() ? 34 * u : 38 * u)};
     if (ice()) {
         pen.meter(bar, wide, share, l.own);

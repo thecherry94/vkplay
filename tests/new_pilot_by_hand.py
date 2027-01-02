@@ -88,7 +88,7 @@ wait("5, then Enter: off from there", "is out of its berth", 0, 60)
 key("Escape")
 code = app.wait(40)
 kept = pilot.read_text() if pilot.exists() else ""
-for line in ("owes 1500.00", "night 1", "credits 140.00"):
+for line in ("owes 1500.00", "night 1", "credits 140.00", "fighter Gnat", "without Sparrow"):
     if line not in kept:
         sys.exit(f"FAIL '{line}' is not in what is kept of him:\n{kept[:600]}")
 sys.exit(f"FAIL exit code {code}" if code else 0)
