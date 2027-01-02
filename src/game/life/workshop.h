@@ -2,18 +2,19 @@
 // for another one it goes in, the hatch is closed for a moment while it is exchanged, and the other comes out. Nothing is paid before that, and whoever goes on without paying gets his own back.
 #pragma once
 
+#include "game/life/fitting.h"
 #include "game/life/purse.h"
 
 #include <array>
 
 struct Journey;
 
-enum class Bay : uint8_t { Laser, Gun, Missiles, Engines, Shields, Racks, Tank, Hold, Ships, Practice, Triggers, kCount };
+enum class Bay : uint8_t { Laser, Gun, Missiles, Engines, Shields, Racks, Tank, Hold, Ships, Practice, Triggers, Ready, kCount };
 constexpr int kBays = static_cast<int>(Bay::kCount);
-constexpr const char* kBayNames[kBays] = {"Laser", "Gun", "Missiles", "Engines", "Shield generator", "Missile racks", "Fuel tank", "Hold", "Your ships", "Training", "Triggers"};
+constexpr const char* kBayNames[kBays] = {"Laser", "Gun", "Missiles", "Engines", "Shield generator", "Missile racks", "Fuel tank", "Hold", "Your ships", "Training", "Triggers", "Ready-made fittings"};
 // The hall has three rooms, and one chooses between them first: "why is there not a clean separation in the UI between the parts of my ship I can upgrade and the training missions?" (Philipp, 2026-12-30).
 enum class ShopRoom : uint8_t { Home, Fit, Ships, Training };
-constexpr Bay kFitted[] = {Bay::Laser, Bay::Gun, Bay::Missiles, Bay::Engines, Bay::Shields, Bay::Racks, Bay::Tank, Bay::Hold, Bay::Triggers};        // the list of the workshop itself, in this order
+constexpr Bay kFitted[] = {Bay::Ready, Bay::Laser, Bay::Gun, Bay::Missiles, Bay::Engines, Bay::Shields, Bay::Racks, Bay::Tank, Bay::Hold, Bay::Triggers};        // the list of the workshop itself, in this order
 constexpr ShopRoom room_of(int bay) { return bay < 0 || bay >= kBays ? ShopRoom::Home : bay == static_cast<int>(Bay::Ships) ? ShopRoom::Ships : bay == static_cast<int>(Bay::Practice) ? ShopRoom::Training : ShopRoom::Fit; }
 constexpr bool is_hatch(int bay) { return bay >= 0 && bay < 3; }       // its number is that of a slot of Arms
 
@@ -65,7 +66,7 @@ struct WorkshopBar {
 struct Card { std::string name, says; };
 struct WorkshopRow {
     std::string title, sub, value;
-    bool his = false, dear = false;     // it is in his ship; he cannot pay for it
+    bool his = false, dear = false;     // it is in his ship; he cannot have it now, for want of money or of room
     std::string group = {};             // over the first one of a group
     int level = 0, of = 0;              // small blocks: how far it is, or how hard
     int bay = -1;                       // of a place: its number
@@ -73,16 +74,24 @@ struct WorkshopRow {
     uint8_t buttons = 0;                // that fire it: 1 the left one, 2 the right one
 };
 struct WorkshopFact { std::string name, value, unit; };
+struct WorkshopLimit {                  // energy, weight, heat (fitting.h)
+    std::string name;
+    float now = 0, with = 0, most = 1;  // for a bar: as it is, and with what he looks at. Above `most` it does not fit, or is a warning
+    std::string has, was, of, note;     // in words: "31", "27", "of 46", "15 left"
+};
 struct WorkshopSeen {
     std::vector<Card> cards;            // the rooms, while he chooses one
     std::vector<WorkshopRow> places, offers;
     bool aims = false, by_hand = false; // there are two ways to aim this one, and which of them he looks at
     std::string title, kind, text, how, button;     // of what he looks at; button: empty if there is nothing to pay
     std::string ability, does;          // of a ship: what the key B does there, its name and in words
+    std::string changes;                // what it would change about his ship as a whole, in a line: "Turns 4 % slower."
     std::string needs, advice;          // in place of a button that he cannot press: what is missing, or that it is his already; and what he can do instead
     std::vector<WorkshopBar> bars;
     std::string than;                   // what they are measured against: "your beam laser"; empty: with nothing, he looks at his own
     std::string ship;                   // the one that stands there,
-    std::vector<WorkshopFact> whole;    // and what it can do as a whole, whatever part he looks at
+    std::vector<WorkshopFact> whole;    // and what it can do as a whole, with the part he looks at
+    std::vector<WorkshopLimit> limits;  // and what it has only so much of
+    std::string warns;                  // there is more in it than it can carry or feed: a pilot from before there were limits
 };
 WorkshopSeen workshop_seen(const Journey& journey);

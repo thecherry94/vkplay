@@ -30,6 +30,7 @@ struct ShipNumbers {
     float store = 0, store_back = 0;     // energy for its guns: all it holds, and what comes back in a second
     float heat_room = 1;         // how much more heat it stands than a fighter
     float missiles = 0, flares = 0;      // how many it carries
+    float reactor = 0, carries = 0;      // energy and tonnes for what is fitted into it (life/fitting.h). Only ships that the player fits have them: 0, nobody has said
     bool operator==(const ShipNumbers&) const = default;
 };
 
@@ -159,6 +160,22 @@ struct FightNumbers {
     bool operator==(const FightNumbers&) const = default;
 };
 
+// What a weapon or a part takes of a ship, for a mount of size S and for each step: the yard multiplies it by the size (life/fitting.h).
+struct TakesNumbers {
+    float energy = 0, tonnes = 0;
+    bool operator==(const TakesNumbers&) const = default;
+};
+struct FitNumbers {
+    TakesNumbers arms[3][3];     // as kArmsForSale: laser, gun, missiles, and which of them
+    TakesNumbers bow_gun;        // which nobody can take out
+    TakesNumbers parts[5];       // as kFittings
+    float fixed = 1;             // times, for a mount that he aims himself
+    float store = 0;             // the store fills faster by that share if nothing used any energy, and less in proportion
+    float light = 0, heavy = 0;  // it turns and speeds up faster by that share with the least that can be in it, and slower with all that it carries
+    float hot = 1;               // seconds: whoever is hot sooner is warned
+    bool operator==(const FitNumbers&) const = default;
+};
+
 const char* ship_word(size_t kind);       // as in tuning.txt, by ShipKind
 
 struct BurstNumbers {
@@ -189,6 +206,7 @@ struct Tuning {
     PilotNumbers pilot;
     FightNumbers fight;
     HandNumbers hand;
+    FitNumbers fit;
     Hulls hulls;                        // not in that text: hulls_load reads them, and whoever reads numbers anew keeps them
     bool operator==(const Tuning&) const = default;
 };

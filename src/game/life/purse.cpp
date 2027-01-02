@@ -67,7 +67,7 @@ double owes_paid(Purse& p, double credits)
 float burst_more(const Purse& p) { return p.flies || p.jets <= 0 ? 1.0f : p.jets == 1 ? 1.8f : 3.0f; }
 
 const Fitting kFittings[5] = {
-    {"Larger hold", "Two flat containers under the wings. Room for more goods, and the ship flies as before.", &Purse::holds, {2600, 6800}},
+    {"Larger hold", "Two flat containers under the wings. Room for more goods.", &Purse::holds, {2600, 6800}},
     {"Missile racks", "One more rail on each side, for two more missiles. Every station fills them up for free.", &Purse::racks, {1900, 4800}},
     {"Shield coils", "Heavier coils around the generator. After a hit your shield comes back faster.", &Purse::coils, {3200, 8200}},
     {"Larger tank", "A second tank behind the seat. You fly two or three long trips more before you have to fill up.", &Purse::tanks, {1500, 3900}},
@@ -326,7 +326,6 @@ void purse_step(Journey& j, const std::vector<Event>& events)
 
     Ship* me = world_find(j.fight.world, j.fight.player);
     if (!me) return;
-    if (!p.flies && p.coils > 0 && me->shield > 0 && me->shield < 1 && me->unhurt > 3) me->shield = std::min(1.0f, me->shield + 0.06f * static_cast<float>(p.coils * kStep));
     // A patrol that comes close looks into his hold, if there is something in it that no paper names.
     const auto hot = std::ranges::find(p.jobs, Job::Kind::Smuggle, &Job::kind);
     if (hot == p.jobs.end() || j.here != j.traffic.place || holds_ship(j.docking.state) || j.carried.tube >= 0) return void(p.watched = 0);

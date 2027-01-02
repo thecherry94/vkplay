@@ -8,7 +8,7 @@ Somebody who begins in a small and half as strong ship needs something to long f
 
 ## The idea
 
-**A key that belongs to the ship.** `B` does another thing in each of them. The Gnat, with which one begins, gives its old engine [a kick](44-a-seat-beside-the-engine.md) and then coughs. The Sparrow *goes dark*: for four seconds missiles and raiders have lost it. The Harrier has a *snap turn*: its nose comes round at once while it drifts on as it flew, so whoever sat behind it looks into all of its guns. Both have a price at once and not only a clock: the shield is open meanwhile, and what hits then goes into the hull. So neither is a button that one presses whenever it is ready.
+**A key that belongs to the ship.** `B` does another thing in each of them. The Gnat, with which one begins, gives its old engine [a kick](45-a-seat-beside-the-engine.md) and then coughs. The Sparrow *goes dark*: for four seconds missiles and raiders have lost it. The Harrier has a *snap turn*: its nose comes round at once while it drifts on as it flew, so whoever sat behind it looks into all of its guns. Both have a price at once and not only a clock: the shield is open meanwhile, and what hits then goes into the hull. So neither is a button that one presses whenever it is ready.
 
 **Several ships, one purse.** What he flies stands where it always stood, in the purse: weapons, upgrades, fuel. The other ships are parked, each with its own. Changing ships exchanges the two. Everything else in the game goes on asking the purse, and did not have to learn that there is more than one.
 

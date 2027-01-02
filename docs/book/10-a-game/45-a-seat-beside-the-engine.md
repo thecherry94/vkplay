@@ -38,6 +38,8 @@ The raider keeps his numbers. For somebody who owns one there is a kind of its o
 
 {{code: src/game/life/purse.h#small-work}}
 
+**What a workshop says to somebody with 300 credits.** There are limits and ready-made fittings for the Gnat as for all ships ([room for two wishes](44-room-for-two-wishes.md)), and the cheapest of these costs 18,000. So it also says what is free, which is to aim a weapon oneself, and that a Sparrow costs 6,000 and does more for him.
+
 **What its key does.** Every ship can do one thing that no other can ([the next ship](34-the-next-ship.md)). The Gnat's old engine gives all it has for a second and a half, twice its boost and straight ahead. Then it coughs for six seconds: no boost, no burst.
 
 {{code: src/game/sim/ability.cpp#kick}}

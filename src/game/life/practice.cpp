@@ -81,7 +81,7 @@ void practice_begins(Journey& j, int which)
         if (own < kOwnShips && !owns(his, own)) his.parked[own] = {.his = true, .arms = arms_built(foes.in)};
         if (own < kOwnShips) fighter_takes(his, own);
         Ship& other = *world_find(fight.world, fight.player);
-        other.arms = arms_of(his), other.missiles = missiles_full(fight.tuning, other, his.racks), other.burst_more = burst_more(his);
+        purse_fits(his, fight.tuning, other), other.missiles = missiles_full(fight.tuning, other, his.racks);
     }
 
     uint64_t& chance = fight.world.chance;

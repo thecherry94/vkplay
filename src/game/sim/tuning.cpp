@@ -62,6 +62,7 @@ struct OfShip {
     const char* name;
     float ShipNumbers::*number;
     float least, most;
+    bool only_some = false;     // most ships do without: then it is 0
 };
 constexpr OfShip kOfShips[] = {
     {"length", &ShipNumbers::length, 2, 2500},
@@ -84,8 +85,13 @@ constexpr OfShip kOfShips[] = {
     {"heat_room", &ShipNumbers::heat_room, 0.1f, 100},
     {"missiles", &ShipNumbers::missiles, 0, 100},
     {"flares", &ShipNumbers::flares, 0, 100},
+    {"reactor", &ShipNumbers::reactor, 0, 1000, true},
+    {"carries", &ShipNumbers::carries, 0, 1000, true},
 };
 // book-end: table
+#define TAKES(w, of) \
+    {"fit." w ".energy", [](Tuning& t) -> float& { return t.fit.of.energy; }, 0, 1000}, \
+    {"fit." w ".tonnes", [](Tuning& t) -> float& { return t.fit.of.tonnes; }, 0, 1000}
 struct Other {
     const char* name;
     float& (*number)(Tuning&);
@@ -194,6 +200,15 @@ constexpr Other kOthers[] = {
     {"fight.offers", [](Tuning& t) -> float& { return t.fight.offers; }, 0, 10},
     {"hand.helps_all", [](Tuning& t) -> float& { return t.hand.helps_all; }, 0, 30},
     {"hand.helps_none", [](Tuning& t) -> float& { return t.hand.helps_none; }, 0, 30},
+    TAKES("beam", arms[0][0]), TAKES("pulse", arms[0][1]), TAKES("lance", arms[0][2]),
+    TAKES("autocannon", arms[1][0]), TAKES("scatter", arms[1][1]), TAKES("rail", arms[1][2]), TAKES("bow_gun", bow_gun),
+    TAKES("seekers", arms[2][0]), TAKES("swarm", arms[2][1]), TAKES("torpedoes", arms[2][2]),
+    TAKES("hold", parts[0]), TAKES("racks", parts[1]), TAKES("coils", parts[2]), TAKES("tank", parts[3]), TAKES("nozzles", parts[4]),
+    {"fit.fixed", [](Tuning& t) -> float& { return t.fit.fixed; }, 0, 1},
+    {"fit.store", [](Tuning& t) -> float& { return t.fit.store; }, 0, 5},
+    {"fit.light", [](Tuning& t) -> float& { return t.fit.light; }, 0, 1},
+    {"fit.heavy", [](Tuning& t) -> float& { return t.fit.heavy; }, 0, 1},
+    {"fit.hot", [](Tuning& t) -> float& { return t.fit.hot; }, 0.1f, 100},
 };
 constexpr const char* kKinds[kShipKinds] = {"fighter", "heavy", "light", "turret", "reactor", "dish", "shuttle", "courier", "hauler", "freighter", "tanker", "digger", "liner", "cutter", "ferry", "yacht", "frigate", "caracara", "mounted", "goshawk", "petrel", "sparrow", "lancer", "gnat", "bulwark", "harrier", "shrike", "gyrfalcon", "buzzard", "gnat_own", "meridian", "stranger", "great_mouth", "shielder"};      // by ShipKind
 
@@ -203,12 +218,13 @@ struct Entry {
     float* number;
     float least, most;
     bool said = false;
+    bool only_some = false;
 };
 std::vector<Entry> entries_of(Tuning& tuning)
 {
     std::vector<Entry> all;
     for (int kind = 0; kind < kShipKinds; ++kind)
-        for (const OfShip& e : kOfShips) all.push_back({std::format("{}.{}", kKinds[kind], e.name), &(tuning.ships[kind].*e.number), e.least, e.most});
+        for (const OfShip& e : kOfShips) all.push_back({std::format("{}.{}", kKinds[kind], e.name), &(tuning.ships[kind].*e.number), e.least, e.most, false, e.only_some});
     for (const Other& e : kOthers) all.push_back({e.name, &e.number(tuning), e.least, e.most});
     return all;
 }
@@ -275,7 +291,7 @@ std::string tuning_read(std::string_view text, Tuning& out)
         text.remove_prefix(end + 1);
     }
     for (const Entry& e : entries)
-        if (!e.said) return std::format("line {}: the file ends, and '{}' is missing", number, e.name);
+        if (!e.said && !e.only_some) return std::format("line {}: the file ends, and '{}' is missing", number, e.name);
     read.hulls = out.hulls;
     out = std::move(read);
     return {};

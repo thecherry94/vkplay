@@ -181,7 +181,7 @@ void gnat()
     CHECK(w.j.workshop.bay != static_cast<int>(Bay::Missiles), "nor by its name");
     w.j.purse.credits = 9000, w.hand({.bay = static_cast<int>(Bay::Gun)}), w.hand({.enters = true}), w.hand({.offer = 1}), w.hand({.takes = true});
     CHECK(w.me()->arms.guns[1].gun == Gun::Scatter && w.me()->missiles == 0, "another gun, and still no missiles");
-    w.hand({.bay = static_cast<int>(Bay::Hold)}), w.hand({.enters = true}), w.hand({.takes = true});
+    w.hand({.bay = static_cast<int>(Bay::Hold)}), w.hand({.enters = true}), w.hand({.offer = 1}), w.hand({.takes = true});
     CHECK(hold_room(w.j.purse) == 3, "%.0f t", hold_room(w.j.purse));
     // Into the Sparrow, which was his first, and back; and the next evening all of it is there again.
     w.hand({.bay = static_cast<int>(Bay::Ships)}), w.hand({.offer = 1}), w.hand({.takes = true});
@@ -198,12 +198,30 @@ void begins()
     v.j.raid.next = 1e9, v.j.purse.credits = 5900;
     v.hall(Bay::Ships), v.hand({.offer = 1});
     WorkshopSeen seen = workshop_seen(v.j);
-    CHECK(seen.title == "Sparrow" && !seen.offers[1].his && seen.offers[1].value == "6,000" && seen.needs.starts_with("You need 100 more") && seen.than == "your Gnat", "%s: %s", seen.title.c_str(), seen.needs.c_str());
+    CHECK(seen.title == "Sparrow" && !seen.offers[1].his && seen.offers[1].value == "6,000" && seen.needs.starts_with("You need 100 more") && seen.advice.empty() && seen.than == "your Gnat", "%s: %s", seen.title.c_str(), seen.needs.c_str());
     CHECK(seen.bars[0].better == 1 && seen.bars[1].better == 1 && seen.bars[2].better == 1 && seen.bars[3].better == -1, "it hits harder, stands more, and turns slower");
     v.hand({.takes = true});
     CHECK(!owns(v.j.purse, 0), "not for 5,900");
     v.j.purse.credits = 6100, v.hand({.takes = true}), v.hand({.takes = true});
     CHECK(owns(v.j.purse, 0) && owns(v.j.purse, kFirstShip) && v.me()->kind == ShipKind::Sparrow && v.me()->missiles == 2 && std::abs(v.j.purse.credits - 100) < 1e-6, "%.0f left, %u missiles", v.j.purse.credits, v.me()->missiles);
+    // What the workshop says to somebody with 300 credits: nothing is for him but what is free, and it says so; and what he had better save for.
+    Visit first;
+    save_continues(career_begins({}), first.j);
+    first.j.raid.next = 1e9, first.j.purse.credits = 300;
+    first.hall(Bay::Laser);
+    first.hand({.enters = true});
+    CHECK(workshop_seen(first.j).advice.find("costs nothing") != std::string::npos, "'%s'", workshop_seen(first.j).advice.c_str());
+    first.hand({.turns = true});
+    CHECK(workshop_seen(first.j).button == "Swap it" && workshop_seen(first.j).advice.empty(), "'%s'", workshop_seen(first.j).button.c_str());
+    first.hand({.takes = true});
+    CHECK(first.j.purse.arms.guns[0].fixed && first.j.purse.credits == 300, "and it costs nothing");
+    first.hand({.backs = true}), first.hand({.bay = static_cast<int>(Bay::Ready)}), first.hand({.enters = true});
+    seen = workshop_seen(first.j);
+    CHECK(seen.button.empty() && seen.advice.find("Sparrow costs 6,000") != std::string::npos && std::ranges::none_of(seen.bars, [](const WorkshopBar& b) { return b.name.find("issile") != std::string::npos; }) && seen.text.find("eekers") == std::string::npos, "'%s' '%s'", seen.advice.c_str(), seen.text.c_str());
+    first.j.purse.credits = 3300, first.run(0.1);
+    CHECK(workshop_seen(first.j).advice.starts_with("Begin with one step for the shield generator"), "'%s'", workshop_seen(first.j).advice.c_str());
+    first.hand({.backs = true}), first.hand({.backs = true});
+    CHECK(workshop_seen(first.j).cards.size() == 3 && workshop_seen(first.j).cards[1].says == "the next one: 6,000", "the card");
     // Lost with next to nothing, and with a debt: the next one stands there, and nobody asks for anything.
     for (const double has : {0.0, 140.0, 5000.0}) {
         Visit w;

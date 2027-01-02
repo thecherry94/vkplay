@@ -4,6 +4,8 @@
 //       fights: for each seed. won: how many per cent have to be won; without it nobody asks
 //       ship=sparrow made=0.6 purse=9 kinds=lancer,light: his ship, how good that of raiders is, their purse, and who they are
 //   check_fight practice=0..5         the practice fights of the workshop: alone, with a fighter as one gets it (arms=, skill=, won= as above); flies=1: in the next fighter that one can buy
+//       outfit=built|fight|trade|trips|guns|bare|hand   what is in that ship (life/fitting.h): the ready-made ones; all of it weapons; the lightest ones; these in mounts aimed by hand. Or ten numbers: laser, gun, missiles, 1 for a laser and a gun in mounts aimed by hand, and steps of hold, racks, coils, tank, nozzles
+//   check_fight outfits=40 [flies=N] [skill=0.8]     a table: each ship, each of these, all six fights, so many of each; and whether choosing is worth it and never decides everything
 //   check_fight ... trace=N          the fight of seed N, second by second, and what happened in it
 //   check_fight ships=40 [seconds=60]     how long a step takes with so many ships that fight each other
 //   check_fight ... record=<file>    writes down the fight of `seed`, for fight_replay
@@ -24,6 +26,7 @@
 #include <fstream>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <string>
 #include <thread>
@@ -236,16 +239,30 @@ int how_long_a_step_takes(int ships, double seconds, const Tuning& tuning)
 }
 
 size_t g_flies = 0;                     // which of his fighters (kOwn)
+std::optional<Outfit> g_outfit;         // and what is in it; none: g_arms
+
+constexpr const char* kOutfits[] = {"built", "fight", "trade", "trips", "guns", "bare", "hand"};
+// The same weapon or a better one and no parts, or the lightest of everything: what somebody may do who listens to nobody.
+Outfit outfit_named(const Tuning& t, ShipKind kind, size_t which)
+{
+    if (which >= 1 && which <= kReady) return ready_outfit(t, kind, static_cast<Ready>(which - 1));
+    Outfit out = outfit_built(kind);
+    if (which == 4) for (const auto& [slot, arm] : {std::pair<size_t, uint8_t>{0, 2}, {1, 2}, {2, 2}, {2, 1}}) { Outfit x = out; arm_put(x.arms, slot, arm); if (load_fits(t, kind, x)) out = x; }
+    if (which >= 5) arm_put(out.arms, 0, 1);                // the lightest laser,
+    if (which == 6) for (size_t slot : {0, 1}) out.arms.guns[slot].fixed = true, arms_pair(out.arms);      // and mounts that are lighter still
+    return out;
+}
+struct Practised { double share = 0, took = 0, kept = 0, lasted = 0; int endless = 0; };     // per cent won; seconds until it was won, in the mean; the median of the hull that was left, and of seconds until it was over
 
 // The practice fights are the fights that a player has: no friends, his own ship, one gang. Beside Kestrel, as in the game.
-int practice(int which, int fights, uint64_t seed, float skill, int threads, const Tuning& tuning, const Arms& arms, double least, double most)
+Practised practise(int which, int fights, uint64_t seed, float skill, int threads, const Tuning& tuning, const Arms& arms, bool tells)
 {
     System system;
-    if (const std::string problem = system_load(std::filesystem::path(VKPLAY_SOURCE_ASSETS) / "game" / "system.txt", system); !problem.empty()) return std::printf("FAIL %s\n", problem.c_str()), 1;
+    if (const std::string problem = system_load(std::filesystem::path(VKPLAY_SOURCE_ASSETS) / "game" / "system.txt", system); !problem.empty()) return std::printf("FAIL %s\n", problem.c_str()), Practised{};
     const RockGrid grid = place_things(system, 0, seed);
     std::atomic<int> next = 0, won = 0, endless = 0;
     std::mutex lock;
-    std::vector<double> took, kept;
+    std::vector<double> took, kept, lasted;
     std::array<double, 5> at_once = {}, does = {};             // how many are after him; what he does himself (Pilot::Aim)
     double fires = 0, dry = 0, hot = 0;                       // shares of the time
     const auto fly = [&] {
@@ -256,7 +273,10 @@ int practice(int which, int fights, uint64_t seed, float skill, int threads, con
             j.fight.grid = grid;
             if (g_flies > 0) j.purse.parked[g_flies] = {.his = true, .arms = arms_built(kOwn[g_flies].kind)}, fighter_takes(j.purse, g_flies), fight_boards(j.fight, kOwn[g_flies].kind);
             Ship& his = *world_find(j.fight.world, j.fight.player);
-            his.arms = arms_like(his.kind, arms), his.missiles = missiles_full(tuning, his, 0);
+            his.arms = arms_like(his.kind, arms);
+            if (g_outfit) outfit_put(j.purse, *g_outfit), fight_boards(j.fight, kOwn[g_flies].kind), purse_fits(j.purse, tuning, *world_find(j.fight.world, j.fight.player));
+            Ship& flown = *world_find(j.fight.world, j.fight.player);
+            flown.missiles = missiles_full(tuning, flown, j.purse.racks);
             practice_begins(j, which);
             fight_joins(j.fight, j.fight.player, skill, 0);
             std::vector<Event> events;
@@ -272,21 +292,88 @@ int practice(int which, int fights, uint64_t seed, float skill, int threads, con
             for (size_t k = 0; k < many.size(); ++k) at_once[k] += many[k], does[k] += mine[k];
             fires += shoots, dry += empty, hot += heat;
             if (!(j.practice.over > 0)) ++endless;
-            else took.push_back(j.practice.took), j.practice.won ? (++won, kept.push_back(j.practice.hull)) : void();
+            else lasted.push_back(j.practice.took), j.practice.won ? (++won, took.push_back(j.practice.took), kept.push_back(j.practice.hull)) : void();
         }
     };
     std::vector<std::thread> all;
     for (int i = 0; i < threads; ++i) all.emplace_back(fly);
     for (std::thread& t : all) t.join();
-    std::ranges::sort(took), std::ranges::sort(kept);
+    std::ranges::sort(took), std::ranges::sort(kept), std::ranges::sort(lasted);
+    const auto middle = [](const std::vector<double>& v) { return v.empty() ? 0 : v[v.size() / 2]; };
     const double share = 100.0 * won / fights, steps = std::max(1.0, at_once[0] + at_once[1] + at_once[2] + at_once[3] + at_once[4]);
+    double all_of_it = 0;
+    for (const double t : took) all_of_it += t;
+    const Practised out = {share, took.empty() ? 0 : all_of_it / static_cast<double>(took.size()), 100 * middle(kept), middle(lasted), endless.load()};
+    if (!tells) return out;
     std::printf("%s: %.0f %% of %d won, median %.0f s, longest %.0f; winners keep %.0f %% of their hull; attacked by 0/1/2/3/4: %.0f/%.0f/%.0f/%.0f/%.0f %% of the time; %d without an end\n", practice_foes(which).name, share, fights,
-                took.empty() ? 0 : took[took.size() / 2], took.empty() ? 0 : took.back(), kept.empty() ? 0 : 100 * kept[kept.size() / 2], 100 * at_once[0] / steps, 100 * at_once[1] / steps, 100 * at_once[2] / steps, 100 * at_once[3] / steps, 100 * at_once[4] / steps, endless.load());
+                middle(lasted), lasted.empty() ? 0 : lasted.back(), 100 * middle(kept), 100 * at_once[0] / steps, 100 * at_once[1] / steps, 100 * at_once[2] / steps, 100 * at_once[3] / steps, 100 * at_once[4] / steps, endless.load());
     std::printf("    he waits %.0f, attacks %.0f, breaks off %.0f, helps %.0f, dodges %.0f %%; fires %.0f, empty %.0f, too hot %.0f %%\n", 100 * does[0] / steps, 100 * does[1] / steps, 100 * does[2] / steps, 100 * does[3] / steps, 100 * does[4] / steps, 100 * fires / steps, 100 * dry / steps, 100 * hot / steps);
-    if (share >= least && share <= most && endless == 0) return 0;
+    return out;
+}
+int practice(int which, int fights, uint64_t seed, float skill, int threads, const Tuning& tuning, const Arms& arms, double least, double most)
+{
+    const Practised is = practise(which, fights, seed, skill, threads, tuning, arms, true);
+    if (is.share >= least && is.share <= most && is.endless == 0) return 0;
     std::printf("FAIL %.0f to %.0f %% should be won, and all should end\n", least, most);
     return 1;
 }
+
+// book-begin: fittings
+constexpr int kSixGnats = 3;            // too quick for a lance, and the screen says so
+// What fitting is worth, for each ship: is a choice felt, and does none of them decide everything?
+int outfits(int fights, uint64_t seed, float skill, int threads, const Tuning& tuning, int only)
+{
+    int failed = 0;
+    const std::optional<Outfit> wanted = g_outfit;
+    const size_t many = wanted ? 1 : std::size(kOutfits);
+    std::printf("won, and seconds until then, against:            %s", "");
+    for (int which = 0; which < kTheNight; ++which) std::printf("%-13s", practice_foes(which).name);
+    std::printf("\n");
+    for (size_t ship = 0; ship < kOwnShips; ++ship) {
+        if (only >= 0 && ship != static_cast<size_t>(only)) continue;
+        g_flies = ship;
+        const ShipKind kind = kOwn[ship].kind;
+        const FitLoad most = load_most(tuning, kind);
+        std::printf("%s: %d energy, %d t\n", kOwn[ship].name, most.energy, most.tonnes);
+        std::vector<std::array<Practised, kTheNight>> all(many);
+        std::vector<double> won(many), took(many), large(many);      // over all six; over the five that anybody wins; over all but the Gnats
+        for (size_t o = 0; o < many; ++o) {
+            g_outfit = wanted ? *wanted : outfit_named(tuning, kind, o);
+            const FitLoad is = load_of(tuning, *g_outfit);
+            const Fitted does = fitted_of(tuning, kind, *g_outfit);
+            std::printf("  %-6s %2d energy %2d t, turns %.2f, fills %.2f ", wanted ? "" : kOutfits[o], is.energy, is.tonnes, static_cast<double>(does.agile), static_cast<double>(does.fills));
+            for (int which = 0; which < kTheNight; ++which) {
+                const Practised& p = all[o][static_cast<size_t>(which)] = practise(which, fights, seed, skill, threads, tuning, {}, false);
+                std::printf(" %3.0f %% %3.0f s ", p.share, p.share > 0 ? p.took : p.lasted), won[o] += p.share / kTheNight, large[o] += which == kSixGnats ? 0 : p.share / (kTheNight - 1), took[o] += which < kTheNight - 1 ? p.took / (kTheNight - 1) : 0;
+            }
+            std::printf(" all %.0f %% %.0f s, hot %.1f s: %s\n", won[o], took[o], hot_after(tuning, kind, g_outfit->arms), outfit_words(*g_outfit).c_str());
+        }
+        g_outfit = wanted;
+        if (wanted || fights < 20) continue;
+        const auto demand = [&](bool holds, const std::string& what) { if (!holds) ++failed, std::printf("FAIL %s: %s\n", kOwn[ship].name, what.c_str()); };
+        // So few fights stray by chance: a share of five times as many by 2 of 100.
+        demand(large[1] >= large[0] - 2, "what is ready-made for a fight wins less than the ship as built, Gnats aside");
+        // What waits on the way, for whoever has the one for trade or for long trips: nine of ten are won in any case, so it takes many fights to tell one from the other.
+        std::array<double, 3> way = {};
+        for (const size_t o : {0, 2, 3}) g_outfit = outfit_named(tuning, kind, o), way[o ? o - 1 : 0] = practise(1, 400, seed + 5000, skill, threads, tuning, {}, false).share;
+        g_outfit = wanted;
+        std::printf("  400 times %s: as built %.1f %%, for trade %.1f, for long trips %.1f\n", practice_foes(1).name, way[0], way[1], way[2]);
+        for (const size_t o : {1, 2}) demand(way[o] >= way[0] - 3, std::string("what comes on the way is won less often with the one for ") + kOutfits[o + 1]);
+        std::set<size_t> best;
+        for (size_t which = 0; which < kTheNight; ++which) {
+            size_t first = 0;
+            for (size_t o = 1; o < many; ++o) if (const Practised &a = all[o][which], &b = all[first][which]; a.share > b.share + 2 || (a.share > b.share - 2 && a.took < b.took)) first = o;
+            best.insert(first);
+        }
+        demand(best.size() > 1, "one fitting is the best in every fight");
+        // As built and ready-made: whatever a sensible pilot flies. The extremes are there to be seen: nobody hunts Gnats with two lances and a rail gun, and no hand aims fixed mounts as ours do here.
+        const auto apart = [&](size_t of) { const auto [quick, slow] = std::ranges::minmax(std::vector(took.begin(), took.begin() + static_cast<ptrdiff_t>(of))); return slow / quick; };
+        std::printf("  the best of a fight: %zu different ones; the slowest needs %.2f times as long as the quickest, with the extremes %.2f\n", best.size(), apart(1 + kReady), apart(many - 1));
+        demand(apart(1 + kReady) < (fights < 100 ? 2.2 : 2.0), "one is more than twice as quick as another");       // with few fights there is some room for chance
+    }
+    return failed ? 1 : 0;
+}
+// book-end: fittings
 
 }   // namespace
 
@@ -294,7 +381,8 @@ int main(int argc, char** argv)
 {
     int fights = 100, seeds = 1, threads = 4, ships = 0, hulls = 1;         // hulls=0: as if nobody had measured the ships
     long long seed = 1, trace = -1;
-    int practises = -1;
+    int practises = -1, table = 0, only = -1;
+    std::string wants;
     double skill = 0.5, seconds = 60, least = -1, most = 101;
     std::string file, record;
     bool good = true;
@@ -309,7 +397,9 @@ int main(int argc, char** argv)
         else if (name == "threads") good &= number(threads);
         else if (name == "ships") good &= number(ships);
         else if (name == "practice") good &= number(practises) && practises >= 0 && practises < 12 && practises != kTheNight;
-        else if (name == "flies") good &= number(g_flies) && g_flies < kOwnShips;
+        else if (name == "flies") good &= number(g_flies) && g_flies < kOwnShips, only = static_cast<int>(g_flies);
+        else if (name == "outfits") good &= number(table) && table > 0;
+        else if (name == "outfit") wants = value;
         else if (name == "trace") good &= number(trace);
         else if (name == "skill") good &= number(skill);
         else if (name == "seconds") good &= number(seconds);
@@ -349,6 +439,21 @@ int main(int argc, char** argv)
     }
     if (hulls)
         if (const std::string problem = hulls_load(std::filesystem::path(VKPLAY_SOURCE_ASSETS) / "game" / "hulls", tuning.hulls); !problem.empty()) return std::printf("FAIL %s\n", problem.c_str()), 1;
+    if (!wants.empty()) {
+        const ShipKind kind = kOwn[g_flies].kind;
+        unsigned v[10] = {};
+        if (const auto known = std::ranges::find(kOutfits, wants); known != std::end(kOutfits)) g_outfit = outfit_named(tuning, kind, static_cast<size_t>(known - std::begin(kOutfits)));
+        else if (std::sscanf(wants.c_str(), "%u,%u,%u,%u,%u,%u,%u,%u,%u,%u", v, v + 1, v + 2, v + 3, v + 4, v + 5, v + 6, v + 7, v + 8, v + 9) == 10 && std::ranges::all_of(v, [](unsigned x) { return x < 3; })) {
+            g_outfit = outfit_built(kind);
+            for (size_t slot = 0; slot < 3; ++slot) arm_put(g_outfit->arms, slot, static_cast<uint8_t>(v[slot]));
+            for (size_t slot = 0; slot < 2; ++slot) if (!built_in(g_outfit->arms, slot)) g_outfit->arms.guns[slot].fixed = v[3 + slot] > 0;
+            arms_pair(g_outfit->arms);
+            for (size_t i = 0; i < kParts; ++i) g_outfit->steps[i] = static_cast<int>(v[5 + i]);
+        } else return std::printf("there is no outfit '%s'\n", wants.c_str()), 2;
+        const FitLoad is = load_of(tuning, *g_outfit), most = load_most(tuning, kind);
+        std::printf("%s: %s; %d of %d energy, %d of %d t\n", kOwn[g_flies].name, outfit_words(*g_outfit).c_str(), is.energy, most.energy, is.tonnes, most.tonnes);
+    }
+    if (table > 0) return outfits(table, static_cast<uint64_t>(seed), static_cast<float>(skill), threads, tuning, only);
     if (practises >= 0) return practice(practises, fights, static_cast<uint64_t>(seed), static_cast<float>(skill), threads, tuning, g_arms, least, most);
     if (ships > 0) return how_long_a_step_takes(ships, seconds, tuning);
     if (trace >= 0 || !record.empty()) {

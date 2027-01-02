@@ -28,4 +28,4 @@ constexpr PowerDoes kHurts = {Power::Weapons, 0.75f, 1.30f}, kCools = {Power::We
 constexpr PowerDoes kTough = {Power::Shield, 0.75f, 1.35f}, kBack = {Power::Shield, 0.25f, 2.2f}, kSooner = {Power::Shield, 0.70f, 1.6f};
 }
 float power_does(const Ship& ship, PowerDoes what);
-void powered(ShipNumbers& numbers, const Ship& ship);       // its speed, its weapons, its shield
+void powered(ShipNumbers& numbers, const Ship& ship);       // its speed, its weapons, its shield; and how light or heavy it is fitted (Ship::fitted)

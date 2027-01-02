@@ -396,7 +396,7 @@ void guns_fire(World& world, Ship& ship, const ShipInput& input, const RockGrid&
         else if ((fit.groups & pressed) || ship.guns[i].charge > 0) shoots(world, ship, i, fit.groups & pressed, tuning, events);
     }
     const ShipNumbers& n = numbers_of(tuning, ship);
-    ship.store = std::min(1.0f, ship.store + kDt * n.store_back / n.store * power_does(ship, power::kFills));
+    ship.store = std::min(1.0f, ship.store + kDt * n.store_back / n.store * power_does(ship, power::kFills) * ship.fitted.fills);
 }
 // book-end: guns
 
@@ -469,6 +469,7 @@ void shields_come_back(World& world, const Tuning& tuning, std::vector<Event>& e
     for (Ship& ship : world.ships) {
         ship.unhurt = std::min(ship.unhurt + kDt, 1000.0f);
         parts_step(ship, parts_of(tuning, ship), events);
+        if (ship.fitted.coils > 0 && ship.shield > 0 && ship.shield < 1 && ship.unhurt > 3) ship.shield = std::min(1.0f, ship.shield + ship.fitted.coils * kDt);
         const float back = weakened(numbers_of(tuning, ship), ship, parts_of(tuning, ship)).shield_back;
         if (ship.unhurt < tuning.shield_after / power_does(ship, power::kSooner) || ship.shield >= 1 || !(back > 0)) continue;
         if (ship.shield <= 0) tell(events, Event::What::ShieldBack, ship.id, 0, ship.place, ship.place);
