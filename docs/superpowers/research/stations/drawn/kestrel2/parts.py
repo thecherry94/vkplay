@@ -396,13 +396,52 @@ def power(z, r=100, l=190):
 
 # ------------------------------------------------------------ the looks
 
+def clear_away(ship, rest, at, far):
+    """What stands farther off than that is not in a picture from close by, and takes the memory that it needs."""
+    import ctypes, gc, resource
+    at = V(at)
+    def near_(t):
+        c = [t.matrix_world @ V(p) for p in t.bound_box]
+        m = (c[0] + c[6]) / 2
+        return (m - at).length - (c[0] - c[6]).length / 2 < far
+    kept = [[t for t in all_ if near_(t)] for all_ in (ship, rest)]
+    names = {t.name for all_ in kept for t in all_}
+    for t in {t.name: t for t in [*ship, *rest]}.values():
+        if t.name not in names:
+            bpy.data.objects.remove(t)
+    for o in [o for o in LIT if (o.matrix_world.translation - at).length > far]:
+        LIT.remove(o), bpy.data.objects.remove(o)
+    for m in [m for m in bpy.data.meshes if not m.users]:
+        bpy.data.meshes.remove(m)
+    gc.collect(), ctypes.CDLL("libc.so.6").malloc_trim(0)
+    with open("/proc/self/statm") as f:
+        print(f"KESTREL kept {len(names)} things and {len(LIT)} lamps; {int(f.read().split()[1]) * 4096 / 2 ** 20:.0f} MB in use, {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024:.0f} at most so far", flush=True)
+    return kept
+
+
+def in_line():
+    """One final at a time over all who draw, as wait_for_a_place has it; but whoever only looks every two seconds whether the place is free can wait for an hour."""
+    import fcntl, time
+    while True:
+        f = open("out/draw/slot0", "w")
+        fcntl.flock(f, fcntl.LOCK_EX)
+        if not os.path.exists("out/draw/pause"):
+            return f
+        f.close()
+        time.sleep(3)
+
+
 def shows(name, title, idea, ship, rest, looks, measures):
     """looks: {name: dict for picture()}. LOOK says which one; SEEN="far;side;..." as drafts beside each other."""
     import ship_drawing
+    ship_drawing.wait_for_a_place = in_line
     game_sky(0.9)
     for which in (os.environ.get("SEEN") or os.environ.get("LOOK") or "far").split(";"):
         q = dict(side=False, title=title, idea=idea, length=2000, measures=measures, samples=64, sun=(-36, 32))
         q.update(looks[which])
+        within = q.pop("within", None)
+        if within and not os.environ.get("SEEN"):
+            ship, rest = clear_away(ship, rest, *within)
         if os.environ.get("SEEN"):
             q.update(notes=(), idea="", title="", measures=" ")
         kit.picture(f"out/draw/kestrel/{name}_{which}", ship, rest, **q)

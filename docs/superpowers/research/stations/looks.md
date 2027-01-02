@@ -61,7 +61,7 @@ Our own ships that Philipp likes (Harrier, Gyrfalcon, Buzzard, Lancer) keep the 
 
 Eight sets of proportions in grey (`drawn/kestrel2/masses.py`, `masses2.py`), two of them drawn finished: **the star** (`star.py`) and **the gardens** (`gardens.py`); `parts.py` is the kit for both, `large_plates.py` makes their skin. What the rules above decided, and what the rounds of drawing taught on top:
 
-- The hub went from 45 to 29 % of the width, a tower from 2.6 : 1 to 10 : 1 at its slimmest, and it widens at both ends by one soft curve: 584 m deep in the hub, 180 m in its middle, 350 m in the street of the town. Before that curve ran on into the town as well, the town hung below it like a lamp on a foot.
+- The hub went from 45 to 29 % of the width, a tower from 2.6 : 1 to 12 : 1 seen from ahead, and it widens at both ends by one soft curve: 584 m deep in the hub, 180 m in its middle, 350 m in the street of the town. Before that curve ran on into the town as well, the town hung below it like a lamp on a foot.
 - Colour of light has a meaning, or it is decoration: **blue is the way in** (the gap around the mouth, the lamps on the ribs, pads), **warm is where people are**. With lamps in turns of both colours at even distances every ring was a row of polka dots. A wash along a whole edge, strong at six places and nearly nothing between them, reads as light; a pool every 15 degrees reads as a pattern.
 - Windows: whole decks are lit or sleep. Lit rooms thrown by chance are static on a screen, lit decks are lines, and lines have a size.
 - Size from close by comes from five things, none larger than 3 m: a door, people, a railing, a lamp, furniture before a lit wall. And from a ship one knows: our own Harrier in place of a symbol did more than any seam.

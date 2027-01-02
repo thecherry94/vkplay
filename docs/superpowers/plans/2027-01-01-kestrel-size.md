@@ -7,7 +7,7 @@ Calculated from the drawings `star.py` and `gardens.py` and from the rules as th
 | across, long | 1,360 m, 1,550 m | 2,070 m, 2,040 m | 2,030 m, 1,980 m |
 | farthest from the place `Kestrel` | 1,190 (`keeps_away`) | 1,465 m | 1,518 m |
 | smallest ball around all of it | | 1,221 m, its middle 380 m towards the mouth | 1,245 m, 400 m towards the mouth |
-| how far what turns reaches beyond the mouth | nothing | 12 m (towns), 166 m (rim of the well, at 300 m from the axis) | 102 m (bows of the towns, 870 to 990 m from the axis) |
+| how far what turns reaches beyond the mouth | nothing | 12 m (towns), 166 m (rim of the well, at 300 m from the axis) | 102 m (bows of the towns, 900 to 960 m from the axis) |
 
 **How fast the towns turn.** At the rim (1,020 m): 120 s for a turn is 53 m/s and 0.28 g; 150 s is 43 m/s and 0.18 g, a little more than on the Moon; 180 s is 36 m/s and 0.12 g. Today it is 75 m/s at 575 m. At 150 s a gap between two towns of the star is 518 m wide and takes 14 s to pass; a fighter at 100 m/s is through the wheel (324 m deep) in 3.2 s, while a town moves 120 m. My proposal: 150 s.
 

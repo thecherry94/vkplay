@@ -446,4 +446,4 @@ shows("gardens", "Kestrel, the gardens", "Each town is a valley of 530 m under o
     "behind": dict(eye=((-1900, 1000, 3000), (40, -20, 480)), fov=54, sun=(44, 34)),
     "mouth": dict(eye=((-380, 190, -860), (10, -20, -120)), fov=62, sun=(-40, 40)),
     "close": dict(eye=CLOSE, fov=60, sun=(-30, 30), measures="from 400 m", idea="The end of a town: a window as high as the valley, homes at both sides, pads and a dock for boats below.", notes=[(low(-190, 190, FIRST - 30), "a fighter, 26 m")]),
-    "near": dict(eye=NEAR, fov=64, sun=(-12, 54), measures="from 60 m", idea="Beside the glass, with the valley behind it.", notes=[(low(-152, 114, FIRST + 206), "a fighter, 26 m")])}, "2,030 m across, 1,980 m long")
+    "near": dict(eye=NEAR, within=(NEAR[1], 480), fov=64, sun=(-12, 54), measures="from 60 m", idea="Beside the glass, with the valley behind it.", notes=[(low(-152, 114, FIRST + 206), "a fighter, 26 m")])}, "2,030 m across, 1,980 m long")
