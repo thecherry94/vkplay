@@ -285,7 +285,7 @@ HudFacts seat_sparrow(HudSample how) { HudFacts f = fights(how, ShipKind::Sparro
 HudFacts seat_buzzard(HudSample how) { HudFacts f = fights(how, ShipKind::Buzzard, true); f.ability = "Splinters", f.arms.missile = Arms::Swarm; return f; }
 HudFacts seat_shrike(HudSample how) { return fights(how, ShipKind::Shrike, true); }
 HudFacts seat_gyrfalcon(HudSample how) { HudFacts f = fights(how, ShipKind::Gyrfalcon, true); f.ability = "Dive"; return f; }
-HudFacts seat_gnat(HudSample how) { HudFacts f = fights(how, ShipKind::GnatOwn, true); f.ability.clear(), f.hold = "0 / 2 t", f.guns_first = how == HudSample::Long ? "Pulse laser + Scatter gun" : "Beam laser"; return f; }
+HudFacts seat_gnat(HudSample how) { HudFacts f = fights(how, ShipKind::GnatOwn, true); f.ability = "Kick", f.hold = "0 / 2 t", f.guns_first = how == HudSample::Long ? "Pulse laser + Scatter gun" : "Beam laser"; return f; }
 // He turns his head to the screens at his sides; long: to the right.
 HudFacts seat_aside(HudSample how)
 {

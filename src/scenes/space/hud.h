@@ -60,6 +60,7 @@ struct HudFacts {
     bool racks = true;                  // can it carry missiles at all? If not, nobody counts them
     float charges = 0;                      // bursts that are stored, and how much of the next one
     int charges_most = 0;
+    bool coughs = false;                // his engine, after a kick (sim/ability.h)
     bool bursting = false;
     std::string ability;                    // what the key B does in this ship; empty: nothing
     float ability_ready = 0;                // 1: he can use it

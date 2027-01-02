@@ -8,7 +8,7 @@
 const AbilityNumbers& ability_numbers(const Tuning& tuning, Ability ability)
 {
     static const AbilityNumbers none;
-    return ability == Ability::Dark ? tuning.dark : ability == Ability::SnapTurn ? tuning.snap : ability == Ability::ThickBow ? tuning.plates : ability == Ability::Dive ? tuning.dive : ability == Ability::Splinters ? tuning.splinters : none;
+    return ability == Ability::Dark ? tuning.dark : ability == Ability::SnapTurn ? tuning.snap : ability == Ability::ThickBow ? tuning.plates : ability == Ability::Dive ? tuning.dive : ability == Ability::Splinters ? tuning.splinters : ability == Ability::Kick ? tuning.kick : none;
 }
 
 float ability_ready(const Ship& ship, const Tuning& tuning)
@@ -46,6 +46,7 @@ void ability_step(World& world, Ship& ship, ShipInput& input, ShipNumbers& numbe
         if (goes && can == Ability::Splinters) ship.store -= tuning.splinters_take;
         events.push_back({.what = Event::What::AbilityUsed, .ship = ship.id, .from = ship.place, .at = ship.place, .strength = goes ? 1.0f : 0.0f});
     }
+    if (coughs(ship)) input.boost = input.burst = false, numbers.grip *= tuning.kick_slides, numbers.full_after /= tuning.kick_slides;      // the larger of both brakes (flight.cpp)
     if (ship.ability <= 0) return;
     switch (can) {
     case Ability::Dark:
@@ -69,6 +70,12 @@ void ability_step(World& world, Ship& ship, ShipInput& input, ShipNumbers& numbe
         splinters_fly(world, ship, at, at + step, tuning, events);
         break;
     }
+    // book-begin: kick
+    case Ability::Kick:
+        input.boost = true, input.burst = input.assist_off = false, input.thrust = {0, 0, input.thrust.z};
+        numbers.boost *= tuning.kick_faster, numbers.full_after *= 0.5f, numbers.turning *= tuning.kick_turns;
+        break;
+    // book-end: kick
     case Ability::None: break;
     }
 }

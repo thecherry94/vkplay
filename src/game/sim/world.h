@@ -42,8 +42,8 @@ constexpr float kAimCone = 24;          // degrees
 // The last three stand where they are: a turret, a reactor and a dish are ships that cannot fly, so that everything that finds, aims at and hits ships does so with them.
 // Behind them come those who only have their own business (life/life.h, in the order of Trade): somebody else says where they are in each step, and they can be hit, touched and lost.
 enum class ShipKind : uint8_t { Fighter, Heavy, Light, Turret, Reactor, Dish, Shuttle, Courier, Hauler, Freighter, Tanker, Digger, Liner, Cutter, Ferry, Yacht, Frigate, Caracara, Mounted, Goshawk, Petrel, Sparrow, Lancer, Gnat, Bulwark, Harrier, Shrike, Gyrfalcon, Buzzard, GnatOwn, Meridian, Stranger, GreatMouth, Shielder };
-// GnatOwn: the same ship as a Gnat, as somebody flies it who owns one: with paint, numbers and parts of its own, and nothing that raiders do.
-// Sparrow: the ship that everybody begins with, a worn fighter with poorer guns. The last three are raiders: one flies straight through, one is tiny and comes with others, one has a thick bow (pilots/pilot.h).
+// GnatOwn: the same ship as a Gnat, as somebody flies it who owns one, and that is how a career begins: with paint, numbers and parts of its own, and nothing that raiders do.
+// Sparrow: the first one that a pilot buys, a worn fighter with poorer guns. The last three are raiders: one flies straight through, one is tiny and comes with others, one has a thick bow (pilots/pilot.h).
 // Large ships that fight: corvettes, one day more. What shoots on them are turrets, ships of their own that ride on them (Ship::rides): each aims for itself, can be chosen, hit and lost.
 // Giants, 700 metres: nobody steers them, a story does (story/night.h). GreatMouth and Shielder ride on the black one: what its great beam comes from, and what guards it.
 constexpr bool giant(ShipKind kind) { return kind == ShipKind::Meridian || kind == ShipKind::Stranger; }

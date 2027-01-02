@@ -152,6 +152,13 @@ Engines engines_of(ShipKind kind)
     return {{{-2.3f, -0.1f, 8.7f}, {2.3f, -0.1f, 8.7f}, {}}, 2, 0.75f};
 }
 
+// How an engine runs that coughs, so many seconds before it is well again: out at first, then it catches now and then, and at the end for good. 0.08 to 1.
+float engine_misfires(float left)
+{
+    const float turns = 6.2831853f * left, beats = std::sin(1.7f * turns) + 0.7f * std::sin(2.9f * turns + 1);
+    const float runs = left > 5.5f ? 0.0f : glm::mix(glm::smoothstep(-0.35f, 0.25f, beats), 1.0f, 1 - glm::smoothstep(0.1f, 1.2f, left));
+    return 0.08f + 0.92f * runs;
+}
 float nozzle_works(const Engines& engines, int nozzle, const ShipParts& parts, const Ship& ship)
 {
     const int its = engines.engine[nozzle];
@@ -894,8 +901,21 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
         }
         if (s.dying > 0 || giant(s.kind) || (capital(s.kind) && glm::distance(p.place, eye) > 12000)) continue;
         const Engines engines = engines_of(s.kind);
-        const float thrown = s.burst_to == vec3(0) ? std::min(1.0f, s.kick / 1500) : 0.0f;       // in a burst
-        const float work = hidden(s) ? 0.0f : (s.boosts ? 1.7f + 2.6f * thrown : 0.25f + 0.75f * s.throttle) * (1 + 0.06f * static_cast<float>(std::sin(61.0 * static_cast<double>(v.now.step) * kStep + s.id)));
+        const float thrown = uses(s, Ability::Kick) ? 0.9f : s.burst_to == vec3(0) ? std::min(1.0f, s.kick / 1500) : 0.0f;       // in a burst
+        // After a kick it coughs: it goes out, catches again with a knock, and throws out what has not burnt. Flame, light, trail and hum all follow `work`.
+        const float misfires = coughs(s) ? engine_misfires(s.ability_wait) : 1.0f;
+        if (coughs(s)) {
+            float& was = misfires_.try_emplace(s.id, 1.0f).first->second;
+            if (was < 0.5f && misfires >= 0.5f) {
+                const vec3 mouth = p.place + p.facing * engines.at[0];
+                for (int i = 0; i < 4; ++i) effect_add(fx, {.look = Look::Smoke, .place = mouth, .speed = vec3(s.speed) + p.facing * vec3(0, 0, 14) + 3.0f * any_way(), .light = {0.10f, 0.095f, 0.09f}, .size = 0.5f, .grows = 4, .life = 0.9f, .hides = 0.5f});
+                effect_add(fx, {.look = Look::Flash, .place = mouth, .speed = vec3(s.speed), .light = {20, 11, 4}, .size = 0.8f, .grows = 9, .life = 0.10f});
+                if (s.id == v.player) sound_play(sounds, "kick", {.own = true}, 0.28f, 0.55f);
+                else if (glm::distance(p.place, eye) < 600) sound_play(sounds, "kick", {.at = p.place}, 0.4f, 0.55f);
+            }
+            was = misfires;
+        } else misfires_.erase(s.id);
+        const float work = hidden(s) ? 0.0f : (s.boosts ? 1.7f + 2.6f * thrown : 0.25f + 0.75f * s.throttle) * (1 + 0.06f * static_cast<float>(std::sin(61.0 * static_cast<double>(v.now.step) * kStep + s.id))) * misfires;
         const vec3 light = engine_light(s.side), back = p.facing * vec3(0, 0, 1);
         const glm::quat leans = p.facing * lean(v, s);
         const ShipParts& made_of = v.hulls.parts[static_cast<size_t>(s.kind)];

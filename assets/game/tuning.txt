@@ -510,6 +510,15 @@ dive.faster 1.55
 dive.turns 0.45
 dive.hits 1.5
 
+# The one old engine of a Gnat gives all it has, straight ahead, and then it coughs. Until the next one there is no boost and no burst, and since a sick engine brakes badly as well, the ship slides on: away from
+# whoever is behind it, and into whatever is before it.
+kick.lasts 1.5
+kick.open 0
+kick.again 7.5               # of which six seconds of coughing
+kick.faster 2
+kick.turns 0.25
+kick.slides 0.5
+
 # A Buzzard throws splinters to all sides. No shield is open for it, but its guns have a third less to shoot with.
 splinters.lasts 0.5          # seconds until the wave is as far out as it goes
 splinters.open 0

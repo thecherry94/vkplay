@@ -277,6 +277,7 @@ private:
         float wait = 0;
     };
     std::map<uint32_t, Trail> trails_;
+    std::map<uint32_t, float> misfires_;                    // of ships whose engine coughs: how it ran in the last picture
     double trail_time_ = 0;
     std::map<uint32_t, float> smoke_;   // of whoever trails some: seconds until the next puff
     std::map<std::pair<uint32_t, uint32_t>, float> part_smoke_;     // the same for its parts

@@ -429,6 +429,7 @@ void keys(const HudFacts& f, Pen& pen, Taken& taken)
     for (const Key& k : {Key{"Wheel", "hold: look around"}, {"V P L", "view, pause, sharpness"}, {"M", "another look of the displays"}, {"K", "this list"}}) fly.push_back(k);
     std::vector<Key> fight = {{"Left", large ? "all turrets at your target" : f.guns_first.empty() ? "nothing in this group" : f.guns_first}, {"Right", large ? "long gun" : f.guns_second.empty() ? "nothing in this group" : f.guns_second}, {"U", "next group of guns"}, {"R", "missile, once it is ready"}, {"C", "flare"}, {"F", "weapons out, or in"},
                               {"B", f.ability.empty() ? "nothing in this ship" : f.ability}, {"T", "choose a ship or a station"}, {"N", "next part of a ship"}, {"1 2 3", "power to engines, weapons, shield"}, {"4", "power evenly"}};
+    if (!f.racks) std::erase_if(fight, [](const Key& k) { return std::string_view(k.first) == "R"; });
     if (f.under_way) fight.push_back({"X", "hold to scan"});
     const vec2 a = {std::max(60 * u, 0.5f * pen.size.x - 1210 * u), (!f.seated && f.radio.fades > 0 ? 390 : 236) * u}, b = a + vec2(2 * column_, 62 * u + row * static_cast<float>(std::max(fly.size(), fight.size())));
     pen.behind(a - 60 * u, b + 60 * u, 50 * u);

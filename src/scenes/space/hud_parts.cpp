@@ -97,6 +97,7 @@ ImU32 hull_ink(float hull) { return hull < 0.34f ? look().danger : look().lit; }
 Doing doing(const HudFacts& f)
 {
     if (f.ability_on) return {f.ability};
+    if (f.coughs) return {"Engine coughs", true};
     if (f.drifting) return {"Drifting"};
     if (f.rides > 0) return {"In the lane"};
     if (f.carried) return {"Highway"};

@@ -895,7 +895,7 @@ void SpaceScene::ambush_says(const FightView& view)
         case AmbushSays::Wreck: say("a wreck: fly to its middle"), sound_play(sounds_, "signal", {.own = true}, 0.4f, 0.7f); break;
         case AmbushSays::Call: say("\"...anybody? Please...\""), says_for_ = 4, sound_play(sounds_, "signal", {.own = true}, 0.6f); break;
         case AmbushSays::Trap: say("it was a trap"), sound_play(sounds_, "hunted", {.own = true}, 0.55f); break;
-        case AmbushSays::Salvaged: say("missiles, flares and plates for the hull"), says_for_ = 4, sound_play(sounds_, "shield_back", {.own = true}, 0.8f); break;
+        case AmbushSays::Salvaged: say(has_racks(flown_kind(journey_.purse)) ? "missiles, flares and plates for the hull" : "flares and plates for the hull"), says_for_ = 4, sound_play(sounds_, "shield_back", {.own = true}, 0.8f); break;
         case AmbushSays::Thanks: say("\"Thank you. I owe you one.\""), says_for_ = 4, sound_play(sounds_, "signal", {.own = true}, 0.5f, 1.2f); break;
         case AmbushSays::TooLate: say("too late"); break;
         case AmbushSays::NestSees: say("they have seen you"), sound_play(sounds_, "hunted", {.own = true}, 0.55f); break;
@@ -1341,9 +1341,9 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
         if (e.what == Event::What::PowerShifts && e.ship == fight_.player) power_new_ = 1.6f, power_to_ = static_cast<int>(e.strength);
         if (e.what == Event::What::AbilityUsed && e.ship == fight_.player) {
             const Ship* mine = world_find(fight_.world, fight_.player);
-            const bool goes = e.strength > 0, dark = mine && ability_of(mine->kind) == Ability::Dark, plates = mine && ability_of(mine->kind) == Ability::ThickBow, dives = mine && ability_of(mine->kind) == Ability::Dive, throws = mine && ability_of(mine->kind) == Ability::Splinters;
-            sound_play(sounds_, goes ? dark ? "power_down" : throws ? "explosion" : plates ? "plates" : dives ? "burst" : "kick" : "lock", {.own = true}, goes ? 0.55f : 0.16f, goes ? dark ? 0.8f : plates ? 1.0f : 1.6f : 0.7f);
-            if (goes) log_info("after {:.1f} s: {}", since_begin_, dark ? "gone dark" : plates ? "the bow is shut" : dives ? "a dive" : throws ? "splinters" : "a snap turn"), went_dark_ = dark;
+            const bool goes = e.strength > 0, dark = mine && ability_of(mine->kind) == Ability::Dark, plates = mine && ability_of(mine->kind) == Ability::ThickBow, dives = mine && ability_of(mine->kind) == Ability::Dive, throws = mine && ability_of(mine->kind) == Ability::Splinters, kicks = mine && ability_of(mine->kind) == Ability::Kick;
+            sound_play(sounds_, goes ? dark ? "power_down" : throws ? "explosion" : plates ? "plates" : dives || kicks ? "burst" : "kick" : "lock", {.own = true}, goes ? 0.55f : 0.16f, goes ? dark ? 0.8f : plates ? 1.0f : kicks ? 0.75f : 1.6f : 0.7f);
+            if (goes) log_info("after {:.1f} s: {}", since_begin_, dark ? "gone dark" : plates ? "the bow is shut" : dives ? "a dive" : throws ? "splinters" : kicks ? "a kick" : "a snap turn"), went_dark_ = dark;
             else if (throws && !ability_paid(*mine, fight_.tuning)) says_ = "splinters: not enough energy", says_for_ = 2.0f;
         }
         if (e.what == Event::What::Burst && e.ship == fight_.player) {
@@ -1729,7 +1729,7 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
     f.charges = me->charges, f.charges_most = static_cast<int>(fight_.tuning.burst.charges), f.bursting = me->burst > 0;
     const auto own_one = std::ranges::find(kOwn, me->kind, &OwnShip::kind);
     f.ability = own_one != std::end(kOwn) && ability_of(me->kind) != Ability::None ? own_one->does : "";
-    f.ability_ready = ability_ready(*me, fight_.tuning), f.ability_in = static_cast<int>(std::ceil(me->ability_wait)), f.ability_on = me->ability > 0, f.open = me->open > 0;
+    f.ability_ready = ability_ready(*me, fight_.tuning), f.ability_in = static_cast<int>(std::ceil(me->ability_wait)), f.ability_on = me->ability > 0, f.coughs = coughs(*me), f.open = me->open > 0;
     std::ranges::copy(me->power, f.power), f.power_new = std::min(1.0f, power_new_), f.power_to = power_to_;
     f.drifting = fight_.said.assist_off;
     for (const Missile& m : fight_.world.missiles) {

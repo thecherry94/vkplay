@@ -175,8 +175,9 @@ struct Tuning {
     FixedNumbers fixed;
     GreatNumbers great;
     DazzleNumbers dazzle;
-    AbilityNumbers dark, snap, plates, dive, splinters;
+    AbilityNumbers dark, snap, plates, dive, splinters, kick;
     float dive_faster = 1, dive_turns = 1, dive_hits = 1;       // times: its boost, its turning, the points of what it shoots
+    float kick_faster = 1, kick_turns = 1, kick_slides = 1;     // times: its boost and its turning while it lasts, and how well it brakes while the engine coughs
     float splinters_take = 0, splinters_reach = 1, splinters_ships = 0, splinters_points = 0;      // the share of its guns' store; metres in which a missile ends, and in which ships are hurt; how much
     float plates_take = 1;              // the share of whatever comes from ahead that counts while they are shut
     float snap_turns = 4;               // times faster than otherwise
